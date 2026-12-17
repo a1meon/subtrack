@@ -17,6 +17,7 @@ import 'package:subtrack/domain/value_objects/billing_cycle.dart';
 import 'package:subtrack/domain/value_objects/cycle_unit.dart';
 import 'package:subtrack/domain/value_objects/money.dart';
 import 'package:subtrack/domain/value_objects/monthly_total.dart';
+import 'package:subtrack/shared/stable_hash.dart';
 
 import '../../support/factories.dart';
 import 'local_test_env.dart';
