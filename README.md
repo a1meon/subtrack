@@ -60,14 +60,39 @@ flutter analyze
 ```sh
 flutter test                       # 单元测试（领域、drift 仓储、提醒、日志脱敏）
 cd plugins/session_webview && flutter test
+cd plugins/system_time_events && flutter test
 ```
 
-`session_webview` 原生集成测试（需联网，访问 httpbin.org；本机 `flutter test -d macos` 若报 "Failed to foreground app"，改用 `flutter run`）：
+### 提醒相关 macOS 集成测试
 
 ```sh
-cd plugins/session_webview/example
-flutter run -d macos integration_test/session_webview_test.dart
+# 真实 system_time_events 插件：时区解析、原生时间/时区通知流与防抖重排
+flutter test integration_test/time_change_reschedule_test.dart -d macos
+
+# 真实 flutter_local_notifications 插件：排 70 条订阅并向 OS 实查待发通知上限 60 条（二次重排不叠加）
+flutter test integration_test/pending_notifications_test.dart -d macos
 ```
+
+注意事项：
+- 本机 `flutter test -d macos` 若报 `"Failed to foreground app"`，改用 `flutter run -d macos integration_test/<file>.dart`；若终端在 Rosetta 下报 Xcode 架构错误，套 `arch -arm64 /bin/zsh -lc '...'`。
+- `pending_notifications_test.dart` 需要已手动授予 `subtrack` 通知权限（系统设置 → 通知 → subtrack；测试不会主动弹窗请求，未授权时 OS 待发数为 0 会导致断言失败）。
+- `pending_notifications_test.dart` 会在测试前后调用 `cancelAll()`，**清空本机同 bundle id（`app.subtrack.subtrack`）的所有待发本地通知**。请勿在需要保留真实待发提醒的日常设备上直接运行（正常启动或恢复 App 时会重新排程）。
+
+### `session_webview` 原生测试与 Xcode `RunnerTests` 现状
+
+- **纯 Swift 单测（当前临时跑法）**：Foundation-only 逻辑（`JSONPath`、`HostAllowlist`、`StepExtraction`）不依赖 Flutter/Xcode 测试宿主，直接用 `swiftc` 运行：
+
+  ```sh
+  sh plugins/session_webview/darwin/pure_tests/run.sh
+  ```
+
+- **Xcode `RunnerTests` 现状**：`plugins/session_webview/example` 的 Xcode `RunnerTests` 此前报告存在测试宿主启动崩溃问题（由 DevOps 另行跟进，未在此作为通过结论）；其中 `example/macos/RunnerTests/RunnerTests.swift` 仅保留最小冒烟检查，`example/ios/RunnerTests/RunnerTests.swift` 仍为 Flutter 模板占位（引用未实现的 `getPlatformVersion`）。原生纯 Swift 逻辑校验暂以 `darwin/pure_tests/run.sh` 为准。
+- **WebKit 原生集成测试**（需联网，访问 httpbin.org；本机 `flutter test -d macos` 若报 `"Failed to foreground app"`，改用 `flutter run`）：
+
+  ```sh
+  cd plugins/session_webview/example
+  flutter run -d macos integration_test/session_webview_test.dart
+  ```
 
 ## 编译
 
