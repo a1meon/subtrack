@@ -1,19 +1,65 @@
+import 'dart:async';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../features/home/home_controller.dart';
 import 'appearance.dart';
+import 'di.dart';
 import 'router.dart';
 import 'theme/app_theme.dart';
+import 'window_appearance.dart';
 
 /// The app's only locale (simplified Chinese).
 const Locale appLocale = Locale('zh', 'CN');
 
 /// Root widget; appearance follows the system unless set in 设置 › 外观.
-class SubTrackApp extends ConsumerWidget {
-  const SubTrackApp({super.key});
+class SubTrackApp extends ConsumerStatefulWidget {
+  const SubTrackApp({super.key, this.router, this.platform});
+
+  /// Optional router override (tests create a fresh router per test).
+  final GoRouter? router;
+
+  /// Optional platform override for theme/window-appearance tests.
+  final TargetPlatform? platform;
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<SubTrackApp> createState() => _SubTrackAppState();
+}
+
+class _SubTrackAppState extends ConsumerState<SubTrackApp> {
+  @override
+  void initState() {
+    super.initState();
+    unawaited(
+      syncWindowAppearance(
+        ref.read(appearanceProvider),
+        platform: widget.platform,
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final router = widget.router ?? appRouter;
+    ref
+      ..listen(appearanceProvider, (_, next) {
+        unawaited(syncWindowAppearance(next, platform: widget.platform));
+      })
+      ..listen(reminderOpenRequestsProvider, (_, next) {
+        final ids = next.value;
+        if (ids == null || ids.isEmpty) return;
+        unawaited(
+          openReminderNotification(
+            router: router,
+            subscriptions: ref.read(subscriptionRepositoryProvider),
+            subscriptionIds: ids,
+            onSelectSubscription: (id) =>
+                ref.read(selectedSubscriptionProvider.notifier).select(id),
+          ),
+        );
+      });
     return MaterialApp.router(
       title: 'SubTrack',
       debugShowCheckedModeBanner: false,
@@ -21,10 +67,10 @@ class SubTrackApp extends ConsumerWidget {
       locale: appLocale,
       supportedLocales: const [appLocale],
       localizationsDelegates: GlobalMaterialLocalizations.delegates,
-      theme: buildAppTheme(Brightness.light),
-      darkTheme: buildAppTheme(Brightness.dark),
+      theme: buildAppTheme(Brightness.light, platform: widget.platform),
+      darkTheme: buildAppTheme(Brightness.dark, platform: widget.platform),
       themeMode: ref.watch(appearanceProvider),
-      routerConfig: appRouter,
+      routerConfig: router,
     );
   }
 }

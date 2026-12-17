@@ -15,6 +15,28 @@ class MainFlutterWindow: NSWindow {
 
     RegisterGeneratedPlugins(registry: flutterViewController)
 
+    // Keep the native title bar aligned with the in-app appearance setting.
+    let appearanceChannel = FlutterMethodChannel(
+      name: "app.subtrack/window_appearance",
+      binaryMessenger: flutterViewController.engine.binaryMessenger
+    )
+    appearanceChannel.setMethodCallHandler { [weak self] call, result in
+      guard call.method == "setAppearance" else {
+        result(FlutterMethodNotImplemented)
+        return
+      }
+      let mode = call.arguments as? String
+      switch mode {
+      case "dark":
+        self?.appearance = NSAppearance(named: .darkAqua)
+      case "light":
+        self?.appearance = NSAppearance(named: .aqua)
+      default:
+        self?.appearance = nil
+      }
+      result(nil)
+    }
+
     super.awakeFromNib()
     self.title = "SubTrack"
   }

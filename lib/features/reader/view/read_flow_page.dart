@@ -1,9 +1,11 @@
 import 'dart:async';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../app/di.dart';
+import '../../../app/routes.dart';
 import '../../../app/theme/app_tokens.dart';
 import '../../../domain/entities/account.dart';
 import '../../../domain/entities/platform.dart';
@@ -106,13 +108,18 @@ class _ReadFlowPageState extends ConsumerState<ReadFlowPage> {
   void _exit(ReadFlowExit exit, {String? subscriptionId}) {
     final c = _controller;
     if (c != null && exit != ReadFlowExit.closed) c.keepAccount();
-    Navigator.of(context).pop(
-      ReadFlowResult(
-        exit,
-        accountId: c?.account?.id,
-        subscriptionId: subscriptionId,
-      ),
-    );
+    final nav = Navigator.of(context);
+    if (nav.canPop()) {
+      nav.pop(
+        ReadFlowResult(
+          exit,
+          accountId: c?.account?.id,
+          subscriptionId: subscriptionId,
+        ),
+      );
+    } else {
+      context.go(Routes.home);
+    }
   }
 
   Future<void> _hideIntro() async {

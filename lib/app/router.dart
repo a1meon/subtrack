@@ -1,6 +1,9 @@
+import 'dart:async';
+
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../data/repositories/subscription_repository.dart';
 import '../features/accounts/view/platform_detail_page.dart';
 import '../features/home/view/home_page.dart';
 import '../features/reader/view/read_flow_page.dart';
@@ -64,3 +67,30 @@ GoRouter createAppRouter({String initialLocation = Routes.home}) => GoRouter(
     ),
   ],
 );
+
+/// Handles a tapped reminder notification (`ReminderScheduler.openRequests`):
+/// a single existing subscription opens its platform detail with its account
+/// highlighted (and selects it on wide layouts); multiple or missing ids go
+/// to the home list (docs/design/04 §5).
+Future<void> openReminderNotification({
+  required GoRouter router,
+  required SubscriptionRepository subscriptions,
+  required List<String> subscriptionIds,
+  void Function(String? subscriptionId)? onSelectSubscription,
+}) async {
+  if (subscriptionIds.isEmpty) return;
+  if (subscriptionIds.length == 1) {
+    final view = await subscriptions.watch(subscriptionIds.single).first;
+    if (view != null) {
+      onSelectSubscription?.call(view.subscription.id);
+      router.go(Routes.home);
+      unawaited(
+        router.push(
+          Routes.platform(view.platform.id, accountId: view.account.id),
+        ),
+      );
+      return;
+    }
+  }
+  router.go(Routes.home);
+}

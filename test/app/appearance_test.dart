@@ -1,10 +1,14 @@
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:subtrack/app/appearance.dart';
 import 'package:subtrack/app/di.dart';
+import 'package:subtrack/app/window_appearance.dart';
+import 'package:subtrack/data/local/drift_device_settings_store.dart';
 import 'package:subtrack/data/repositories/in_memory/in_memory_device_settings_store.dart';
 
+import '../data/local/local_test_env.dart';
 import '../helpers/pump_app.dart';
 
 void main() {
@@ -68,5 +72,56 @@ void main() {
       await c.read(deviceSettingsStoreProvider).watchJson('appearance').first,
       {'mode': 'dark'},
     );
+  });
+
+  test(
+    'appearance persists in DriftDeviceSettingsStore across restarts',
+    () async {
+      final env = LocalTestEnv();
+      addTearDown(env.dispose);
+      final store = DriftDeviceSettingsStore(env.db);
+
+      final first = ProviderContainer(
+        overrides: [deviceSettingsStoreProvider.overrideWithValue(store)],
+      );
+      await first.read(appearanceProvider.notifier).load();
+      expect(first.read(appearanceProvider), ThemeMode.system);
+      await first.read(appearanceProvider.notifier).set(ThemeMode.dark);
+      first.dispose();
+
+      final second = ProviderContainer(
+        overrides: [deviceSettingsStoreProvider.overrideWithValue(store)],
+      );
+      addTearDown(second.dispose);
+      await second.read(appearanceProvider.notifier).load();
+      expect(second.read(appearanceProvider), ThemeMode.dark);
+    },
+  );
+
+  testWidgets('syncWindowAppearance notifies macOS runner and skips iOS', (
+    tester,
+  ) async {
+    final calls = <MethodCall>[];
+    final messenger =
+        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+    messenger.setMockMethodCallHandler(windowAppearanceChannel, (call) async {
+      calls.add(call);
+      return null;
+    });
+    addTearDown(
+      () => messenger.setMockMethodCallHandler(windowAppearanceChannel, null),
+    );
+
+    await syncWindowAppearance(ThemeMode.dark, platform: TargetPlatform.macOS);
+    await syncWindowAppearance(
+      ThemeMode.system,
+      platform: TargetPlatform.macOS,
+    );
+    await syncWindowAppearance(ThemeMode.dark, platform: TargetPlatform.iOS);
+
+    expect(calls, hasLength(2));
+    expect(calls[0].method, 'setAppearance');
+    expect(calls[0].arguments, 'dark');
+    expect(calls[1].arguments, 'system');
   });
 }

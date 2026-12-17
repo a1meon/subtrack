@@ -40,6 +40,34 @@ void main() {
     expect(find.text('撤销'), findsOneWidget);
   });
 
+  testWidgets(
+    'renew one period works when price is unknown and undo restores',
+    (tester) async {
+      final c = await pumpApp(tester, location: '/platforms/claude');
+      final store = c.read(inMemoryStoreProvider);
+      final idx = store.subscriptions.indexWhere((s) => s.id == 'sub-3');
+      store.subscriptions[idx] = store.subscriptions[idx].copyWith(
+        priceMinor: null,
+        currency: null,
+      );
+      store.notify();
+      await tester.pumpAndSettle();
+
+      expect(find.textContaining('价格未知'), findsWidgets);
+      await tester.tap(find.text('续费一期'));
+      await tester.pumpAndSettle();
+      var s = store.subscriptions.firstWhere((s) => s.id == 'sub-3');
+      expect(s.nextDueDate.toString(), '2027-01-22');
+      expect(s.priceMinor, isNull);
+      expect(find.text('撤销'), findsOneWidget);
+
+      await tester.tap(find.text('撤销'));
+      await tester.pumpAndSettle();
+      s = store.subscriptions.firstWhere((s) => s.id == 'sub-3');
+      expect(s.nextDueDate.toString(), '2026-12-22');
+    },
+  );
+
   testWidgets('rename validates uniqueness; delete asks first', (tester) async {
     final c = await pumpApp(tester, location: '/platforms/chatgpt');
     await tester.tap(find.byTooltip('更多操作').first);

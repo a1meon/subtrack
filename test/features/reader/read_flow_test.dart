@@ -1,0 +1,228 @@
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:go_router/go_router.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:session_webview/session_webview.dart';
+import 'package:subtrack/app/di.dart';
+import 'package:subtrack/data/repositories/in_memory/in_memory_reader_service.dart';
+import 'package:subtrack/domain/entities/login_spec.dart';
+import 'package:subtrack/features/reader/login_web_view.dart';
+import 'package:subtrack/features/reader/view/fake_login_web_view.dart';
+import 'package:subtrack/features/reader/view/read_flow_page.dart';
+
+import '../../helpers/pump_app.dart';
+
+void main() {
+  Future<ProviderContainer> openRead(
+    WidgetTester tester,
+    String readLocation, {
+    FakeReadOutcome readOutcome = FakeReadOutcome.ok,
+  }) async {
+    final c = await pumpApp(
+      tester,
+      location: '/platforms/claude',
+      readOutcome: readOutcome,
+    );
+    final context = tester.element(find.byType(Scaffold).first);
+    // Push the read flow on top of platform detail, matching real navigation.
+    // ignore: unawaited_futures
+    GoRouter.of(context).push(readLocation);
+    await tester.pumpAndSettle();
+    return c;
+  }
+
+  testWidgets(
+    'new account happy path: intro -> login -> reading -> confirm -> save',
+    (tester) async {
+      final c = await openRead(tester, '/read?platform=claude');
+
+      expect(find.text('连接 Claude'), findsWidgets);
+      await tester.enterText(find.byType(TextField), '测试号');
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('继续登录'));
+      await tester.pumpAndSettle();
+
+      // Fake login page shows host and privacy strip.
+      expect(find.text('claude.ai'), findsOneWidget);
+      expect(find.text('在此登录不会把密码发给 SubTrack'), findsOneWidget);
+
+      // Tapping 登录 triggers URL change -> green bar -> reading -> confirm.
+      await tester.tap(find.text('登录'));
+      await tester.pump();
+      expect(find.text('已登录，正在读取…'), findsOneWidget);
+
+      await tester.pump(const Duration(seconds: 2));
+      await tester.pumpAndSettle();
+      expect(find.text('读取到以下信息，请确认'), findsOneWidget);
+      expect(find.text('Plus'), findsOneWidget);
+
+      await tester.tap(find.text('保存'));
+      await tester.pumpAndSettle();
+
+      final store = c.read(inMemoryStoreProvider);
+      expect(store.accounts.any((a) => a.label == '测试号'), isTrue);
+      final acc = store.accounts.firstWhere((a) => a.label == '测试号');
+      expect(store.subscriptions.any((s) => s.accountId == acc.id), isTrue);
+    },
+  );
+
+  testWidgets('partial read allows saving with unknown price', (tester) async {
+    final c = await openRead(
+      tester,
+      '/read?platform=claude&account=acc-claude&relogin=1',
+      readOutcome: FakeReadOutcome.partial,
+    );
+
+    // relogin=1 skips intro and goes straight to login view.
+    expect(find.text('claude.ai'), findsOneWidget);
+    await tester.tap(find.text('完成'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('读取到以下信息，请确认'), findsOneWidget);
+    expect(find.text('未读取到'), findsOneWidget);
+    await tester.tap(find.text('保存'));
+    await tester.pumpAndSettle();
+
+    final s = c
+        .read(inMemoryStoreProvider)
+        .subscriptions
+        .firstWhere((s) => s.accountId == 'acc-claude');
+    expect(s.planName, 'Plus');
+  });
+
+  testWidgets('noSubscription error state can keep the created account', (
+    tester,
+  ) async {
+    final c = await openRead(
+      tester,
+      '/read?platform=claude',
+      readOutcome: FakeReadOutcome.noSubscription,
+    );
+
+    await tester.enterText(find.byType(TextField), '空号');
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('继续登录'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('完成'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('没有付费订阅'), findsOneWidget);
+    expect(find.text('这个账号目前没有付费订阅'), findsOneWidget);
+    expect(find.text('仍保存账号'), findsOneWidget);
+    await tester.tap(find.text('仍保存账号'));
+    await tester.pumpAndSettle();
+
+    final store = c.read(inMemoryStoreProvider);
+    expect(store.accounts.any((a) => a.label == '空号'), isTrue);
+  });
+
+  testWidgets('failure states: needsLogin, ruleError, unsupported, timeout', (
+    tester,
+  ) async {
+    Future<void> runOutcome(FakeReadOutcome outcome) async {
+      await openRead(
+        tester,
+        '/read?platform=claude&account=acc-claude&relogin=1',
+        readOutcome: outcome,
+      );
+      await tester.tap(find.text('完成'));
+      await tester.pumpAndSettle();
+    }
+
+    await runOutcome(FakeReadOutcome.needsLogin);
+    expect(find.text('登录没有完成'), findsOneWidget);
+    await tester.tap(find.text('重新登录'));
+    await tester.pumpAndSettle();
+    expect(find.text('claude.ai'), findsOneWidget);
+
+    await runOutcome(FakeReadOutcome.ruleError);
+    expect(find.text('暂时无法自动读取'), findsOneWidget);
+    expect(find.text('手动填写（推荐）'), findsOneWidget);
+
+    await runOutcome(FakeReadOutcome.unsupported);
+    expect(find.text('暂不支持自动读取'), findsOneWidget);
+
+    await runOutcome(FakeReadOutcome.timeout);
+    expect(find.text('连接超时'), findsOneWidget);
+    expect(find.text('重试'), findsOneWidget);
+  });
+
+  testWidgets('third-party login shows warning strip', (tester) async {
+    await openRead(
+      tester,
+      '/read?platform=claude&account=acc-claude&relogin=1',
+    );
+    await tester.tap(find.text('使用 Google 账号登录'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('第三方登录可能无法在这里完成'), findsOneWidget);
+    expect(find.text('重新登录'), findsOneWidget);
+    expect(find.text('手动填写'), findsOneWidget);
+  });
+
+  testWidgets(
+    'hide intro persists in DeviceSettingsStore and skips next time',
+    (tester) async {
+      final c = await openRead(
+        tester,
+        '/read?platform=claude&account=acc-claude',
+      );
+      expect(find.text('下次连接 Claude 时不再显示'), findsOneWidget);
+      await tester.tap(find.text('下次连接 Claude 时不再显示'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('继续登录'));
+      await tester.pumpAndSettle();
+
+      final hidden = await c
+          .read(deviceSettingsStoreProvider)
+          .watchJson(readIntroHiddenKey)
+          .first;
+      expect(hidden?['platforms'], contains('claude'));
+    },
+  );
+
+  test(
+    'loginWebViewBuilder uses real SessionWebView unless fake-data mode',
+    () {
+      final realContainer = ProviderContainer(
+        overrides: [useFakeDataProvider.overrideWithValue(false)],
+      );
+      addTearDown(realContainer.dispose);
+      final fakeContainer = ProviderContainer(
+        overrides: [useFakeDataProvider.overrideWithValue(true)],
+      );
+      addTearDown(fakeContainer.dispose);
+
+      expect(
+        realContainer.read(loginWebViewBuilderProvider),
+        same(sessionLoginWebView),
+      );
+      expect(
+        fakeContainer.read(loginWebViewBuilderProvider),
+        same(fakeLoginWebView),
+      );
+    },
+  );
+
+  testWidgets('sessionLoginWebView wires LoginSpec to B5 SessionWebView', (
+    tester,
+  ) async {
+    final spec = LoginSpec(
+      sessionKey: 'session-123',
+      loginUrl: Uri.parse('https://claude.ai/login'),
+      allowedHosts: const ['claude.ai', '*.anthropic.com'],
+      isLoggedIn: (u) => u.path == '/home',
+    );
+    await tester.pumpWidget(
+      Directionality(
+        textDirection: TextDirection.ltr,
+        child: Builder(
+          builder: (context) => sessionLoginWebView(context, spec, (_) {}),
+        ),
+      ),
+    );
+    final view = tester.widget<SessionWebView>(find.byType(SessionWebView));
+    expect(view.sessionKey, 'session-123');
+    expect(view.initialUrl, Uri.parse('https://claude.ai/login'));
+    expect(view.allowedHosts, ['claude.ai', '*.anthropic.com']);
+  });
+}

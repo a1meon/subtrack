@@ -2,7 +2,9 @@ import 'package:material_ui/material_ui.dart';
 import 'package:riverpod_annotation/riverpod_annotation.dart';
 import 'package:session_webview/session_webview.dart';
 
+import '../../app/di.dart';
 import '../../domain/entities/login_spec.dart';
+import 'view/fake_login_web_view.dart';
 
 part 'login_web_view.g.dart';
 
@@ -14,11 +16,11 @@ typedef LoginWebViewBuilder = Widget Function(
   ValueChanged<Uri> onUrlChanged,
 );
 
-/// The account's isolated [SessionWebView] (§7). Overridden with
-/// `fakeLoginWebView` while the reader is the in-memory fake (`main.dart`)
-/// and in tests.
+/// The account's isolated [SessionWebView] (§7), or [fakeLoginWebView] in
+/// fake-data mode (`--dart-define=SUBTRACK_FAKE_DATA=true` and widget tests).
 @Riverpod(keepAlive: true)
-LoginWebViewBuilder loginWebViewBuilder(Ref ref) => sessionLoginWebView;
+LoginWebViewBuilder loginWebViewBuilder(Ref ref) =>
+    ref.watch(useFakeDataProvider) ? fakeLoginWebView : sessionLoginWebView;
 
 /// The real web view.
 Widget sessionLoginWebView(
