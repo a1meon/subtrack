@@ -1,0 +1,113 @@
+{
+  "schema": 1,
+  "platformId": "claude",
+  "version": 1,
+  "minAppVersion": "0.1.0",
+  "allowedHosts": [
+    "claude.ai",
+    "*.claude.ai",
+    "accounts.anthropic.com"
+  ],
+  "login": {
+    "url": "https://claude.ai/login",
+    "loggedInWhen": {
+      "urlMatches": "^https://claude\\.ai/(?:new|chats|recents|settings|\\?.*)?$"
+    }
+  },
+  "steps": [
+    {
+      "id": "orgs",
+      "type": "fetchJson",
+      "url": "https://claude.ai/api/organizations",
+      "method": "GET",
+      "withCredentials": true,
+      "timeoutMs": 20000,
+      "extract": {
+        "orgId": "$[0].uuid",
+        "billingType": "$[0].billing_type",
+        "rateLimitTier": "$[0].rate_limit_tier"
+      }
+    },
+    {
+      "id": "subscription",
+      "type": "fetchJson",
+      "url": "https://claude.ai/api/organizations/{{orgs.orgId}}/subscription_details",
+      "method": "GET",
+      "withCredentials": true,
+      "timeoutMs": 20000,
+      "extract": {
+        "status": "$.status",
+        "plan": "$.plan",
+        "currentPeriodEnd": "$.current_period_end",
+        "cancelAtPeriodEnd": "$.cancel_at_period_end",
+        "amount": "$.amount",
+        "currency": "$.currency"
+      }
+    }
+  ],
+  "output": {
+    "noSubscriptionWhen": {
+      "anyOf": [
+        {
+          "from": "orgs.billingType",
+          "in": [
+            "free",
+            "none",
+            ""
+          ],
+          "ignoreCase": true
+        },
+        {
+          "from": "subscription.status",
+          "in": [
+            "none",
+            "inactive",
+            "incomplete_expired"
+          ],
+          "ignoreCase": true
+        }
+      ]
+    },
+    "planName": {
+      "from": "subscription.plan",
+      "fallbackFrom": [
+        "orgs.billingType",
+        "orgs.rateLimitTier"
+      ],
+      "map": {
+        "claude_pro": "Pro",
+        "pro": "Pro",
+        "stripe_subscription": "Pro",
+        "claude_max": "Max",
+        "max": "Max",
+        "max_5x": "Max (5x)",
+        "max_20x": "Max (20x)",
+        "team": "Team"
+      }
+    },
+    "nextDueDate": {
+      "from": "subscription.currentPeriodEnd",
+      "parse": "iso8601"
+    },
+    "autoRenew": {
+      "from": "subscription.cancelAtPeriodEnd",
+      "parse": "boolInvert"
+    },
+    "priceMinor": {
+      "from": "subscription.amount",
+      "parse": "int"
+    },
+    "currency": {
+      "from": "subscription.currency",
+      "parse": "currency"
+    }
+  },
+  "unverifiedFields": [
+    "allowedHosts: verify all hosts traversed during email magic-code login",
+    "login.url & login.loggedInWhen.urlMatches: verify post-login landing URL (e.g. /new vs /)",
+    "steps[orgs].url & extract.*: verify /api/organizations ordering when user belongs to multiple orgs, and billing_type / rate_limit_tier values",
+    "steps[subscription].url: verify /api/organizations/{{orgs.orgId}}/subscription_details path (may require fallback to navigate + domText on https://claude.ai/settings/billing)",
+    "steps[subscription].extract.*: verify status, plan, current_period_end (ISO-8601 vs Unix timestamp), cancel_at_period_end, amount (minor vs major units) and currency",
+    "output.noSubscriptionWhen & output.planName.map: verify free-tier and Pro/Max/Team enum values"
+  ]
+}

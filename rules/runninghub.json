@@ -1,0 +1,106 @@
+{
+  "schema": 1,
+  "platformId": "runninghub",
+  "version": 1,
+  "minAppVersion": "0.1.0",
+  "allowedHosts": [
+    "www.runninghub.cn",
+    "runninghub.cn",
+    "*.runninghub.cn",
+    "www.runninghub.ai",
+    "*.runninghub.ai"
+  ],
+  "login": {
+    "url": "https://www.runninghub.cn/login",
+    "loggedInWhen": {
+      "urlMatches": "^https://www\\.runninghub\\.cn/(?:home|workbench|user|member|vip|\\?.*)?$"
+    }
+  },
+  "steps": [
+    {
+      "id": "memberPage",
+      "type": "navigate",
+      "url": "https://www.runninghub.cn/user/vip",
+      "waitFor": {
+        "selector": "[data-testid='vip-status'], .vip-info, main"
+      },
+      "timeoutMs": 20000
+    },
+    {
+      "id": "planText",
+      "type": "domText",
+      "selector": "[data-testid='vip-plan-name'], .vip-plan-name",
+      "as": "plan"
+    },
+    {
+      "id": "expireText",
+      "type": "domText",
+      "selector": "[data-testid='vip-expire-date'], .vip-expire-date",
+      "regex": "(\\d{4}[-/.年]\\d{1,2}[-/.月]\\d{1,2}日?)",
+      "as": "expiresAt"
+    },
+    {
+      "id": "autoRenewText",
+      "type": "domText",
+      "selector": "[data-testid='vip-auto-renew'], .vip-auto-renew",
+      "as": "autoRenew"
+    },
+    {
+      "id": "priceText",
+      "type": "domText",
+      "selector": "[data-testid='vip-price'], .vip-price",
+      "regex": "([¥￥$]?\\s*\\d+(?:\\.\\d{1,2})?)",
+      "as": "price"
+    }
+  ],
+  "output": {
+    "noSubscriptionWhen": {
+      "from": "planText.plan",
+      "in": [
+        "免费版",
+        "普通用户",
+        "未开通",
+        "Free",
+        ""
+      ],
+      "ignoreCase": true
+    },
+    "planName": {
+      "from": "planText.plan",
+      "parse": "string"
+    },
+    "nextDueDate": {
+      "from": "expireText.expiresAt",
+      "parse": "date"
+    },
+    "autoRenew": {
+      "from": "autoRenewText.autoRenew",
+      "map": {
+        "已开启自动续费": true,
+        "自动续费": true,
+        "已开启": true,
+        "未开启": false,
+        "已关闭": false,
+        "不自动续费": false
+      },
+      "parse": "bool"
+    },
+    "priceMinor": {
+      "from": "priceText.price",
+      "parse": "minorUnits"
+    },
+    "currency": {
+      "from": "priceText.price",
+      "parse": "currency"
+    }
+  },
+  "unverifiedFields": [
+    "allowedHosts: verify whether user logs in on www.runninghub.cn or www.runninghub.ai and any auth subdomains",
+    "login.url & login.loggedInWhen.urlMatches: verify whether login uses /login or an in-page modal on / and confirm post-login URL",
+    "steps[memberPage].url: verify actual VIP/membership center URL path (or replace navigate+domText with fetchJson if a stable JSON endpoint exists)",
+    "steps[memberPage].waitFor.selector: placeholder selector pending real DOM inspection",
+    "steps[planText/expireText/autoRenewText/priceText].selector: placeholder CSS selectors pending real DOM inspection",
+    "steps[expireText/priceText].regex: verify exact Chinese/English date and price formatting",
+    "output.noSubscriptionWhen & output.autoRenew.map: verify free-user label and auto-renew wording (and distinguish recurring membership vs one-time RH coin packs)"
+  ]
+}

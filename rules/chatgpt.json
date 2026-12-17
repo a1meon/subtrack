@@ -1,0 +1,102 @@
+{
+  "schema": 1,
+  "platformId": "chatgpt",
+  "version": 1,
+  "minAppVersion": "0.1.0",
+  "allowedHosts": [
+    "chatgpt.com",
+    "auth.openai.com",
+    "*.openai.com"
+  ],
+  "login": {
+    "url": "https://chatgpt.com/auth/login",
+    "loggedInWhen": {
+      "urlMatches": "^https://chatgpt\\.com/(?:\\?.*|c/.*|g/.*)?$"
+    }
+  },
+  "steps": [
+    {
+      "id": "session",
+      "type": "fetchJson",
+      "url": "https://chatgpt.com/api/auth/session",
+      "method": "GET",
+      "withCredentials": true,
+      "timeoutMs": 20000,
+      "extract": {
+        "accessToken": "$.accessToken"
+      },
+      "sensitive": [
+        "accessToken"
+      ]
+    },
+    {
+      "id": "account",
+      "type": "fetchJson",
+      "url": "https://chatgpt.com/backend-api/accounts/check/v4-2023-04-27",
+      "method": "GET",
+      "headers": {
+        "Authorization": "Bearer {{session.accessToken}}"
+      },
+      "timeoutMs": 20000,
+      "extract": {
+        "plan": "$.accounts.default.entitlement.subscription_plan",
+        "hasActive": "$.accounts.default.entitlement.has_active_subscription",
+        "expiresAt": "$.accounts.default.entitlement.expires_at",
+        "autoRenew": "$.accounts.default.entitlement.will_renew"
+      }
+    }
+  ],
+  "output": {
+    "noSubscriptionWhen": {
+      "anyOf": [
+        {
+          "from": "account.plan",
+          "in": [
+            "chatgptfreeplan",
+            "free",
+            ""
+          ],
+          "ignoreCase": true
+        },
+        {
+          "from": "account.hasActive",
+          "equals": false
+        }
+      ]
+    },
+    "planName": {
+      "from": "account.plan",
+      "map": {
+        "chatgptplusplan": "Plus",
+        "chatgptproplan": "Pro",
+        "chatgptpro": "Pro",
+        "chatgptteamplan": "Team",
+        "chatgptgoplan": "Go"
+      }
+    },
+    "nextDueDate": {
+      "from": "account.expiresAt",
+      "parse": "iso8601"
+    },
+    "autoRenew": {
+      "from": "account.autoRenew",
+      "parse": "bool"
+    },
+    "priceMinor": {
+      "const": null
+    },
+    "currency": {
+      "const": null
+    }
+  },
+  "unverifiedFields": [
+    "allowedHosts: verify auth redirects during email/password login (e.g. auth.openai.com, auth0.openai.com)",
+    "login.url: verify https://chatgpt.com/auth/login entry vs direct https://chatgpt.com/ redirect",
+    "login.loggedInWhen.urlMatches: verify post-login landing URL path and query params",
+    "steps[session].url & extract.accessToken: verify /api/auth/session response schema and whether accessToken is present in WKWebView",
+    "steps[account].url: verify /backend-api/accounts/check/v4-2023-04-27 version suffix is still active",
+    "steps[account].extract.*: verify accounts.default vs workspace UUID key and entitlement field names (subscription_plan, has_active_subscription, expires_at, will_renew)",
+    "output.planName.map & noSubscriptionWhen: verify exact plan enum strings for Free/Plus/Pro/Team/Go",
+    "output.priceMinor & output.currency: currently null; verify whether a billing endpoint exposes price/currency"
+  ]
+}
