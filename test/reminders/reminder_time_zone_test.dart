@@ -4,6 +4,7 @@ import 'package:subtrack/domain/entities/reminder_settings.dart';
 import 'package:subtrack/domain/entities/subscription.dart';
 import 'package:subtrack/domain/entities/subscription_draft.dart';
 import 'package:subtrack/domain/value_objects/billing_cycle.dart';
+import 'package:subtrack/domain/value_objects/local_date.dart';
 import 'package:subtrack/reminders/device_time_zone.dart';
 import 'package:subtrack/reminders/local_zone.dart';
 import 'package:subtrack/reminders/notification_gateway.dart';
@@ -26,6 +27,11 @@ void main() {
   final losAngeles = zone('America/Los_Angeles');
   final newYork = zone('America/New_York');
 
+  DateTime utcInstant(DateTime t) => DateTime.fromMillisecondsSinceEpoch(
+    t.millisecondsSinceEpoch,
+    isUtc: true,
+  );
+
   List<DateTime> plan(
     List<Subscription> subs,
     LocalZone z, {
@@ -38,7 +44,7 @@ void main() {
       now: now,
       zone: z,
     ))
-      r.fireAt,
+      utcInstant(r.fireAt),
   ];
 
   String wall(LocalZone z, DateTime instant) {
@@ -272,7 +278,8 @@ void main() {
     });
 
     List<DateTime> scheduled() =>
-        gateway.scheduled.values.map((e) => e.fireAt.toUtc()).toList()..sort();
+        gateway.scheduled.values.map((e) => utcInstant(e.fireAt)).toList()
+          ..sort();
 
     test('reschedule after the change uses the new zone', () async {
       await scheduler.rescheduleAll();
@@ -300,9 +307,62 @@ void main() {
       await dtz.refresh();
       await pumpEventQueue();
       await sub.cancel();
-      expect(lists.first.first, DateTime.utc(2026, 12, 22, 1));
-      expect(lists.last.first, DateTime.utc(2026, 12, 22, 17));
+      expect(utcInstant(lists.first.first), DateTime.utc(2026, 12, 22, 1));
+      expect(utcInstant(lists.last.first), DateTime.utc(2026, 12, 22, 17));
     });
+
+    test(
+      'upcoming fireAt exposes local wall clock date and time in non-UTC zones',
+      () async {
+        // Default settings: 3 & 1 days before 2026-12-25 at 09:00.
+        osZone = 'America/Los_Angeles';
+        await dtz.refresh();
+        final laUpcoming = await scheduler
+            .watchUpcoming(const Duration(days: 14))
+            .first;
+        expect(laUpcoming, hasLength(2));
+        final first = laUpcoming.first.fireAt;
+        // 2026-12-22 09:00 PST = 2026-12-22 17:00 UTC.
+        expect(LocalDate.fromDateTime(first), d('2026-12-22'));
+        expect((first.hour, first.minute), (9, 0));
+        expect(LocalDate.fromDateTime(first).daysUntil(d('2026-12-25')), 3);
+        expect(first.isAtSameMomentAs(DateTime.utc(2026, 12, 22, 17)), isTrue);
+
+        // Cross-midnight (west of UTC): LA 23:30 on 12-24 is 12-25 07:30 UTC.
+        await scheduler.updateSettings(
+          const ReminderSettings(offsets: [1], hour: 23, minute: 30),
+        );
+        final laLate =
+            (await scheduler.watchUpcoming(const Duration(days: 14)).first)
+                .single
+                .fireAt;
+        expect(LocalDate.fromDateTime(laLate), d('2026-12-24'));
+        expect((laLate.hour, laLate.minute), (23, 30));
+        expect(LocalDate.fromDateTime(laLate).daysUntil(d('2026-12-25')), 1);
+        expect(
+          laLate.isAtSameMomentAs(DateTime.utc(2026, 12, 25, 7, 30)),
+          isTrue,
+        );
+
+        // Cross-midnight (east of UTC): Shanghai 00:30 on 12-25 is 12-24 16:30 UTC.
+        osZone = 'Asia/Shanghai';
+        await dtz.refresh();
+        await scheduler.updateSettings(
+          const ReminderSettings(offsets: [0], hour: 0, minute: 30),
+        );
+        final shEarly =
+            (await scheduler.watchUpcoming(const Duration(days: 14)).first)
+                .single
+                .fireAt;
+        expect(LocalDate.fromDateTime(shEarly), d('2026-12-25'));
+        expect((shEarly.hour, shEarly.minute), (0, 30));
+        expect(LocalDate.fromDateTime(shEarly).daysUntil(d('2026-12-25')), 0);
+        expect(
+          shEarly.isAtSameMomentAs(DateTime.utc(2026, 12, 24, 16, 30)),
+          isTrue,
+        );
+      },
+    );
 
     test('snooze is tomorrow at the same wall-clock time', () async {
       await scheduler.start();

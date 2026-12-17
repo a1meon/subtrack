@@ -5,8 +5,9 @@ import 'local_zone.dart';
 
 /// [LocalZone] backed by the `timezone` database (IANA rules, DST).
 ///
-/// Instants are returned as UTC `DateTime`s; the notification gateway
-/// schedules absolute instants, so the flag does not matter there.
+/// [at] returns a [tz.TZDateTime] in [location], so both the absolute
+/// instant (scheduling, ordering) and the wall-clock fields (`year`…`minute`,
+/// used by the settings UI) match [location].
 class TzLocalZone implements LocalZone {
   const TzLocalZone(this.location);
 
@@ -17,17 +18,7 @@ class TzLocalZone implements LocalZone {
 
   @override
   DateTime at(LocalDate day, int hour, int minute) =>
-      DateTime.fromMillisecondsSinceEpoch(
-        tz.TZDateTime(
-          location,
-          day.year,
-          day.month,
-          day.day,
-          hour,
-          minute,
-        ).millisecondsSinceEpoch,
-        isUtc: true,
-      );
+      tz.TZDateTime(location, day.year, day.month, day.day, hour, minute);
 
   @override
   DateTime wallClock(DateTime instant) {

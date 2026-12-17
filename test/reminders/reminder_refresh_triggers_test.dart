@@ -204,7 +204,15 @@ void main() {
     });
 
     List<DateTime> scheduled() =>
-        gateway.scheduled.values.map((e) => e.fireAt.toUtc()).toList()..sort();
+        gateway.scheduled.values
+            .map(
+              (e) => DateTime.fromMillisecondsSinceEpoch(
+                e.fireAt.millisecondsSinceEpoch,
+                isUtc: true,
+              ),
+            )
+            .toList()
+          ..sort();
 
     Future<void> settle() async {
       await Future<void>.delayed(const Duration(milliseconds: 60));
