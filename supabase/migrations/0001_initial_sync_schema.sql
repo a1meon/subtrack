@@ -265,12 +265,14 @@ create trigger trg_devices_audit
 -- 4. Table Privileges (Zero Access for anon/public; Soft-Delete for Synced Tables)
 -- ----------------------------------------------------------------------------
 
+-- Revoke Supabase default table privileges (which grant ALL on new public tables
+-- to both `anon` and `authenticated`) before applying explicit least-privilege grants.
 revoke all on table
   public.custom_platforms,
   public.accounts,
   public.subscriptions,
   public.devices
-from public, anon;
+from public, anon, authenticated;
 
 -- Synced tables use soft-delete tombstones (`deleted_at`): authenticated clients
 -- may SELECT, INSERT, and UPDATE (including setting `deleted_at`), never hard DELETE.

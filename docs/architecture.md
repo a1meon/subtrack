@@ -233,7 +233,7 @@ class BillingCycle { CycleUnit unit; int count; } // unit: day | week | month | 
   - `subscriptions`：价格与币种配对约束 `(price_minor is null) = (currency is null)`、`currency ~ '^[A-Z]{3}$'`、`reminder_offsets`（Scheme A 单订阅覆写，允许 `null` 或 `0..365` 数组）、以及同用户复合外键 `(account_id, user_id) references public.accounts (id, user_id) on delete cascade`。
 - 服务端权威时间戳与不可变审计列：`BEFORE INSERT OR UPDATE` 触发器函数 `public.enforce_sync_audit_columns()`（`SET search_path = ''`）强制用服务端 `pg_catalog.now()` 写入 `updated_at`，并锁定 `id`/`user_id`/`created_at` 在 `UPDATE` 时不可篡改。
 - 增量同步索引：4 张表均建 `(user_id, updated_at)` 索引，`subscriptions` 另建 `(account_id)` 索引。
-- 权限与 RLS：撤销 `public` 与 `anon` 的全部表权限和触发器执行权限；3 张软删除同步表仅向 `authenticated` 授予 `SELECT/INSERT/UPDATE`（禁止客户端硬 `DELETE`，避免离线设备漏掉墓碑），`devices` 另授 `DELETE`；所有表启用 RLS 并按命令拆分 `authenticated` 策略，统一使用 `(select auth.uid()) = user_id`（`subscriptions` 的 `INSERT`/`UPDATE` 同时校验目标 `account_id` 属于当前用户）。
+- 权限与 RLS：先撤销 `public`、`anon` 与 `authenticated` 的全部默认表权限（以及 `public` 与 `anon` 的触发器执行权限），再按最小权限显式授权：3 张软删除同步表仅向 `authenticated` 授予 `SELECT/INSERT/UPDATE`（禁止客户端硬 `DELETE`，避免离线设备漏掉墓碑），`devices` 另授 `DELETE`；所有表启用 RLS 并按命令拆分 `authenticated` 策略，统一使用 `(select auth.uid()) = user_id`（`subscriptions` 的 `INSERT`/`UPDATE` 同时校验目标 `account_id` 属于当前用户）。
 - Realtime：`custom_platforms`、`accounts`、`subscriptions` 幂等加入 `supabase_realtime` 发布（`devices` 不加入）。
 
 认证：Supabase Auth **邮箱 + 一次性验证码（OTP）**，不用魔法链接（桌面端深链麻烦），不用第三方 OAuth（需要额外注册）。匿名不可同步，未登录时 App 完全本地可用。
