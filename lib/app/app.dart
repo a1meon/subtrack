@@ -48,17 +48,17 @@ class _SubTrackAppState extends ConsumerState<SubTrackApp> {
         unawaited(syncWindowAppearance(next, platform: widget.platform));
       })
       ..listen(reminderOpenRequestsProvider, (_, next) {
-        final ids = next.value;
-        if (ids == null || ids.isEmpty) return;
-        unawaited(
-          openReminderNotification(
-            router: router,
-            subscriptions: ref.read(subscriptionRepositoryProvider),
-            subscriptionIds: ids,
-            onSelectSubscription: (id) =>
-                ref.read(selectedSubscriptionProvider.notifier).select(id),
-          ),
-        );
+        if (next case AsyncData(:final value) when value.isNotEmpty) {
+          unawaited(
+            openReminderNotification(
+              router: router,
+              subscriptions: ref.read(subscriptionRepositoryProvider),
+              subscriptionIds: value,
+              onSelectSubscription: (id) =>
+                  ref.read(selectedSubscriptionProvider.notifier).select(id),
+            ),
+          );
+        }
       });
     return MaterialApp.router(
       title: 'SubTrack',

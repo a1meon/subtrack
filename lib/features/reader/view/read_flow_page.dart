@@ -127,7 +127,7 @@ class _ReadFlowPageState extends ConsumerState<ReadFlowPage> {
     final json = await store.watchJson(readIntroHiddenKey).first;
     final list = {...?(json?['platforms'] as List?)?.cast<String>()};
     await store.putJson(readIntroHiddenKey, {
-      'platforms': [...list, _platform!.id],
+      'platforms': {...list, _platform!.id}.toList(),
     });
   }
 
