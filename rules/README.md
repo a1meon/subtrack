@@ -6,7 +6,7 @@ Reader rule source JSON files (format in [docs/architecture.md §3.3](../docs/ar
 
 ## Signing & Verification (Ed25519)
 
-Private signing keys **never** enter this repository. Only the 32-byte Base64 public key is configured at build time via `--dart-define=RULE_PUBLIC_KEY=<base64>` (see `lib/env/env.example.json`).
+Private signing keys **never** enter this repository. Only the 32-byte Base64 public key is configured at build time via `--dart-define=RULE_PUBLIC_KEY=<base64>` (see `config/supabase.example.json`).
 
 ```sh
 # 1. Generate a maintainer keypair OUTSIDE the repository

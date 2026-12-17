@@ -148,7 +148,8 @@ class RuleVerifier {
     if (_publicKeyBase64.isEmpty) return null;
     try {
       final bytes = Uint8List.fromList(base64Decode(_publicKeyBase64));
-      return bytes.length == 32 ? bytes : null;
+      if (bytes.length != 32) return null;
+      return Ed25519Point.decode(bytes) != null ? bytes : null;
     } on FormatException {
       return null;
     }

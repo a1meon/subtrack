@@ -102,11 +102,8 @@ class ReaderRule {
       if (entry is! String || entry.trim().isEmpty) {
         throw RuleFormatException('allowedHosts entries must be strings');
       }
-      final trimmed = entry.trim();
-      if (trimmed.contains('://') || trimmed.contains('/')) {
-        throw RuleFormatException('allowedHosts must contain hostnames only');
-      }
-      hosts.add(trimmed);
+      final validated = _validateAllowedHostEntry(entry);
+      hosts.add(validated);
     }
     final allowlist = HostAllowlist(hosts);
     if (allowlist.isEmpty) {
@@ -194,7 +191,9 @@ class RuleLogin {
     }
     final urlText = _requireNonEmptyString(raw['url'], 'login.url');
     final uri = Uri.tryParse(urlText);
-    if (uri == null || !allowlist.allows(uri)) {
+    if (uri == null ||
+        uri.scheme.toLowerCase() != 'https' ||
+        !allowlist.allows(uri)) {
       throw RuleFormatException(
         'login.url must be an https URL inside allowedHosts',
       );
@@ -583,7 +582,7 @@ class RuleOutputField {
         }
       }
     }
-    if (raw == null) return defaultValue;
+    if (raw == null || raw is Map || raw is List) return defaultValue;
 
     if (regex != null && raw is String) {
       final match = regex!.firstMatch(raw);
@@ -608,6 +607,7 @@ class RuleOutputField {
       }
     }
 
+    if (raw is Map || raw is List) return defaultValue;
     return raw ?? defaultValue;
   }
 
@@ -616,7 +616,7 @@ class RuleOutputField {
 
   String? evalString(Map<String, Map<String, Object?>> stepResults) {
     final value = _resolveRaw(stepResults);
-    if (value == null) return null;
+    if (value == null || value is Map || value is List) return null;
     if (parse == 'currency') return parseCurrencyCode(value);
     final text = value.toString().trim();
     return text.isEmpty ? null : text;
@@ -781,7 +781,14 @@ Map<String, Object?> _validateStep(
         }
         _validateTemplateRefs(body, stepId, seenStepIds);
       }
-      _validateExtractMap(step['extract'], stepId);
+      final paths = _validateExtractMap(step['extract'], stepId);
+      for (final entry in paths.entries) {
+        final lastKey = _lastJsonPathKey(entry.value);
+        if (isSensitiveFieldName(entry.key) ||
+            (lastKey != null && isSensitiveFieldName(lastKey))) {
+          stepSensitive.add(entry.key);
+        }
+      }
     case 'domText':
       _requireNonEmptyString(step['selector'], 'step($stepId).selector');
       final regex = step['regex'];
@@ -799,6 +806,10 @@ Map<String, Object?> _validateStep(
       if (alias != null && (alias is! String || alias.isEmpty)) {
         throw RuleFormatException('step($stepId).as must be non-empty string');
       }
+      final resolvedAlias = (alias as String?) ?? 'text';
+      if (isSensitiveFieldName(resolvedAlias)) {
+        stepSensitive.add(resolvedAlias);
+      }
     case 'extract':
       final from = _requireNonEmptyString(step['from'], 'step($stepId).from');
       if (!seenStepIds.contains(from)) {
@@ -810,7 +821,10 @@ Map<String, Object?> _validateStep(
       final sourceSensitive = sensitiveByStep[from] ?? const <String>{};
       for (final entry in paths.entries) {
         final firstKey = _firstJsonPathKey(entry.value);
-        if (firstKey != null && sourceSensitive.contains(firstKey)) {
+        final lastKey = _lastJsonPathKey(entry.value);
+        if ((firstKey != null && sourceSensitive.contains(firstKey)) ||
+            isSensitiveFieldName(entry.key) ||
+            (lastKey != null && isSensitiveFieldName(lastKey))) {
           stepSensitive.add(entry.key);
         }
       }
@@ -839,7 +853,9 @@ void _validateStepUrl(
       ? rawUrl.replaceAll(_templatePattern, 'placeholder')
       : rawUrl;
   final uri = Uri.tryParse(checkUrl);
-  if (uri == null || !allowlist.allows(uri)) {
+  if (uri == null ||
+      uri.scheme.toLowerCase() != 'https' ||
+      !allowlist.allows(uri)) {
     throw RuleFormatException(
       'step($stepId).url must be an https URL inside allowedHosts',
     );
@@ -891,10 +907,86 @@ Map<String, String> _validateExtractMap(Object? raw, String stepId) {
   return out;
 }
 
-/// Validates JSONPath subset supported by `JSONPath.swift` in `session_webview`.
+/// Normalized sensitive field names that must never be exported to `output`
+/// or kept in sanitized step results (docs/architecture.md §0, §3.3).
+const Set<String> sensitiveFieldNames = <String>{
+  'token',
+  'accesstoken',
+  'refreshtoken',
+  'idtoken',
+  'sessiontoken',
+  'csrf',
+  'csrftoken',
+  'cookie',
+  'setcookie',
+  'authorization',
+  'password',
+  'passwd',
+  'secret',
+  'clientsecret',
+  'session',
+  'sessionid',
+  'apikey',
+  'credential',
+  'credentials',
+  'jwt',
+};
+
+/// Returns true when [name] matches a known credential/session field name
+/// after stripping `_` and `-` and lowercasing.
+bool isSensitiveFieldName(String name) {
+  final normalized = name
+      .trim()
+      .toLowerCase()
+      .replaceAll('_', '')
+      .replaceAll('-', '');
+  return sensitiveFieldNames.contains(normalized);
+}
+
+final _dnsLabelPattern = RegExp(r'^[A-Za-z0-9](?:[A-Za-z0-9-]*[A-Za-z0-9])?$');
+
+String _validateAllowedHostEntry(String raw) {
+  if (RegExp(r'\s').hasMatch(raw)) {
+    throw RuleFormatException('allowedHosts entry cannot contain whitespace');
+  }
+  final host = raw.toLowerCase();
+  if (host.contains('://') ||
+      host.contains('/') ||
+      host.contains('@') ||
+      host.contains(':') ||
+      host.contains('?') ||
+      host.contains('#')) {
+    throw RuleFormatException('allowedHosts must contain hostnames only');
+  }
+  if (host == '*') {
+    throw RuleFormatException('allowedHosts cannot contain bare wildcard "*"');
+  }
+  final isWildcard = host.startsWith('*.');
+  final domain = isWildcard ? host.substring(2) : host;
+  if (domain.contains('*')) {
+    throw RuleFormatException('allowedHosts wildcard only allowed as "*."');
+  }
+  final labels = domain.split('.');
+  if (labels.length < 2) {
+    throw RuleFormatException(
+      'allowedHosts entry must have at least two domain labels',
+    );
+  }
+  for (final label in labels) {
+    if (!_dnsLabelPattern.hasMatch(label)) {
+      throw RuleFormatException('allowedHosts contains invalid domain label');
+    }
+  }
+  return host;
+}
+
+/// Validates the strict JSONPath subset allowed in rules: must select a
+/// concrete field/element (no bare root `$`, no recursive descent `$..`,
+/// and no `*` wildcards such as `$.*`, `[*]`, `['*']` or `["*"]`).
 bool _isValidJsonPath(String path) {
-  if (!path.startsWith(r'$') || path.contains('..')) return false;
-  if (path == r'$') return true;
+  if (!path.startsWith(r'$') || path == r'$' || path.contains('..')) {
+    return false;
+  }
   var i = 1;
   while (i < path.length) {
     final ch = path[i];
@@ -906,15 +998,22 @@ bool _isValidJsonPath(String path) {
         i++;
       }
       if (i == start) return false;
+      final segment = path.substring(start, i);
+      if (segment == '*') return false;
     } else if (ch == '[') {
       final close = path.indexOf(']', i + 1);
       if (close == -1 || close == i + 1) return false;
       final inner = path.substring(i + 1, close);
+      if (inner == '*') return false;
       final quoted =
           (inner.startsWith("'") && inner.endsWith("'") && inner.length >= 2) ||
           (inner.startsWith('"') && inner.endsWith('"') && inner.length >= 2);
-      final isIndex = int.tryParse(inner) != null;
-      if (!quoted && !isIndex) return false;
+      if (quoted) {
+        final unquoted = inner.substring(1, inner.length - 1);
+        if (unquoted.isEmpty || unquoted == '*') return false;
+      } else if (int.tryParse(inner) == null) {
+        return false;
+      }
       i = close + 1;
     } else {
       return false;
@@ -925,24 +1024,43 @@ bool _isValidJsonPath(String path) {
 
 /// Returns the first object key segment of a JSONPath, if any.
 String? _firstJsonPathKey(String path) {
-  if (!path.startsWith(r'$') || path.length == 1) return null;
-  if (path[1] == '.') {
-    var end = 2;
-    while (end < path.length && path[end] != '.' && path[end] != '[') {
-      end++;
+  final keys = _jsonPathKeys(path);
+  return keys.isEmpty ? null : keys.first;
+}
+
+/// Returns the final object key segment of a JSONPath, if any.
+String? _lastJsonPathKey(String path) {
+  final keys = _jsonPathKeys(path);
+  return keys.isEmpty ? null : keys.last;
+}
+
+List<String> _jsonPathKeys(String path) {
+  if (!path.startsWith(r'$') || path.length == 1) return const [];
+  final keys = <String>[];
+  var i = 1;
+  while (i < path.length) {
+    if (path[i] == '.') {
+      i++;
+      final start = i;
+      while (i < path.length && path[i] != '.' && path[i] != '[') {
+        i++;
+      }
+      if (i > start) keys.add(path.substring(start, i));
+    } else if (path[i] == '[') {
+      final close = path.indexOf(']', i + 1);
+      if (close == -1) break;
+      final inner = path.substring(i + 1, close);
+      if (inner.length >= 2 &&
+          ((inner.startsWith("'") && inner.endsWith("'")) ||
+              (inner.startsWith('"') && inner.endsWith('"')))) {
+        keys.add(inner.substring(1, inner.length - 1));
+      }
+      i = close + 1;
+    } else {
+      break;
     }
-    return path.substring(2, end);
   }
-  if (path[1] == '[') {
-    final close = path.indexOf(']', 2);
-    if (close == -1) return null;
-    final inner = path.substring(2, close);
-    if ((inner.startsWith("'") && inner.endsWith("'")) ||
-        (inner.startsWith('"') && inner.endsWith('"'))) {
-      return inner.substring(1, inner.length - 1);
-    }
-  }
-  return null;
+  return keys;
 }
 
 StepFieldRef _parseStepFieldRef(
@@ -960,7 +1078,8 @@ StepFieldRef _parseStepFieldRef(
   if (!seenStepIds.contains(stepId)) {
     throw RuleFormatException('$fieldPath references unknown step $stepId');
   }
-  if (sensitiveByStep[stepId]?.contains(field) == true) {
+  if (sensitiveByStep[stepId]?.contains(field) == true ||
+      isSensitiveFieldName(field)) {
     throw RuleFormatException(
       '$fieldPath cannot expose sensitive field $stepId.$field',
     );

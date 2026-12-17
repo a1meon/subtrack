@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
@@ -610,6 +611,243 @@ void main() {
       expect(err.stepId, 'sub');
       expect(err.message, isNot(contains('very-secret-jwt')));
       expect(err.message, isNot(contains('cookie=abc')));
+    });
+
+    test('maps PlatformException(code: timeout) to TimeoutException with redaction', () async {
+      final stub = _StubExecutor(
+        onRunSteps: (_, _, _) async {
+          throw PlatformException(
+            code: 'timeout',
+            message: 'timed out with Bearer top-secret-tok',
+            details: {'stepId': 'sub'},
+          );
+        },
+      );
+      final adapter = RuleBasedReaderAdapter(rule: apiRule(), executor: stub);
+      await expectLater(
+        () => adapter.read(_testAccount()),
+        throwsA(
+          isA<TimeoutException>().having(
+            (e) => e.message,
+            'message',
+            isNot(contains('top-secret-tok')),
+          ),
+        ),
+      );
+    });
+
+    test(
+      'rejects bare root \$ and wildcard * JSONPaths and non-scalar evalString',
+      () async {
+        Map<String, Object?> withPath(String path) => {
+          'schema': 1,
+          'platformId': 'demo',
+          'version': 1,
+          'allowedHosts': ['demo.test'],
+          'login': {
+            'url': 'https://demo.test/login',
+            'loggedInWhen': {'urlMatches': r'^https://demo\.test/$'},
+          },
+          'steps': [
+            {
+              'id': 's',
+              'type': 'fetchJson',
+              'url': 'https://demo.test/api',
+              'extract': {'val': path},
+            },
+          ],
+          'output': {
+            'planName': {'from': 's.val'},
+          },
+        };
+
+        for (final forbidden in const [
+          r'$',
+          r'$.*',
+          r'$.user.*',
+          r'$.items[*]',
+          r"$['*']",
+          r'$["*"]',
+        ]) {
+          expect(
+            () => ReaderRule.fromJson(withPath(forbidden)),
+            throwsA(isA<RuleFormatException>()),
+            reason: 'JSONPath $forbidden must be rejected',
+          );
+        }
+
+        // Non-scalar Map/List values returned by executor must not be dumped
+        // via .toString() into planName.
+        final validRule = ReaderRule.fromJson(withPath(r'$.plan'));
+        final mapStub = _StubExecutor(
+          onRunSteps: (_, _, _) async => {
+            's': {
+              'val': {'nested': 'secret', 'token': 'abc'},
+            },
+          },
+        );
+        final mapRes = await RuleBasedReaderAdapter(
+          rule: validRule,
+          executor: mapStub,
+        ).read(_testAccount());
+        expect(mapRes, isA<ReadOk>());
+        expect((mapRes as ReadOk).snapshot.planName, isNull);
+
+        final listStub = _StubExecutor(
+          onRunSteps: (_, _, _) async => {
+            's': {
+              'val': ['a', 'b'],
+            },
+          },
+        );
+        final listRes = await RuleBasedReaderAdapter(
+          rule: validRule,
+          executor: listStub,
+        ).read(_testAccount());
+        expect(listRes, isA<ReadOk>());
+        expect((listRes as ReadOk).snapshot.planName, isNull);
+      },
+    );
+
+    test('auto-isolates sensitive field names even without explicit sensitive list', () async {
+      // Allowed: extracting access_token without explicit `sensitive` and using
+      // it only in a subsequent step header (not mapped to output).
+      final internalUseRule = ReaderRule.fromJson({
+        'schema': 1,
+        'platformId': 'demo',
+        'version': 1,
+        'allowedHosts': ['demo.test'],
+        'login': {
+          'url': 'https://demo.test/login',
+          'loggedInWhen': {'urlMatches': r'^https://demo\.test/$'},
+        },
+        'steps': [
+          {
+            'id': 'auth',
+            'type': 'fetchJson',
+            'url': 'https://demo.test/api/auth',
+            'extract': {'tok': r'$.access_token'},
+          },
+          {
+            'id': 'sub',
+            'type': 'fetchJson',
+            'url': 'https://demo.test/api/sub',
+            'headers': {'Authorization': 'Bearer {{auth.tok}}'},
+            'extract': {'plan': r'$.plan'},
+          },
+        ],
+        'output': {
+          'planName': {'from': 'sub.plan'},
+        },
+      });
+      expect(internalUseRule.sensitiveFieldsByStep['auth'], contains('tok'));
+
+      // Forbidden: mapping any sensitive alias OR sensitive JSONPath leaf to output.
+      for (final sensitiveName in const [
+        'token',
+        'access_token',
+        'refresh_token',
+        'cookie',
+        'authorization',
+        'password',
+        'secret',
+        'session',
+        'api_key',
+        'credential',
+        'jwt',
+        'csrf_token',
+      ]) {
+        final leakedByLeaf = {
+          'schema': 1,
+          'platformId': 'demo',
+          'version': 1,
+          'allowedHosts': ['demo.test'],
+          'login': {
+            'url': 'https://demo.test/login',
+            'loggedInWhen': {'urlMatches': r'^https://demo\.test/$'},
+          },
+          'steps': [
+            {
+              'id': 's',
+              'type': 'fetchJson',
+              'url': 'https://demo.test/api',
+              'extract': {'harmlessAlias': '\$.user.$sensitiveName'},
+            },
+          ],
+          'output': {
+            'planName': {'from': 's.harmlessAlias'},
+          },
+        };
+        expect(
+          () => ReaderRule.fromJson(leakedByLeaf),
+          throwsA(isA<RuleFormatException>()),
+          reason: 'Leaf $sensitiveName must be blocked from output',
+        );
+      }
+
+      // Runtime sanitization strips sensitive keys even if returned by a
+      // non-native executor.
+      final stub = _StubExecutor(
+        onRunSteps: (_, _, _) async => {
+          'auth': {'tok': 'should-be-stripped', 'cookie': 'sid=123'},
+          'sub': {'plan': 'Plus', 'access_token': 'leak-attempt'},
+        },
+      );
+      final res = await RuleBasedReaderAdapter(
+        rule: internalUseRule,
+        executor: stub,
+      ).read(_testAccount());
+      expect(res, isA<ReadOk>());
+      expect((res as ReadOk).snapshot.planName, 'Plus');
+    });
+
+    test('rejects about:blank URLs and malformed/overbroad allowedHosts', () {
+      Map<String, Object?> ruleWith({
+        List<String> hosts = const ['demo.test'],
+        String loginUrl = 'https://demo.test/login',
+        String stepUrl = 'https://demo.test/api',
+      }) => {
+        'schema': 1,
+        'platformId': 'demo',
+        'version': 1,
+        'allowedHosts': hosts,
+        'login': {
+          'url': loginUrl,
+          'loggedInWhen': {'urlMatches': r'^https://demo\.test/$'},
+        },
+        'steps': [
+          {'id': 's', 'type': 'navigate', 'url': stepUrl},
+        ],
+        'output': <String, Object?>{},
+      };
+
+      // about:blank must be rejected in login.url and step.url.
+      expect(
+        () => ReaderRule.fromJson(ruleWith(loginUrl: 'about:blank')),
+        throwsA(isA<RuleFormatException>()),
+      );
+      expect(
+        () => ReaderRule.fromJson(ruleWith(stepUrl: 'about:blank')),
+        throwsA(isA<RuleFormatException>()),
+      );
+
+      // Overbroad / malformed allowedHosts entries must be rejected.
+      for (final badHost in const [
+        '*',
+        '*.com',
+        '*.cn',
+        'demo.test:443',
+        'user@demo.test',
+        'demo .test',
+        'com',
+        'a.*.demo.test',
+      ]) {
+        expect(
+          () => ReaderRule.fromJson(ruleWith(hosts: [badHost])),
+          throwsA(isA<RuleFormatException>()),
+          reason: 'allowedHosts entry "$badHost" must be rejected',
+        );
+      }
     });
   });
 }

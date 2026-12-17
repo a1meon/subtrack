@@ -252,5 +252,124 @@ void main() {
         );
       },
     );
+
+    test('rejects replay downgrade of an older validly-signed rule', () async {
+      final bundledV1 = jsonEncode(_ruleDoc(platformId: 'chatgpt', version: 1));
+      final signedV2 = jsonEncode(
+        signRuleDocument(
+          _ruleDoc(platformId: 'chatgpt', version: 2),
+          testRulePrivateSeed,
+        ),
+      );
+      final signedV1 = jsonEncode(
+        signRuleDocument(
+          _ruleDoc(platformId: 'chatgpt', version: 1),
+          testRulePrivateSeed,
+        ),
+      );
+
+      final cache = InMemoryRuleCache();
+      final store = buildStore(bundled: {'chatgpt': bundledV1}, cache: cache);
+
+      // Case 1: index advertises v3, but server replays validly-signed v2.
+      servedBodies['index.json'] = jsonEncode(
+        signRuleDocument(_indexDoc([('chatgpt', 3)]), testRulePrivateSeed),
+      );
+      servedBodies['chatgpt.json'] = signedV2;
+
+      final r1 = await store.checkForUpdates();
+      expect(r1.updatedPlatforms, isEmpty);
+      expect(r1.rejectedPlatforms, ['chatgpt']);
+      expect((await store.getRule('chatgpt'))?.version, 1);
+      expect(await cache.read('reader_rule_chatgpt'), isNull);
+
+      // Upgrade cleanly to v2 first.
+      servedBodies['index.json'] = jsonEncode(
+        signRuleDocument(_indexDoc([('chatgpt', 2)]), testRulePrivateSeed),
+      );
+      final r2 = await store.checkForUpdates();
+      expect(r2.updatedPlatforms, ['chatgpt']);
+      expect((await store.getRule('chatgpt'))?.version, 2);
+
+      // Case 2: local is v2, index advertises v3, server replays validly-signed v1.
+      servedBodies['index.json'] = jsonEncode(
+        signRuleDocument(_indexDoc([('chatgpt', 3)]), testRulePrivateSeed),
+      );
+      servedBodies['chatgpt.json'] = signedV1;
+
+      final r3 = await store.checkForUpdates(force: true);
+      expect(r3.updatedPlatforms, isEmpty);
+      expect(r3.rejectedPlatforms, ['chatgpt']);
+      expect((await store.getRule('chatgpt'))?.version, 2);
+      final cachedRaw =
+          (await cache.read('reader_rule_chatgpt'))?['raw'] as String;
+      expect(jsonDecode(cachedRaw), containsPair('version', 2));
+    });
+
+    test('retries failed platform on next check without getting stuck behind ETag 304', () async {
+      final bundledChatgpt = jsonEncode(
+        _ruleDoc(platformId: 'chatgpt', version: 1),
+      );
+      final bundledClaude = jsonEncode(
+        _ruleDoc(platformId: 'claude', version: 1),
+      );
+      final remoteChatgptV2 = jsonEncode(
+        signRuleDocument(
+          _ruleDoc(platformId: 'chatgpt', version: 2),
+          testRulePrivateSeed,
+        ),
+      );
+      final remoteClaudeV2 = jsonEncode(
+        signRuleDocument(
+          _ruleDoc(platformId: 'claude', version: 2),
+          testRulePrivateSeed,
+        ),
+      );
+
+      servedBodies['index.json'] = jsonEncode(
+        signRuleDocument(
+          _indexDoc([('chatgpt', 2), ('claude', 2)]),
+          testRulePrivateSeed,
+        ),
+      );
+      servedEtags['index.json'] = '"idx-both-v2"';
+      servedBodies['chatgpt.json'] = remoteChatgptV2;
+      // claude.json is initially missing (HTTP 404).
+
+      final cache = InMemoryRuleCache();
+      final store = buildStore(
+        bundled: {'chatgpt': bundledChatgpt, 'claude': bundledClaude},
+        cache: cache,
+      );
+
+      // First run: chatgpt upgrades to v2, claude fails.
+      final first = await store.checkForUpdates();
+      expect(first.updatedPlatforms, ['chatgpt']);
+      expect(first.rejectedPlatforms, ['claude']);
+      expect((await store.getRule('chatgpt'))?.version, 2);
+      expect((await store.getRule('claude'))?.version, 1);
+
+      // Now claude.json becomes available while index.json keeps the same ETag.
+      servedBodies['claude.json'] = remoteClaudeV2;
+
+      // Second run (without force, same timestamp): must NOT be blocked by 24h
+      // throttle or 304 and must upgrade claude to v2.
+      final second = await store.checkForUpdates();
+      expect(second.skippedReason, isNull);
+      expect(second.updatedPlatforms, ['claude']);
+      expect(second.rejectedPlatforms, isEmpty);
+      expect((await store.getRule('claude'))?.version, 2);
+
+      // Even if a cached rule is later evicted while index ETag still yields 304,
+      // checkForUpdates(force: true) must detect the behind platform and re-fetch.
+      await cache.write('reader_rule_claude', null);
+      store.clearMemoryCache();
+      expect((await store.getRule('claude'))?.version, 1);
+
+      final third = await store.checkForUpdates(force: true);
+      expect(third.updatedPlatforms, ['claude']);
+      expect(third.rejectedPlatforms, isEmpty);
+      expect((await store.getRule('claude'))?.version, 2);
+    });
   });
 }

@@ -264,6 +264,16 @@ void main() {
           badKey.verifyJsonObject(signedWithOther).failure,
           RuleVerificationFailure.invalidPublicKey,
         );
+
+        // 32 bytes that do not decode to a valid Ed25519 curve point (y >= p).
+        final offCurveKey = RuleVerifier(
+          publicKeyBase64: base64Encode(Uint8List(32)..fillRange(0, 32, 0xff)),
+        );
+        expect(offCurveKey.hasValidPublicKey, isFalse);
+        expect(
+          offCurveKey.verifyJsonObject(signedWithOther).failure,
+          RuleVerificationFailure.invalidPublicKey,
+        );
       },
     );
 

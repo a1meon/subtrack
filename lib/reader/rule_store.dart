@@ -307,8 +307,30 @@ class RuleStore {
     }
 
     if (indexResp.statusCode == HttpStatus.notModified) {
-      await _saveLastChecked(now);
-      return const RuleRefreshReport(notModified: true);
+      final cachedRaw = storedIndex?['raw'];
+      final cachedEntries = cachedRaw is String
+          ? _parseVerifiedIndexEntries(cachedRaw)
+          : null;
+      if (cachedEntries == null) {
+        await _saveLastChecked(now);
+        return const RuleRefreshReport(notModified: true);
+      }
+      final pending = await _syncBehindPlatforms(
+        entries: cachedEntries,
+        fetcher: fetcher,
+      );
+      if (pending.updated.isEmpty && pending.rejected.isEmpty) {
+        await _saveLastChecked(now);
+        return const RuleRefreshReport(notModified: true);
+      }
+      if (pending.rejected.isEmpty) {
+        await _saveLastChecked(now);
+      }
+      return RuleRefreshReport(
+        updatedPlatforms: List.unmodifiable(pending.updated),
+        rejectedPlatforms: List.unmodifiable(pending.rejected),
+        notModified: pending.updated.isEmpty && pending.rejected.isEmpty,
+      );
     }
     if (indexResp.statusCode != HttpStatus.ok || indexResp.body == null) {
       appLogger.w(
@@ -319,19 +341,44 @@ class RuleStore {
     }
 
     final indexBody = indexResp.body!;
+    final entries = _parseVerifiedIndexEntries(indexBody);
+    if (entries == null) {
+      return const RuleRefreshReport(indexRejected: true);
+    }
+
+    final syncOutcome = await _syncBehindPlatforms(
+      entries: entries,
+      fetcher: fetcher,
+    );
+
+    // Only persist the index ETag and advance lastCheckedAt when every
+    // advertised platform succeeded; otherwise keep retrying without getting
+    // stuck behind HTTP 304 / 24h throttle.
+    await _cache.write(_indexKey, <String, Object?>{
+      'raw': indexBody,
+      if (syncOutcome.rejected.isEmpty && indexResp.etag != null)
+        'etag': indexResp.etag,
+    });
+    if (syncOutcome.rejected.isEmpty) {
+      await _saveLastChecked(now);
+    }
+
+    return RuleRefreshReport(
+      updatedPlatforms: List.unmodifiable(syncOutcome.updated),
+      rejectedPlatforms: List.unmodifiable(syncOutcome.rejected),
+    );
+  }
+
+  List<PlatformCatalogEntry>? _parseVerifiedIndexEntries(String indexBody) {
     final indexCheck = verifier.verifyJsonString(
       indexBody,
       label: 'index.json',
     );
-    if (!indexCheck.isValid) {
-      return const RuleRefreshReport(indexRejected: true);
-    }
-
-    final List<PlatformCatalogEntry> entries;
+    if (!indexCheck.isValid) return null;
     try {
       final decoded = jsonDecode(indexBody) as Map<String, Object?>;
       final list = decoded['platforms'] as List<Object?>? ?? const [];
-      entries = [
+      return [
         for (final item in list)
           PlatformCatalogEntry.fromJson(item as Map<String, Object?>),
       ];
@@ -339,14 +386,14 @@ class RuleStore {
       appLogger.w(
         'Verified index.json has invalid schema: ${LogRedactor.redact('$e')}',
       );
-      return const RuleRefreshReport(indexRejected: true);
+      return null;
     }
+  }
 
-    await _cache.write(_indexKey, <String, Object?>{
-      'raw': indexBody,
-      if (indexResp.etag != null) 'etag': indexResp.etag,
-    });
-
+  Future<({List<String> updated, List<String> rejected})> _syncBehindPlatforms({
+    required List<PlatformCatalogEntry> entries,
+    required RemoteRuleFetcher fetcher,
+  }) async {
     final updated = <String>[];
     final rejected = <String>[];
 
@@ -374,6 +421,14 @@ class RuleStore {
       }
 
       if (ruleResp.statusCode == HttpStatus.notModified) {
+        // Only treat 304 as satisfied if local rule actually meets target version.
+        if (current == null || current.version < remoteVersion) {
+          appLogger.w(
+            'Rule [$platformId] returned HTTP 304 while local version '
+            '(${current?.version ?? 0}) is still below target $remoteVersion',
+          );
+          rejected.add(platformId);
+        }
         continue;
       }
       if (ruleResp.statusCode != HttpStatus.ok || ruleResp.body == null) {
@@ -394,6 +449,20 @@ class RuleStore {
         continue;
       }
 
+      // Prevent OTA rollback/downgrade attacks: the verified rule version must
+      // satisfy both the signed index target and the currently active version.
+      final minAllowedVersion = current == null
+          ? remoteVersion
+          : (current.version > remoteVersion ? current.version : remoteVersion);
+      if (parsed.version < minAllowedVersion) {
+        appLogger.w(
+          'Rule [$platformId] downgrade rejected: got v${parsed.version}, '
+          'expected >= v$minAllowedVersion',
+        );
+        rejected.add(platformId);
+        continue;
+      }
+
       await _cache.write(_ruleKey(platformId), <String, Object?>{
         'raw': ruleResp.body!,
         if (ruleResp.etag != null) 'etag': ruleResp.etag,
@@ -402,11 +471,7 @@ class RuleStore {
       updated.add(platformId);
     }
 
-    await _saveLastChecked(now);
-    return RuleRefreshReport(
-      updatedPlatforms: List.unmodifiable(updated),
-      rejectedPlatforms: List.unmodifiable(rejected),
-    );
+    return (updated: updated, rejected: rejected);
   }
 
   /// Drops the in-memory rule cache (useful in tests or after key rotation).

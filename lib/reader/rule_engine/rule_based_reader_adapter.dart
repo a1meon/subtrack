@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/services.dart';
 
 import '../../domain/entities/account.dart';
@@ -82,9 +84,10 @@ class RuleBasedReaderAdapter implements ReaderAdapter {
     );
   }
 
-  /// Defense-in-depth: strips any field marked `sensitive` by the rule even
-  /// if a non-native executor returned it. Sensitive values are wrapped in
-  /// [Secret] and immediately dropped so they never reach logs or outputs.
+  /// Defense-in-depth: strips any field marked `sensitive` by the rule or
+  /// matching [isSensitiveFieldName], even if a non-native executor returned
+  /// it. Sensitive values are wrapped in [Secret] and immediately dropped so
+  /// they never reach logs or outputs.
   Map<String, Map<String, Object?>> _sanitizeStepResults(
     Map<String, Object?> rawResults,
   ) {
@@ -94,20 +97,32 @@ class RuleBasedReaderAdapter implements ReaderAdapter {
       final value = entry.value;
       if (value is! Map) continue;
       final hidden = rule.sensitiveFieldsByStep[stepId] ?? const <String>{};
-      final stepMap = <String, Object?>{};
-      for (final field in value.entries) {
-        final key = field.key.toString();
-        if (hidden.contains(key)) {
-          // Wrap briefly to prevent accidental stringification if inspected.
-          final Object? v = field.value;
-          if (v != null) Secret<Object>(v);
-          continue;
-        }
-        stepMap[key] = field.value;
-      }
-      clean[stepId] = stepMap;
+      clean[stepId] = _sanitizeMap(value, hidden);
     }
     return clean;
+  }
+
+  static Map<String, Object?> _sanitizeMap(
+    Map<Object?, Object?> input,
+    Set<String> hidden,
+  ) {
+    final out = <String, Object?>{};
+    for (final field in input.entries) {
+      final key = field.key.toString();
+      final Object? v = field.value;
+      if (hidden.contains(key) || isSensitiveFieldName(key)) {
+        if (v != null) Secret<Object>(v);
+        continue;
+      }
+      out[key] = _sanitizeValue(v);
+    }
+    return out;
+  }
+
+  static Object? _sanitizeValue(Object? value) {
+    if (value is Map) return _sanitizeMap(value, const <String>{});
+    if (value is List) return [for (final item in value) _sanitizeValue(item)];
+    return value;
   }
 
   ReadResult _mapPlatformException(PlatformException e) {
@@ -126,6 +141,15 @@ class RuleBasedReaderAdapter implements ReaderAdapter {
         'Reader [${rule.platformId}] requires login at step "$stepId"',
       );
       return const ReadResult.needsLogin();
+    }
+
+    if (e.code == 'timeout') {
+      final safeMessage = LogRedactor.redact(
+        'Reader [${rule.platformId}] timed out at step "$stepId": '
+        '${e.message ?? 'timeout'}',
+      );
+      appLogger.w(safeMessage);
+      throw TimeoutException(safeMessage);
     }
 
     final statusSuffix = status == null ? '' : ' (HTTP $status)';
