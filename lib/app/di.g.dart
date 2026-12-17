@@ -683,6 +683,67 @@ final class RuleStoreStatusProvider
 
 String _$ruleStoreStatusHash() => r'4d1cf7601dc81f61f5c6678baae277574bef4f5f';
 
+/// Manual rule update check action for Settings › About.
+///
+/// Checks [useFakeDataProvider] before reading [ruleStoreProvider] so
+/// fake-data mode and widget tests never open Drift ([AppDatabase]).
+
+@ProviderFor(checkRuleUpdates)
+final checkRuleUpdatesProvider = CheckRuleUpdatesProvider._();
+
+/// Manual rule update check action for Settings › About.
+///
+/// Checks [useFakeDataProvider] before reading [ruleStoreProvider] so
+/// fake-data mode and widget tests never open Drift ([AppDatabase]).
+
+final class CheckRuleUpdatesProvider
+    extends
+        $FunctionalProvider<
+          CheckRuleUpdatesAction,
+          CheckRuleUpdatesAction,
+          CheckRuleUpdatesAction
+        >
+    with $Provider<CheckRuleUpdatesAction> {
+  /// Manual rule update check action for Settings › About.
+  ///
+  /// Checks [useFakeDataProvider] before reading [ruleStoreProvider] so
+  /// fake-data mode and widget tests never open Drift ([AppDatabase]).
+  CheckRuleUpdatesProvider._()
+    : super(
+        from: null,
+        argument: null,
+        retry: null,
+        name: r'checkRuleUpdatesProvider',
+        isAutoDispose: true,
+        dependencies: null,
+        $allTransitiveDependencies: null,
+      );
+
+  @override
+  String debugGetCreateSourceHash() => _$checkRuleUpdatesHash();
+
+  @$internal
+  @override
+  $ProviderElement<CheckRuleUpdatesAction> $createElement(
+    $ProviderPointer pointer,
+  ) => $ProviderElement(pointer);
+
+  @override
+  CheckRuleUpdatesAction create(Ref ref) {
+    return checkRuleUpdates(ref);
+  }
+
+  /// {@macro riverpod.override_with_value}
+  Override overrideWithValue(CheckRuleUpdatesAction value) {
+    return $ProviderOverride(
+      origin: this,
+      providerOverride: $SyncValueProvider<CheckRuleUpdatesAction>(value),
+    );
+  }
+}
+
+String _$checkRuleUpdatesHash() => r'c0d3b7284c7228de86312b601950a46f4356397e';
+
 @ProviderFor(readerService)
 final readerServiceProvider = ReaderServiceProvider._();
 

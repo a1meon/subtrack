@@ -1,6 +1,12 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:subtrack/app/di.dart';
+import 'package:subtrack/data/repositories/in_memory/in_memory_reader_service.dart';
+import 'package:subtrack/domain/entities/account.dart';
+import 'package:subtrack/domain/entities/platform.dart';
+import 'package:subtrack/domain/entities/platform_category.dart';
+import 'package:subtrack/domain/entities/read_status.dart';
 
 import '../../helpers/pump_app.dart';
 
@@ -102,4 +108,102 @@ void main() {
     await pumpApp(tester, location: '/platforms/nope');
     expect(find.text('找不到这个平台'), findsOneWidget);
   });
+
+  testWidgets(
+    'readable platform account menu clears local login with confirmation',
+    (tester) async {
+      final loggedOutIds = <String>[];
+      final c = await pumpApp(
+        tester,
+        location: '/platforms/claude',
+        readerBuilder: (store) =>
+            _TrackingReaderService(store, onLogout: loggedOutIds.add),
+      );
+      // Mark account as connected so logout visibly resets readStatus.
+      final store = c.read(inMemoryStoreProvider);
+      final idx = store.accounts.indexWhere((a) => a.id == 'acc-claude');
+      store.accounts[idx] = store.accounts[idx].copyWith(
+        readStatus: ReadStatus.ok,
+        lastReadAt: testNow,
+      );
+      store.notify();
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.byTooltip('更多操作').first);
+      await tester.pumpAndSettle();
+      expect(find.text('清除本机登录'), findsOneWidget);
+      await tester.tap(find.text('清除本机登录'));
+      await tester.pumpAndSettle();
+      expect(find.textContaining('清除 Claude · 个人 的本机登录'), findsOneWidget);
+
+      // Cancel does not call logout.
+      await tester.tap(find.text('取消'));
+      await tester.pumpAndSettle();
+      expect(loggedOutIds, isEmpty);
+
+      // Confirm calls logout and resets readStatus to never.
+      await tester.tap(find.byTooltip('更多操作').first);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('清除本机登录'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('清除登录'));
+      await tester.pumpAndSettle();
+
+      expect(loggedOutIds, ['acc-claude']);
+      expect(
+        store.accounts.firstWhere((a) => a.id == 'acc-claude').readStatus,
+        ReadStatus.never,
+      );
+      expect(find.text('已清除本机登录'), findsOneWidget);
+    },
+  );
+
+  testWidgets('non-readable platform account menu omits clear local login', (
+    tester,
+  ) async {
+    final c = await pumpApp(tester, location: '/platforms/claude');
+    final store = c.read(inMemoryStoreProvider);
+    store.platforms.add(
+      const Platform(
+        id: 'custom-1',
+        name: 'Notion',
+        monogram: 'N',
+        colorLight: '#111111',
+        colorDark: '#222222',
+        category: PlatformCategory.other,
+        supportsWebReader: false,
+      ),
+    );
+    store.accounts.add(
+      Account(
+        id: 'acc-notion',
+        platformId: 'custom-1',
+        label: '个人',
+        sessionKey: 'sess-notion',
+        localUpdatedAt: testNow,
+      ),
+    );
+    store.notify();
+
+    final context = tester.element(find.byType(Scaffold).first);
+    GoRouter.of(context).go('/platforms/custom-1');
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('更多操作').first);
+    await tester.pumpAndSettle();
+    expect(find.text('编辑账号备注'), findsOneWidget);
+    expect(find.text('清除本机登录'), findsNothing);
+    expect(find.text('删除账号'), findsOneWidget);
+  });
+}
+
+class _TrackingReaderService extends InMemoryReaderService {
+  _TrackingReaderService(super.store, {required this.onLogout});
+
+  final void Function(String accountId) onLogout;
+
+  @override
+  Future<void> logout(String accountId) async {
+    onLogout(accountId);
+    await super.logout(accountId);
+  }
 }

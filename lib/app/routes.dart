@@ -7,6 +7,7 @@ abstract final class Routes {
   static const settings = '/settings';
   static const reminderSettings = '/settings/reminders';
   static const syncSettings = '/settings/sync';
+  static const savedLogins = '/settings/logins';
   static const readFlow = '/read';
 
   /// Platform detail; [accountId] scrolls to and highlights that account.

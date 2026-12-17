@@ -192,6 +192,21 @@ Stream<RuleStoreStatus> ruleStoreStatus(Ref ref) {
   return ref.watch(ruleStoreProvider).watchStatus();
 }
 
+/// Callback invoked by the manual 「检查规则更新」 button in Settings › About.
+typedef CheckRuleUpdatesAction = Future<RuleRefreshReport> Function();
+
+/// Manual rule update check action for Settings › About.
+///
+/// Checks [useFakeDataProvider] before reading [ruleStoreProvider] so
+/// fake-data mode and widget tests never open Drift ([AppDatabase]).
+@riverpod
+CheckRuleUpdatesAction checkRuleUpdates(Ref ref) {
+  if (ref.watch(useFakeDataProvider)) {
+    return () async => const RuleRefreshReport(skippedReason: 'fake_data');
+  }
+  return () => ref.read(ruleStoreProvider).checkForUpdates(force: true);
+}
+
 @Riverpod(keepAlive: true)
 ReaderService readerService(Ref ref) {
   if (ref.watch(useFakeDataProvider)) {

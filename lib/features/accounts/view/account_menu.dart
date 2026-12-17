@@ -9,10 +9,11 @@ import '../../../shared/widgets/confirm_dialog.dart';
 import '../../../shared/widgets/toast.dart';
 import '../accounts_controller.dart';
 
-enum _AccountAction { rename, delete }
+enum _AccountAction { rename, clearLogin, delete }
 
-/// "⋯" on an account card (docs/design/02 §5): edit label / delete account
-/// (also deletes its subscriptions and the local login, red, confirmed).
+/// "⋯" on an account card (docs/design/02 §5): edit label, clear local
+/// web login (readable platforms only), or delete account (also deletes its
+/// subscriptions and the local login, red, confirmed).
 class AccountMenuButton extends ConsumerWidget {
   const AccountMenuButton({
     super.key,
@@ -33,6 +34,7 @@ class AccountMenuButton extends ConsumerWidget {
       icon: Icon(Icons.more_horiz_rounded, color: t.colors.textSecondary),
       onSelected: (a) => switch (a) {
         _AccountAction.rename => _rename(context, ref),
+        _AccountAction.clearLogin => _clearLogin(context, ref),
         _AccountAction.delete => _delete(context, ref),
       },
       itemBuilder: (context) => [
@@ -40,6 +42,11 @@ class AccountMenuButton extends ConsumerWidget {
           value: _AccountAction.rename,
           child: Text('编辑账号备注'),
         ),
+        if (platform.supportsWebReader)
+          const PopupMenuItem(
+            value: _AccountAction.clearLogin,
+            child: Text('清除本机登录'),
+          ),
         PopupMenuItem(
           value: _AccountAction.delete,
           child: Text('删除账号', style: TextStyle(color: t.colors.dangerFg)),
@@ -61,6 +68,23 @@ class AccountMenuButton extends ConsumerWidget {
       if (context.mounted) showToast(context, '已保存');
     } on Object catch (_) {
       if (context.mounted) showToast(context, '保存失败，请重试');
+    }
+  }
+
+  Future<void> _clearLogin(BuildContext context, WidgetRef ref) async {
+    final ok = await showConfirmDialog(
+      context,
+      title: '清除 ${platform.name} · ${account.label} 的本机登录？',
+      message: '这只会清除这台设备上保存的登录状态和网页 Cookie，不会删除订阅记录。下次自动读取时需要重新登录。',
+      confirmLabel: '清除登录',
+      destructive: true,
+    );
+    if (!ok || !context.mounted) return;
+    try {
+      await ref.read(readerServiceProvider).logout(account.id);
+      if (context.mounted) showToast(context, '已清除本机登录');
+    } on Object catch (_) {
+      if (context.mounted) showToast(context, '清除失败，请重试');
     }
   }
 

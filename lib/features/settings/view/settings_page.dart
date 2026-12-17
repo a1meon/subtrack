@@ -10,11 +10,14 @@ import '../../../data/repositories/sync_state.dart';
 import '../../../shared/widgets/adaptive.dart';
 import '../../../shared/widgets/app_segmented.dart';
 import '../../../shared/widgets/grouped_section.dart';
+import '../../../shared/widgets/toast.dart';
+import '../../accounts/accounts_controller.dart';
 import '../../home/home_controller.dart';
+import '../rule_status_format.dart';
 import '../sync_format.dart';
 
 /// Settings (docs/design/04 §7): reminders, cloud sync & account, appearance,
-/// about.
+/// local saved logins, about (app version + reader rule versions & OTA check).
 class SettingsPage extends ConsumerWidget {
   const SettingsPage({super.key});
 
@@ -116,15 +119,102 @@ class SettingsPage extends ConsumerWidget {
                     ),
                   ],
                 ),
-                const GroupedSection(
-                  title: '关于',
-                  children: [FormRow(label: 'SubTrack', value: '0.1.0')],
+                GroupedSection(
+                  title: '登录与隐私',
+                  footer: '平台登录信息与 Cookie 仅保存在本机，可随时按账号清除。',
+                  children: [
+                    FormRow(
+                      leading: Icon(
+                        Icons.lock_outline_rounded,
+                        color: t.colors.accent,
+                      ),
+                      label: '已保存的登录（仅本机）',
+                      showChevron: true,
+                      onTap: () => context.push(Routes.savedLogins),
+                    ),
+                  ],
                 ),
+                const _AboutSection(),
               ],
             ),
           ),
         ],
       ),
+    );
+  }
+}
+
+class _AboutSection extends ConsumerStatefulWidget {
+  const _AboutSection();
+
+  @override
+  ConsumerState<_AboutSection> createState() => _AboutSectionState();
+}
+
+class _AboutSectionState extends ConsumerState<_AboutSection> {
+  bool _checking = false;
+
+  Future<void> _checkUpdates() async {
+    if (_checking) return;
+    setState(() => _checking = true);
+    try {
+      final report = await ref.read(checkRuleUpdatesProvider)();
+      if (!mounted) return;
+      showToast(context, describeRuleRefreshReport(report));
+    } on Object {
+      if (!mounted) return;
+      showToast(context, '检查规则更新失败，请稍后重试');
+    } finally {
+      if (mounted) setState(() => _checking = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final t = context.tokens;
+    final ruleStatus = ref.watch(ruleStoreStatusProvider);
+    final platforms = ref.watch(platformsProvider).value ?? const [];
+    final now = ref.watch(clockProvider).now();
+
+    final versionsValue = switch (ruleStatus) {
+      AsyncValue(:final value?) => formatRuleVersions(
+        value,
+        platforms: platforms,
+      ),
+      AsyncError() => '读取失败',
+      _ => '加载中…',
+    };
+    final lastCheckedValue = switch (ruleStatus) {
+      AsyncValue(:final value?) => formatRuleLastChecked(
+        value.lastCheckedAt,
+        now,
+      ),
+      AsyncError() => '—',
+      _ => '加载中…',
+    };
+
+    return GroupedSection(
+      title: '关于',
+      children: [
+        const FormRow(label: 'SubTrack', value: '0.1.0'),
+        FormRow(label: '读取规则版本', value: versionsValue),
+        FormRow(label: '上次检查规则', value: lastCheckedValue),
+        FormRow(
+          key: const ValueKey('settings_check_rule_updates_row'),
+          label: _checking ? '正在检查规则更新…' : '检查规则更新',
+          labelColor: _checking ? t.colors.textSecondary : t.colors.accent,
+          trailing: _checking
+              ? SizedBox.square(
+                  dimension: 16,
+                  child: CircularProgressIndicator(
+                    strokeWidth: 2,
+                    color: t.colors.accent,
+                  ),
+                )
+              : null,
+          onTap: _checking ? null : _checkUpdates,
+        ),
+      ],
     );
   }
 }

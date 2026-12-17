@@ -8,6 +8,7 @@ import '../features/accounts/view/platform_detail_page.dart';
 import '../features/home/view/home_page.dart';
 import '../features/reader/view/read_flow_page.dart';
 import '../features/settings/view/reminder_settings_page.dart';
+import '../features/settings/view/saved_logins_page.dart';
 import '../features/settings/view/settings_page.dart';
 import '../features/settings/view/sync_account_page.dart';
 import '../features/subscriptions/view/subscription_edit_page.dart';
@@ -69,6 +70,10 @@ GoRouter createAppRouter({String initialLocation = Routes.home}) => GoRouter(
     GoRoute(
       path: Routes.syncSettings,
       builder: (context, state) => const SyncAccountPage(),
+    ),
+    GoRoute(
+      path: Routes.savedLogins,
+      builder: (context, state) => const SavedLoginsPage(),
     ),
   ],
 );
