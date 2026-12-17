@@ -146,11 +146,12 @@ class _ReadFlowPageState extends ConsumerState<ReadFlowPage> {
         final c = _controller!;
         final isNewSubscription =
             c.step is ConfirmStep && (c.step as ConfirmStep).previous == null;
+        final permission = isNewSubscription
+            ? ref.read(notificationPermissionProvider.notifier)
+            : null;
         final conflicts = await c.save(s);
-        if (isNewSubscription) {
-          await ref
-              .read(notificationPermissionProvider.notifier)
-              .ensureIfNeeded();
+        if (permission != null && mounted) {
+          await permission.ensureIfNeeded();
         }
         if (!mounted) return;
         if (edit) {

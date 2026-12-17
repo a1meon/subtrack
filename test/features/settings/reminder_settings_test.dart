@@ -1,7 +1,10 @@
+import 'dart:async';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:subtrack/app/di.dart';
+import 'package:subtrack/data/repositories/device_settings_store.dart';
 import 'package:subtrack/data/repositories/in_memory/in_memory_device_settings_store.dart';
 import 'package:subtrack/data/repositories/in_memory/in_memory_reminder_service.dart';
 import 'package:subtrack/data/repositories/in_memory/in_memory_store.dart';
@@ -16,17 +19,49 @@ class _SpyReminderService extends InMemoryReminderService {
 
   int checkCalls = 0;
   int ensureCalls = 0;
+  Completer<bool>? pendingCheck;
+  Completer<bool>? pendingEnsure;
 
   @override
   Future<bool> checkPermissions() async {
     checkCalls++;
+    final pending = pendingCheck;
+    if (pending != null) return pending.future;
     return super.checkPermissions();
   }
 
   @override
   Future<bool> ensurePermission() async {
     ensureCalls++;
+    final pending = pendingEnsure;
+    if (pending != null) return pending.future;
     return super.ensurePermission();
+  }
+}
+
+class _ControlledSettingsStore implements DeviceSettingsStore {
+  final _controllers = <String, StreamController<Map<String, Object?>?>>{};
+  int putCalls = 0;
+
+  void emit(String key, Map<String, Object?>? value) {
+    _controllers[key]?.add(value);
+  }
+
+  @override
+  Stream<Map<String, Object?>?> watchJson(String key) =>
+      (_controllers[key] ??=
+              StreamController<Map<String, Object?>?>.broadcast())
+          .stream;
+
+  @override
+  Future<void> putJson(String key, Map<String, Object?>? value) async {
+    putCalls++;
+  }
+
+  Future<void> dispose() async {
+    for (final c in _controllers.values) {
+      await c.close();
+    }
   }
 }
 
@@ -58,12 +93,15 @@ void main() {
   group('NotificationPermission sync & ensureIfNeeded', () {
     ProviderContainer makeContainer({
       required _SpyReminderService reminder,
-      InMemoryDeviceSettingsStore? settings,
+      DeviceSettingsStore? settings,
       bool seed = false,
+      bool registerTearDown = true,
     }) {
       final clock = FixedClock(testNow);
       final deviceSettings = settings ?? InMemoryDeviceSettingsStore();
-      if (settings == null) addTearDown(deviceSettings.dispose);
+      if (settings == null) {
+        addTearDown((deviceSettings as InMemoryDeviceSettingsStore).dispose);
+      }
       final container = ProviderContainer(
         overrides: [
           clockProvider.overrideWithValue(clock),
@@ -77,7 +115,7 @@ void main() {
           reminderServiceProvider.overrideWithValue(reminder),
         ],
       );
-      addTearDown(container.dispose);
+      if (registerTearDown) addTearDown(container.dispose);
       return container;
     }
 
@@ -187,6 +225,97 @@ void main() {
           .ensureIfNeeded();
       expect(second, isFalse);
       expect(reminder.ensureCalls, 1);
+    });
+
+    test('sync does not throw UnmountedRefException when container disposes in flight (success & error)', () async {
+      // Case 1: checkPermissions completes with true after dispose.
+      final checkCompleter = Completer<bool>();
+      final reminder = _SpyReminderService()..pendingCheck = checkCompleter;
+      final settings = _ControlledSettingsStore();
+      addTearDown(settings.dispose);
+      final container = makeContainer(
+        reminder: reminder,
+        settings: settings,
+        registerTearDown: false,
+      );
+
+      final future = container
+          .read(notificationPermissionProvider.notifier)
+          .sync();
+      container.dispose();
+      checkCompleter.complete(true);
+      expect(await future, isNull);
+      expect(settings.putCalls, 0);
+
+      // Case 2: checkPermissions throws after dispose.
+      final errorCompleter = Completer<bool>();
+      final reminder2 = _SpyReminderService()..pendingCheck = errorCompleter;
+      final container2 = makeContainer(
+        reminder: reminder2,
+        settings: settings,
+        registerTearDown: false,
+      );
+      final errorFuture = container2
+          .read(notificationPermissionProvider.notifier)
+          .sync();
+      container2.dispose();
+      errorCompleter.completeError(StateError('os error'));
+      expect(await errorFuture, isNull);
+
+      // Case 3: _wasAsked pending when container disposes.
+      final reminder3 = _SpyReminderService(permissionGranted: false);
+      final container3 = makeContainer(
+        reminder: reminder3,
+        settings: settings,
+        registerTearDown: false,
+      );
+      final askedFuture = container3
+          .read(notificationPermissionProvider.notifier)
+          .sync();
+      await Future<void>.delayed(Duration.zero);
+      container3.dispose();
+      settings.emit(notificationPermissionAskedKey, const {'asked': true});
+      expect(await askedFuture, isNull);
+    });
+
+    test('ensure does not touch ref or throw when container disposes while awaiting permission', () async {
+      final ensureCompleter = Completer<bool>();
+      final reminder = _SpyReminderService()..pendingEnsure = ensureCompleter;
+      final settings = _ControlledSettingsStore();
+      addTearDown(settings.dispose);
+      final container = makeContainer(
+        reminder: reminder,
+        settings: settings,
+        registerTearDown: false,
+      );
+
+      final future = container
+          .read(notificationPermissionProvider.notifier)
+          .ensure();
+      container.dispose();
+      ensureCompleter.complete(true);
+      expect(await future, isTrue);
+      expect(settings.putCalls, 0);
+    });
+
+    test('ensureIfNeeded does not touch state or ensure after container disposes during _wasAsked', () async {
+      final reminder = _SpyReminderService(permissionGranted: false);
+      final settings = _ControlledSettingsStore();
+      addTearDown(settings.dispose);
+      final container = makeContainer(
+        reminder: reminder,
+        settings: settings,
+        registerTearDown: false,
+      );
+
+      final future = container
+          .read(notificationPermissionProvider.notifier)
+          .ensureIfNeeded();
+      await Future<void>.delayed(Duration.zero);
+      container.dispose();
+      settings.emit(notificationPermissionAskedKey, null);
+      expect(await future, isFalse);
+      expect(reminder.ensureCalls, 0);
     });
   });
 }

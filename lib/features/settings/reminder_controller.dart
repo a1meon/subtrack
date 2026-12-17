@@ -36,11 +36,14 @@ class NotificationPermission extends _$NotificationPermission {
   /// Requests OS notification permission explicitly (first subscription added
   /// or tapping 「去开启」 on the reminder settings banner, §8).
   Future<bool> ensure() async {
+    if (!ref.mounted) return false;
     final epoch = ++_epoch;
     final granted = await ref.read(reminderServiceProvider).ensurePermission();
     _askedCache = true;
+    if (!ref.mounted) return granted;
     await _persistAsked();
-    if (!ref.mounted || epoch != _epoch) return granted;
+    if (!ref.mounted) return granted;
+    if (epoch != _epoch) return granted;
     state = granted;
     return granted;
   }
@@ -49,8 +52,11 @@ class NotificationPermission extends _$NotificationPermission {
   /// web reader save). Becomes a no-op once already granted or already asked on
   /// this device.
   Future<bool> ensureIfNeeded() async {
+    if (!ref.mounted) return false;
     if (state == true) return true;
-    if (await _wasAsked()) return state ?? false;
+    final asked = await _wasAsked();
+    if (!ref.mounted) return false;
+    if (asked) return state ?? false;
     return ensure();
   }
 
@@ -58,29 +64,34 @@ class NotificationPermission extends _$NotificationPermission {
   /// the user (`ReminderService.checkPermissions`). Called on app launch and
   /// whenever the app returns to the foreground (`AppLifecycleState.resumed`).
   Future<bool?> sync() async {
+    if (!ref.mounted) return null;
     final epoch = ++_epoch;
     final bool granted;
     try {
       granted = await ref.read(reminderServiceProvider).checkPermissions();
     } on Object {
-      return state;
+      return ref.mounted ? state : null;
     }
-    if (!ref.mounted || epoch != _epoch) return state;
+    if (!ref.mounted) return null;
+    if (epoch != _epoch) return state;
     if (granted) {
       _askedCache = true;
       await _persistAsked();
-      if (!ref.mounted || epoch != _epoch) return state;
+      if (!ref.mounted) return null;
+      if (epoch != _epoch) return state;
       state = true;
       return true;
     }
     final asked = await _wasAsked();
-    if (!ref.mounted || epoch != _epoch) return state;
+    if (!ref.mounted) return null;
+    if (epoch != _epoch) return state;
     if (asked) {
       state = false;
       return false;
     }
     final hasSubscriptions = await _hasSubscriptions();
-    if (!ref.mounted || epoch != _epoch) return state;
+    if (!ref.mounted) return null;
+    if (epoch != _epoch) return state;
     if (hasSubscriptions) {
       state = false;
       return false;
@@ -91,6 +102,7 @@ class NotificationPermission extends _$NotificationPermission {
 
   Future<bool> _wasAsked() async {
     if (_askedCache == true) return true;
+    if (!ref.mounted) return _askedCache ?? false;
     try {
       final json = await ref
           .read(deviceSettingsStoreProvider)
@@ -105,6 +117,7 @@ class NotificationPermission extends _$NotificationPermission {
   }
 
   Future<void> _persistAsked() async {
+    if (!ref.mounted) return;
     try {
       await ref.read(deviceSettingsStoreProvider).putJson(
         notificationPermissionAskedKey,
@@ -116,6 +129,7 @@ class NotificationPermission extends _$NotificationPermission {
   }
 
   Future<bool> _hasSubscriptions() async {
+    if (!ref.mounted) return false;
     try {
       final home = await ref
           .read(subscriptionRepositoryProvider)

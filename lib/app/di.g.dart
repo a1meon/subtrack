@@ -742,7 +742,7 @@ final class CheckRuleUpdatesProvider
   }
 }
 
-String _$checkRuleUpdatesHash() => r'c0d3b7284c7228de86312b601950a46f4356397e';
+String _$checkRuleUpdatesHash() => r'8e275ec2792263defc5c59bc0ce9d81ad325ba5e';
 
 @ProviderFor(readerService)
 final readerServiceProvider = ReaderServiceProvider._();

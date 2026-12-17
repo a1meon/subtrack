@@ -204,7 +204,8 @@ CheckRuleUpdatesAction checkRuleUpdates(Ref ref) {
   if (ref.watch(useFakeDataProvider)) {
     return () async => const RuleRefreshReport(skippedReason: 'fake_data');
   }
-  return () => ref.read(ruleStoreProvider).checkForUpdates(force: true);
+  final store = ref.watch(ruleStoreProvider);
+  return () => store.checkForUpdates(force: true);
 }
 
 @Riverpod(keepAlive: true)

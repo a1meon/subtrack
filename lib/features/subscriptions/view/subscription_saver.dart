@@ -34,6 +34,9 @@ Future<SaveResult> saveSubscription(
 
   final accounts = ref.read(accountRepositoryProvider);
   final subscriptions = ref.read(subscriptionRepositoryProvider);
+  final permission = !m.isEdit
+      ? ref.read(notificationPermissionProvider.notifier)
+      : null;
   var accountId = m.accountId;
   try {
     if (m.newAccount) {
@@ -64,8 +67,8 @@ Future<SaveResult> saveSubscription(
     if (context.mounted) showToast(context, '保存失败，请重试');
     return const SaveResult();
   }
-  if (!m.isEdit) {
-    await ref.read(notificationPermissionProvider.notifier).ensureIfNeeded();
+  if (permission != null && context.mounted) {
+    await permission.ensureIfNeeded();
   }
   if (context.mounted) showToast(context, '已保存');
   return const SaveResult(saved: true);

@@ -144,7 +144,7 @@ final class NotificationPermissionProvider
 }
 
 String _$notificationPermissionHash() =>
-    r'f46262637c9cfcfde6b16db7d4969d57f8cff1ae';
+    r'a773ead452c65c805d810cf01862d161c97f0191';
 
 /// Last known notification permission:
 /// - `null`: never asked on this device yet (and no existing subscriptions).
