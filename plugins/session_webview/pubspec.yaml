@@ -1,0 +1,30 @@
+name: session_webview
+description: "Per-account isolated WKWebView sessions for SubTrack (iOS 17+ / macOS 14+)."
+version: 0.0.1
+publish_to: none
+
+environment:
+  sdk: ^3.14.3
+  flutter: '>=3.3.0'
+
+dependencies:
+  flutter:
+    sdk: flutter
+  meta: ^1.19.0
+  plugin_platform_interface: ^2.0.2
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  flutter_lints: ^6.0.0
+  pigeon: ^29.0.1
+
+flutter:
+  plugin:
+    platforms:
+      ios:
+        pluginClass: SessionWebviewPlugin
+        sharedDarwinSource: true
+      macos:
+        pluginClass: SessionWebviewPlugin
+        sharedDarwinSource: true
