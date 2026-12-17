@@ -2,12 +2,19 @@
 // flutter_local_notifications plugin on macOS / iOS:
 //
 //   flutter test integration_test/pending_notifications_test.dart -d macos
+//   flutter test integration_test/pending_notifications_test.dart -d <ios-simulator-id>
 //
-// Needs notification permission for the app (granted once by hand; the
-// test does not ask, so it cannot hang on a dialog). It cancels all pending
-// notifications of the app before and after, so do not run it on a device
-// whose real reminders you want to keep (they come back on the next
-// launch / resume anyway).
+// On iOS / macOS, the test checks notification permission after initialization
+// and, if not yet enabled, requests `provisional: true` only (which silently
+// grants provisional authorization without showing an interactive system alert
+// dialog). If permission is still disabled afterwards (for example, manually
+// turned off in System Settings → Notifications → subtrack), the test prints
+// an explanation and skips the assertions instead of failing with 0 pending.
+// It cancels all pending notifications of the app before and after, so do not
+// run it on a device whose real reminders you want to keep (they come back on
+// the next launch / resume anyway).
+import 'package:flutter/foundation.dart';
+import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:integration_test/integration_test.dart';
 import 'package:subtrack/data/local/drift_device_settings_store.dart';
@@ -20,13 +27,47 @@ import 'package:subtrack/reminders/reminder_scheduler.dart';
 
 import '../test/data/local/local_test_env.dart';
 
+bool _isPermissionEnabled(NotificationsEnabledOptions? options) =>
+    options != null && (options.isEnabled || options.isProvisionalEnabled);
+
+Future<bool> _ensureNotificationPermission(
+  FlutterLocalNotificationsPlugin plugin,
+) async {
+  final ios = plugin
+      .resolvePlatformSpecificImplementation<
+        IOSFlutterLocalNotificationsPlugin
+      >();
+  if (ios != null) {
+    final before = await ios.checkPermissions();
+    if (_isPermissionEnabled(before)) return true;
+    await ios.requestPermissions(provisional: true);
+    final after = await ios.checkPermissions();
+    return _isPermissionEnabled(after);
+  }
+
+  final macos = plugin
+      .resolvePlatformSpecificImplementation<
+        MacOSFlutterLocalNotificationsPlugin
+      >();
+  if (macos != null) {
+    final before = await macos.checkPermissions();
+    if (_isPermissionEnabled(before)) return true;
+    await macos.requestPermissions(provisional: true);
+    final after = await macos.checkPermissions();
+    return _isPermissionEnabled(after);
+  }
+
+  return true;
+}
+
 void main() {
   IntegrationTestWidgetsFlutterBinding.ensureInitialized();
 
   testWidgets('the OS holds at most 60 pending reminders', (tester) async {
     await tester.runAsync(() async {
       final env = LocalTestEnv(now: DateTime.now());
-      final gateway = LocalNotificationsGateway();
+      final plugin = FlutterLocalNotificationsPlugin();
+      final gateway = LocalNotificationsGateway(plugin);
       final scheduler = ReminderScheduler(
         subscriptions: env.subscriptions,
         settings: DriftDeviceSettingsStore(env.db),
@@ -36,6 +77,18 @@ void main() {
       );
       try {
         await gateway.initialize((_) {});
+        final permissionEnabled = await _ensureNotificationPermission(plugin);
+        if (!permissionEnabled) {
+          const reason =
+              'Notification permission is disabled even after requesting '
+              'provisional authorization (likely turned off manually in '
+              'System Settings → Notifications → subtrack); skipping 60-pending '
+              'assertions.';
+          debugPrint(reason);
+          markTestSkipped(reason);
+          return;
+        }
+
         await gateway.cancelAll();
         expect(await gateway.pendingCount(), 0);
 
@@ -68,15 +121,18 @@ void main() {
           pending,
           maxScheduledNotifications,
           reason:
-              '0 usually means the app has no notification permission '
-              '(System Settings → Notifications → subtrack)',
+              'Expected OS to hold $maxScheduledNotifications pending '
+              'notifications after scheduling 70 subscriptions.',
         );
 
         // A second reschedule replaces, never adds.
         await scheduler.rescheduleAll();
-        expect(
-          await scheduler.pendingNotificationCount(),
-          maxScheduledNotifications,
+        final pendingAfterSecond = await scheduler.pendingNotificationCount();
+        expect(pendingAfterSecond, maxScheduledNotifications);
+        debugPrint(
+          'Verified pending notifications cap: '
+          'first=$pending, second=$pendingAfterSecond '
+          '(expected $maxScheduledNotifications).',
         );
       } finally {
         await gateway.cancelAll();

@@ -63,7 +63,7 @@ cd plugins/session_webview && flutter test
 cd plugins/system_time_events && flutter test
 ```
 
-### 提醒相关 macOS 集成测试
+### 提醒相关 macOS / iOS 集成测试
 
 ```sh
 # 真实 system_time_events 插件：时区解析、原生时间/时区通知流与防抖重排
@@ -71,11 +71,12 @@ flutter test integration_test/time_change_reschedule_test.dart -d macos
 
 # 真实 flutter_local_notifications 插件：排 70 条订阅并向 OS 实查待发通知上限 60 条（二次重排不叠加）
 flutter test integration_test/pending_notifications_test.dart -d macos
+flutter test integration_test/pending_notifications_test.dart -d <ios-simulator-id>
 ```
 
 注意事项：
 - 本机 `flutter test -d macos` 若报 `"Failed to foreground app"`，改用 `flutter run -d macos integration_test/<file>.dart`；若终端在 Rosetta 下报 Xcode 架构错误，套 `arch -arm64 /bin/zsh -lc '...'`。
-- `pending_notifications_test.dart` 需要已手动授予 `subtrack` 通知权限（系统设置 → 通知 → subtrack；测试不会主动弹窗请求，未授权时 OS 待发数为 0 会导致断言失败）。
+- `pending_notifications_test.dart` 在 iOS / macOS 上会先检查当前通知权限；未启用时仅静默请求 `provisional: true`（不弹系统授权框），在新开模拟器或未决定权限的宿主上可直接授予临时通知权限并完成 60 条断言。若此前在系统设置中手动关闭了 `subtrack` 的通知（系统设置 → 通知 → subtrack）导致请求后仍未启用，测试会输出原因并跳过断言。
 - `pending_notifications_test.dart` 会在测试前后调用 `cancelAll()`，**清空本机同 bundle id（`app.subtrack.subtrack`）的所有待发本地通知**。请勿在需要保留真实待发提醒的日常设备上直接运行（正常启动或恢复 App 时会重新排程）。
 
 ### `session_webview` 原生测试与 Xcode `RunnerTests` 现状
