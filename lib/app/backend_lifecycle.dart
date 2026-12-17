@@ -26,12 +26,14 @@ class BackendLifecycle {
     Future<void> Function()? refreshTimeZone,
     Future<void> Function()? startSync,
     Future<void> Function()? onSyncResume,
+    Future<void> Function()? refreshSystemProxy,
     Stream<Object?>? systemTimeChanges,
     TimeChangeWatcher Function(void Function() onChange)? watcher,
     this._debounce = const Duration(milliseconds: 300),
   }) : _refreshTimeZone = refreshTimeZone ?? (() async {}),
        _startSync = startSync ?? (() async {}),
        _onSyncResume = onSyncResume ?? (() async {}),
+       _refreshSystemProxy = refreshSystemProxy ?? (() async {}),
        _systemTimeChanges = systemTimeChanges ?? const Stream.empty(),
        _makeWatcher =
            watcher ?? ((onChange) => TimeChangeWatcher(onChange: onChange));
@@ -43,6 +45,7 @@ class BackendLifecycle {
   final Future<void> Function() _refreshTimeZone;
   final Future<void> Function() _startSync;
   final Future<void> Function() _onSyncResume;
+  final Future<void> Function() _refreshSystemProxy;
   final Stream<Object?> _systemTimeChanges;
   final TimeChangeWatcher Function(void Function() onChange) _makeWatcher;
   final Duration _debounce;
@@ -75,11 +78,18 @@ class BackendLifecycle {
     });
   }
 
-  /// Back in the foreground: refresh reminders (debounced) and trigger sync.
+  /// Back in the foreground: refresh reminders (debounced), refresh the OS
+  /// proxy cache and trigger sync.
   @visibleForTesting
   void onResumed() {
     if (_disposed) return;
     _triggers?.trigger('resume');
+    unawaited(_onResumeNetworkTasks());
+  }
+
+  Future<void> _onResumeNetworkTasks() async {
+    await _guard(_refreshSystemProxy);
+    if (_disposed) return;
     unawaited(_guard(_onSyncResume));
   }
 

@@ -54,6 +54,8 @@ dependencies:
   uuid: 4.7.0
   session_webview:
     path: plugins/session_webview
+  system_proxy:
+    path: plugins/system_proxy
   system_time_events:
     path: plugins/system_time_events
 

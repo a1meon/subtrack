@@ -1120,6 +1120,13 @@ packages:
       url: "https://pub.flutter-io.cn"
     source: hosted
     version: "0.3.2"
+  system_proxy:
+    dependency: "direct main"
+    description:
+      path: "plugins/system_proxy"
+      relative: true
+    source: path
+    version: "0.0.1"
   system_time_events:
     dependency: "direct main"
     description:

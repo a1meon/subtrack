@@ -6,10 +6,14 @@ import 'app/appearance.dart';
 import 'app/demo_seed.dart';
 import 'app/di.dart';
 import 'app/env.dart';
+import 'app/system_proxy_http_overrides.dart';
 import 'data/remote/supabase_client.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  // Install OS proxy overrides before SupabaseBootstrap so Auth, Postgrest,
+  // Realtime WebSocket and RuleStore HTTP clients all pick up the system proxy.
+  await SystemProxyHttpOverrides.install();
   if (!AppEnv.useFakeData) {
     await SupabaseBootstrap.initializeIfConfigured();
   }

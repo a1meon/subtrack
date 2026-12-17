@@ -44,6 +44,7 @@ import '../reminders/local_notifications_gateway.dart';
 import '../reminders/reminder_scheduler.dart';
 import 'backend_lifecycle.dart';
 import 'env.dart';
+import 'system_proxy_http_overrides.dart';
 
 part 'di.g.dart';
 
@@ -265,6 +266,7 @@ BackendLifecycle? backendLifecycle(Ref ref) {
     },
     startSync: sync?.start,
     onSyncResume: sync?.onResumed,
+    refreshSystemProxy: SystemProxyHttpOverrides.refreshInstalled,
     systemTimeChanges: const SystemTimeEvents().changes,
   );
   ref.onDispose(lifecycle.dispose);
