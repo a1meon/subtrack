@@ -31,7 +31,7 @@ import '../data/repositories/reminder_service.dart';
 import '../data/repositories/subscription_repository.dart';
 import '../data/repositories/sync_service.dart';
 import '../domain/services/clock.dart';
-import '../domain/services/system_clock.dart';
+import '../reminders/device_clock.dart';
 import '../reminders/device_time_zone.dart';
 import '../reminders/local_notifications_gateway.dart';
 import '../reminders/reminder_scheduler.dart';
@@ -47,7 +47,7 @@ part 'di.g.dart';
 // until B3 lands; the reader (B6) is still the InMemory* fake.
 
 @Riverpod(keepAlive: true)
-Clock clock(Ref ref) => const SystemClock();
+Clock clock(Ref ref) => DeviceClock(ref.watch(deviceTimeZoneProvider));
 
 /// `--dart-define=SUBTRACK_FAKE_DATA=true` (see [AppEnv.useFakeData]);
 /// widget tests override it with `true`.
@@ -103,6 +103,7 @@ DriftSubscriptionRepository driftSubscriptionRepository(Ref ref) =>
       db: ref.watch(appDatabaseProvider),
       platforms: ref.watch(platformRepositoryProvider),
       clock: ref.watch(clockProvider),
+      timeZone: ref.watch(deviceTimeZoneProvider),
     );
 
 @Riverpod(keepAlive: true)

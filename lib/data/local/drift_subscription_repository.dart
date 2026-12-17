@@ -17,6 +17,7 @@ import '../../domain/services/draft_validation_exception.dart';
 import '../../domain/services/due_date.dart';
 import '../../domain/value_objects/alert_thresholds.dart';
 import '../../domain/value_objects/local_date.dart';
+import '../../reminders/device_time_zone.dart';
 import '../../shared/combine_latest.dart';
 import '../repositories/platform_repository.dart';
 import '../repositories/subscription_repository.dart';
@@ -33,6 +34,7 @@ class DriftSubscriptionRepository implements SubscriptionRepository {
     required this._db,
     required this._platforms,
     required this._clock,
+    this._timeZone,
     this._thresholds = const AlertThresholds(),
     this._today,
     this._uuid = const Uuid(),
@@ -41,6 +43,7 @@ class DriftSubscriptionRepository implements SubscriptionRepository {
   final AppDatabase _db;
   final PlatformRepository _platforms;
   final Clock _clock;
+  final DeviceTimeZone? _timeZone;
   final AlertThresholds _thresholds;
 
   /// Source of "today" changes; defaults to [watchToday].
@@ -50,11 +53,17 @@ class DriftSubscriptionRepository implements SubscriptionRepository {
   /// Deleted rows are purged locally after this long (§5).
   static const purgeAfter = Duration(days: 30);
 
+  LocalDate _todayDate() {
+    final zone = _timeZone?.current;
+    if (zone == null) return _clock.today();
+    return LocalDate.fromDateTime(zone.wallClock(_clock.now()));
+  }
+
   @override
   Stream<List<SubscriptionView>> watchHome() => combineLatest3(
     _watchJoined(),
     _platforms.watchAll(),
-    _today?.call() ?? watchToday(_clock),
+    _today?.call() ?? watchToday(_clock, timeZone: _timeZone),
     _buildViews,
   );
 
@@ -95,7 +104,7 @@ class DriftSubscriptionRepository implements SubscriptionRepository {
         anchorDate: draft.anchorDate,
         nextDueDate:
             draft.nextDueDate ??
-            nextDue(draft.anchorDate, draft.cycle, _clock.today()),
+            nextDue(draft.anchorDate, draft.cycle, _todayDate()),
         autoRenew: draft.autoRenew,
         status: draft.status,
         source: existing?.source ?? DataSource.manual,
@@ -173,7 +182,7 @@ class DriftSubscriptionRepository implements SubscriptionRepository {
   /// app start, on resume and after background refresh. Returns how many
   /// rows changed.
   Future<int> rollOverdue() => _db.transaction(() async {
-    final today = _clock.today();
+    final today = _todayDate();
     final rows =
         await (_db.select(_db.subscriptions)..where(
               (t) =>
