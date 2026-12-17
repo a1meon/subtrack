@@ -1,24 +1,18 @@
-import Cocoa
-import FlutterMacOS
+import Foundation
 import Testing
-
-// If your plugin has been explicitly set to "type: .dynamic" in the Package.swift,
-// you will need to add your plugin as a dependency of RunnerTests within Xcode.
 
 @testable import session_webview
 
-// This demonstrates a simple unit test of the Swift portion of this plugin's implementation.
-//
-// See https://developer.apple.com/xcode/swift-testing/ for more information about using
-// Swift Testing.
+// The plugin's pure Swift logic (JSONPath, HostAllowlist, StepExtraction) is
+// tested without a Flutter host by plugins/session_webview/darwin/pure_tests
+// (run.sh). WebKit behaviour is covered by the Dart integration tests in
+// integration_test/. This target only keeps a smoke check for Xcode users.
 
 struct RunnerTests {
-
-  @Test func getPlatformVersionSucceeds() throws {
-    let plugin = SessionWebviewPlugin()
-
-    let result = try plugin.getPlatformVersion()
-    #expect(result == "macOS " + ProcessInfo.processInfo.operatingSystemVersionString)
+  @Test func rootExtractionHidesSensitiveKeys() {
+    let r = StepExtraction.extract(
+      source: ["accessToken": "t", "plan": "Plus"], sensitiveKeys: ["accessToken"],
+      paths: ["all": "$"])
+    #expect((r.values["all"] as? [String: Any])?["accessToken"] == nil)
   }
-
 }

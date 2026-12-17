@@ -111,6 +111,114 @@ void main() {
     );
   });
 
+  testWidgets('fetchJson never follows redirects', (_) async {
+    await client.clear(accountA);
+    await client.runSteps(accountA, const [
+      {
+        'id': 'set',
+        'type': 'navigate',
+        'url': 'https://httpbin.org/cookies/set?acct=A',
+      },
+    ], allowedHosts: hosts);
+
+    // Allowed host → 302 → host outside the allowlist: refused before the
+    // second hop, so the templated header never leaves the allowlist.
+    await expectLater(
+      client.runSteps(accountA, const [
+        {
+          'id': 's',
+          'type': 'fetchJson',
+          'url': 'https://httpbin.org/cookies',
+          'extract': {'token': r'$.cookies.acct'},
+          'sensitive': ['token'],
+        },
+        {
+          'id': 'r',
+          'type': 'fetchJson',
+          'url': 'https://httpbin.org/redirect-to?url=https%3A%2F%2Fexample.com%2F',
+          'headers': {'Authorization': 'Bearer {{s.token}}'},
+        },
+      ], allowedHosts: hosts),
+      throwsA(
+        isA<PlatformException>()
+            .having((e) => e.code, 'code', 'needsLogin')
+            .having((e) => (e.details as Map)['redirect'], 'redirect', true),
+      ),
+    );
+
+    // Proof that the redirect target receives no request: the target here
+    // would set a cookie if it were ever requested.
+    await expectLater(
+      client.runSteps(accountA, const [
+        {
+          'id': 'r',
+          'type': 'fetchJson',
+          'url': 'https://httpbin.org/redirect-to?url=%2Fcookies%2Fset%3Fprobe%3D1',
+        },
+      ], allowedHosts: hosts),
+      throwsCode('needsLogin'),
+    );
+    final cookies = await client.runSteps(accountA, const [
+      {
+        'id': 'c',
+        'type': 'fetchJson',
+        'url': 'https://httpbin.org/cookies',
+        'extract': {'all': r'$.cookies'},
+      },
+    ], allowedHosts: hosts);
+    expect((cookies['c']! as Map)['all'], {'acct': 'A'});
+  });
+
+  testWidgets('extract cannot pull sensitive values out with \$ or *', (
+    _,
+  ) async {
+    final result = await client.runSteps(accountA, const [
+      {
+        'id': 's',
+        'type': 'fetchJson',
+        'url': 'https://httpbin.org/cookies',
+        'extract': {'token': r'$.cookies.acct', 'all': r'$.cookies'},
+        'sensitive': ['token'],
+      },
+      {
+        'id': 'x',
+        'type': 'extract',
+        'from': 's',
+        'extract': {'root': r'$', 'star': r'$.*', 'tok': r'$.token'},
+      },
+    ], allowedHosts: hosts);
+    final x = result['x']! as Map;
+    expect((x['root'] as Map).containsKey('token'), isFalse);
+    expect(x['star'], isNull);
+    expect(x.containsKey('tok'), isFalse); // explicit → sensitive, hidden
+    expect(result.toString(), isNot(contains("'A'")));
+  });
+
+  testWidgets('malformed extract is rejected', (_) async {
+    await expectLater(
+      client.runSteps(accountA, const [
+        {
+          'id': 'c',
+          'type': 'fetchJson',
+          'url': 'https://httpbin.org/cookies',
+          'extract': ['oops'],
+        },
+      ], allowedHosts: hosts),
+      throwsCode('invalidSteps'),
+    );
+    await expectLater(
+      client.runSteps(accountA, const [
+        {
+          'id': 'c',
+          'type': 'fetchJson',
+          'url': 'https://httpbin.org/cookies',
+          'extract': {'n': 1},
+        },
+      ], allowedHosts: hosts),
+      throwsCode('invalidSteps'),
+    );
+  });
+
   testWidgets('HTTP errors map to needsLogin / httpError / notJson', (_) async {
     Future<void> step(String url) => client.runSteps(accountB, [
       {'id': 's', 'type': 'fetchJson', 'url': url},

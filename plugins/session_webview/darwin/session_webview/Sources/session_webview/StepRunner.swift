@@ -9,9 +9,9 @@ import WebKit
 /// | type | fields | result object |
 /// |---|---|---|
 /// | `navigate` | `url`, optional `waitFor: {selector? , urlMatches?}` | `{url, status?}` |
-/// | `fetchJson` | `url`, `method` (GET/POST), `headers`, `body`, `extract: {name: "$.json.path"}` | extracted names + `_status` |
+/// | `fetchJson` | `url`, `method` (GET/POST), `headers`, `body`, `extract: {name: "$.json.path"}` | extracted names + `_status`; redirects are not followed (`needsLogin`, details.redirect) |
 /// | `domText` | `selector`, optional `regex` (group 1 if present), optional `as` (default `text`) | `{text}` |
-/// | `extract` | `from` (step id), `extract: {name: "$.path"}` over that step's result | extracted names |
+/// | `extract` | `from` (step id), `extract: {name: "$.path"}` over that step's result without its sensitive keys; a path naming a sensitive key yields a sensitive value | extracted names |
 ///
 /// Common optional fields: `timeoutMs` (default 20 000) and `sensitive`
 /// (names whose values stay native-side: usable in later steps through
@@ -134,15 +134,17 @@ final class StepRunner: NSObject, WKNavigationDelegate, WKUIDelegate {
       headers[name] = try template("\(value)", stepId)
     }
     let body: Any = try (step["body"] as? String).map { try template($0, stepId) } ?? NSNull()
+    let paths = try extractPaths(step, stepId)
 
     let script = """
-      const init = { method, headers, credentials: 'include', redirect: 'follow' };
+      const init = { method, headers, credentials: 'include', redirect: 'manual' };
       if (body !== null) init.body = body;
       const controller = new AbortController();
       const timer = setTimeout(() => controller.abort(), timeoutMs);
       init.signal = controller.signal;
       try {
         const r = await fetch(url, init);
+        if (r.type === 'opaqueredirect') return { redirected: true };
         return { status: r.status, url: r.url, body: await r.text() };
       } finally {
         clearTimeout(timer);
@@ -161,9 +163,17 @@ final class StepRunner: NSObject, WKNavigationDelegate, WKUIDelegate {
     } catch {
       throw Self.error("fetchFailed", stepId, "request failed")
     }
-    guard let response = raw as? [String: Any],
-      let status = (response["status"] as? NSNumber)?.intValue
-    else {
+    guard let response = raw as? [String: Any] else {
+      throw Self.error("fetchFailed", stepId, "no response")
+    }
+    // Redirects are never followed: the next hop could be outside the
+    // allowlist and would receive our (possibly templated) headers. An API
+    // redirect almost always means "go and log in"; a rule that really needs
+    // the redirect target must request it in its own step.
+    if (response["redirected"] as? Bool) == true {
+      throw Self.error("needsLogin", stepId, "redirect not followed (add a separate step if intended)", redirect: true)
+    }
+    guard let status = (response["status"] as? NSNumber)?.intValue else {
       throw Self.error("fetchFailed", stepId, "no response")
     }
     if let finalURL = (response["url"] as? String).flatMap(URL.init(string:)),
@@ -183,7 +193,7 @@ final class StepRunner: NSObject, WKNavigationDelegate, WKUIDelegate {
       throw Self.error("notJson", stepId, "response is not JSON", status: status)
     }
     var values: [String: Any] = ["_status": status]
-    for (name, path) in (step["extract"] as? [String: String]) ?? [:] {
+    for (name, path) in paths {
       values[name] = JSONPath.evaluate(path, in: json) ?? NSNull()
     }
     return values
@@ -221,15 +231,18 @@ final class StepRunner: NSObject, WKNavigationDelegate, WKUIDelegate {
     guard let from = step["from"] as? String, let source = results[from] else {
       throw Self.error("invalidSteps", stepId, "extract needs `from` naming an earlier step")
     }
-    var values: [String: Any] = [:]
-    for (name, path) in (step["extract"] as? [String: String]) ?? [:] {
-      values[name] = JSONPath.evaluate(path, in: source) ?? NSNull()
-      if sensitive[from]?.contains(where: { path.contains($0) }) == true {
-        // Derived from a sensitive value: stays sensitive.
-        sensitive[stepId, default: []].insert(name)
-      }
-    }
+    let paths = try extractPaths(step, stepId)
+    let (values, derivedSensitive) = StepExtraction.extract(
+      source: source, sensitiveKeys: sensitive[from] ?? [], paths: paths)
+    sensitive[stepId, default: []].formUnion(derivedSensitive)
     return values
+  }
+
+  private func extractPaths(_ step: [String: Any], _ stepId: String) throws -> [String: String] {
+    guard let paths = StepExtraction.paths(step["extract"]) else {
+      throw Self.error("invalidSteps", stepId, "extract must map names to JSONPath strings")
+    }
+    return paths
   }
 
   // MARK: - Helpers
@@ -357,8 +370,11 @@ final class StepRunner: NSObject, WKNavigationDelegate, WKUIDelegate {
     }
   }
 
-  static func error(_ code: String, _ stepId: String?, _ message: String, status: Int? = nil) -> PigeonError {
+  static func error(
+    _ code: String, _ stepId: String?, _ message: String, status: Int? = nil, redirect: Bool = false
+  ) -> PigeonError {
     var details: [String: Any] = [:]
+    if redirect { details["redirect"] = true }
     if let stepId { details["stepId"] = stepId }
     if let status { details["status"] = status }
     return PigeonError(code: code, message: message, details: details)
