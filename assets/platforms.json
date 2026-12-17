@@ -1,0 +1,35 @@
+{
+  "schema": 1,
+  "platforms": [
+    {
+      "platformId": "chatgpt",
+      "displayName": "ChatGPT",
+      "monogram": "G",
+      "color": { "light": "#10A37F", "dark": "#0E8F70" },
+      "category": "ai",
+      "homepageUrl": "https://chatgpt.com",
+      "supportsInAppRead": true,
+      "ruleVersion": 1
+    },
+    {
+      "platformId": "claude",
+      "displayName": "Claude",
+      "monogram": "C",
+      "color": { "light": "#D97757", "dark": "#C4694B" },
+      "category": "ai",
+      "homepageUrl": "https://claude.ai",
+      "supportsInAppRead": true,
+      "ruleVersion": 1
+    },
+    {
+      "platformId": "runninghub",
+      "displayName": "RunningHub",
+      "monogram": "RH",
+      "color": { "light": "#2563EB", "dark": "#3B6FE0" },
+      "category": "ai",
+      "homepageUrl": "https://www.runninghub.cn",
+      "supportsInAppRead": true,
+      "ruleVersion": 1
+    }
+  ]
+}
