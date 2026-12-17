@@ -27,7 +27,10 @@ class SubscriptionTile extends StatelessWidget {
     return ListTile(
       leading: PlatformMonogram(platform: view.platform),
       title: Text('${view.platformName} · ${s.planName}'),
-      subtitle: Text('${view.accountLabel} · ${formatMoney(s.price)}'),
+      subtitle: Text(
+        '${view.accountLabel} · '
+        '${s.price == null ? '价格未知' : formatMoney(s.price!)}',
+      ),
       trailing: Text(
         formatDaysLeft(view.daysLeft),
         style: TextStyle(color: levelColor),

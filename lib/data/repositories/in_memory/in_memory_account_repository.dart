@@ -27,11 +27,11 @@ class InMemoryAccountRepository implements AccountRepository {
     }
     final account = Account(
       id: _store.uuid.v4(),
-      userId: InMemoryStore.localUserId,
       platformId: platformId,
       label: label,
       note: note,
       sessionKey: _store.uuid.v4(),
+      localUpdatedAt: _store.clock.now(),
     );
     _store.accounts.add(account);
     _store.notify();
@@ -45,6 +45,7 @@ class InMemoryAccountRepository implements AccountRepository {
     _store.accounts[i] = _store.accounts[i].copyWith(
       label: account.label,
       note: account.note,
+      localUpdatedAt: _store.clock.now(),
     );
     _store.notify();
   }

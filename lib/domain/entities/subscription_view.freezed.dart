@@ -16,8 +16,9 @@ T _$identity<T>(T value) => value;
 mixin _$SubscriptionView {
 
  Subscription get subscription; Platform get platform; Account get account;/// Calendar days until `nextDueDate`; negative when overdue.
- int get daysLeft; AlertLevel get alertLevel;/// Monthly cost in `subscription.currency` minor units.
- int get monthlyCostMinor;
+ int get daysLeft; AlertLevel get alertLevel;/// Monthly cost in `subscription.currency` minor units; null when the
+/// price is unknown.
+ int? get monthlyCostMinor;
 /// Create a copy of SubscriptionView
 /// with the given fields replaced by the non-null parameter values.
 @JsonKey(includeFromJson: false, includeToJson: false)
@@ -53,7 +54,7 @@ abstract mixin class $SubscriptionViewCopyWith<$Res>  {
   factory $SubscriptionViewCopyWith(SubscriptionView value, $Res Function(SubscriptionView) _then) = _$SubscriptionViewCopyWithImpl;
 @useResult
 $Res call({
- Subscription subscription, Platform platform, Account account, int daysLeft, AlertLevel alertLevel, int monthlyCostMinor
+ Subscription subscription, Platform platform, Account account, int daysLeft, AlertLevel alertLevel, int? monthlyCostMinor
 });
 
 
@@ -70,15 +71,15 @@ class _$SubscriptionViewCopyWithImpl<$Res>
 
 /// Create a copy of SubscriptionView
 /// with the given fields replaced by the non-null parameter values.
-@pragma('vm:prefer-inline') @override $Res call({Object? subscription = null,Object? platform = null,Object? account = null,Object? daysLeft = null,Object? alertLevel = null,Object? monthlyCostMinor = null,}) {
+@pragma('vm:prefer-inline') @override $Res call({Object? subscription = null,Object? platform = null,Object? account = null,Object? daysLeft = null,Object? alertLevel = null,Object? monthlyCostMinor = freezed,}) {
   return _then(SubscriptionView(
 subscription: null == subscription ? _self.subscription : subscription // ignore: cast_nullable_to_non_nullable
 as Subscription,platform: null == platform ? _self.platform : platform // ignore: cast_nullable_to_non_nullable
 as Platform,account: null == account ? _self.account : account // ignore: cast_nullable_to_non_nullable
 as Account,daysLeft: null == daysLeft ? _self.daysLeft : daysLeft // ignore: cast_nullable_to_non_nullable
 as int,alertLevel: null == alertLevel ? _self.alertLevel : alertLevel // ignore: cast_nullable_to_non_nullable
-as AlertLevel,monthlyCostMinor: null == monthlyCostMinor ? _self.monthlyCostMinor : monthlyCostMinor // ignore: cast_nullable_to_non_nullable
-as int,
+as AlertLevel,monthlyCostMinor: freezed == monthlyCostMinor ? _self.monthlyCostMinor : monthlyCostMinor // ignore: cast_nullable_to_non_nullable
+as int?,
   ));
 }
 /// Create a copy of SubscriptionView
@@ -190,7 +191,7 @@ return $default(_that);case _:
 /// }
 /// ```
 
-@optionalTypeArgs TResult maybeWhen<TResult extends Object?>(TResult Function( Subscription subscription,  Platform platform,  Account account,  int daysLeft,  AlertLevel alertLevel,  int monthlyCostMinor)?  $default,{required TResult orElse(),}) {final _that = this;
+@optionalTypeArgs TResult maybeWhen<TResult extends Object?>(TResult Function( Subscription subscription,  Platform platform,  Account account,  int daysLeft,  AlertLevel alertLevel,  int? monthlyCostMinor)?  $default,{required TResult orElse(),}) {final _that = this;
 switch (_that) {
 case _SubscriptionView() when $default != null:
 return $default(_that.subscription,_that.platform,_that.account,_that.daysLeft,_that.alertLevel,_that.monthlyCostMinor);case _:
@@ -211,7 +212,7 @@ return $default(_that.subscription,_that.platform,_that.account,_that.daysLeft,_
 /// }
 /// ```
 
-@optionalTypeArgs TResult when<TResult extends Object?>(TResult Function( Subscription subscription,  Platform platform,  Account account,  int daysLeft,  AlertLevel alertLevel,  int monthlyCostMinor)  $default,) {final _that = this;
+@optionalTypeArgs TResult when<TResult extends Object?>(TResult Function( Subscription subscription,  Platform platform,  Account account,  int daysLeft,  AlertLevel alertLevel,  int? monthlyCostMinor)  $default,) {final _that = this;
 switch (_that) {
 case _SubscriptionView():
 return $default(_that.subscription,_that.platform,_that.account,_that.daysLeft,_that.alertLevel,_that.monthlyCostMinor);case _:
@@ -231,7 +232,7 @@ return $default(_that.subscription,_that.platform,_that.account,_that.daysLeft,_
 /// }
 /// ```
 
-@optionalTypeArgs TResult? whenOrNull<TResult extends Object?>(TResult? Function( Subscription subscription,  Platform platform,  Account account,  int daysLeft,  AlertLevel alertLevel,  int monthlyCostMinor)?  $default,) {final _that = this;
+@optionalTypeArgs TResult? whenOrNull<TResult extends Object?>(TResult? Function( Subscription subscription,  Platform platform,  Account account,  int daysLeft,  AlertLevel alertLevel,  int? monthlyCostMinor)?  $default,) {final _that = this;
 switch (_that) {
 case _SubscriptionView() when $default != null:
 return $default(_that.subscription,_that.platform,_that.account,_that.daysLeft,_that.alertLevel,_that.monthlyCostMinor);case _:
@@ -246,7 +247,7 @@ return $default(_that.subscription,_that.platform,_that.account,_that.daysLeft,_
 
 
 class _SubscriptionView extends SubscriptionView {
-  const _SubscriptionView({required this.subscription, required this.platform, required this.account, required this.daysLeft, required this.alertLevel, required this.monthlyCostMinor}): super._();
+  const _SubscriptionView({required this.subscription, required this.platform, required this.account, required this.daysLeft, required this.alertLevel, this.monthlyCostMinor}): super._();
   
 
 @override final  Subscription subscription;
@@ -255,8 +256,9 @@ class _SubscriptionView extends SubscriptionView {
 /// Calendar days until `nextDueDate`; negative when overdue.
 @override final  int daysLeft;
 @override final  AlertLevel alertLevel;
-/// Monthly cost in `subscription.currency` minor units.
-@override final  int monthlyCostMinor;
+/// Monthly cost in `subscription.currency` minor units; null when the
+/// price is unknown.
+@override final  int? monthlyCostMinor;
 
 /// Create a copy of SubscriptionView
 /// with the given fields replaced by the non-null parameter values.
@@ -290,7 +292,7 @@ abstract mixin class _$SubscriptionViewCopyWith<$Res> implements $SubscriptionVi
   factory _$SubscriptionViewCopyWith(_SubscriptionView value, $Res Function(_SubscriptionView) _then) = __$SubscriptionViewCopyWithImpl;
 @override @useResult
 $Res call({
- Subscription subscription, Platform platform, Account account, int daysLeft, AlertLevel alertLevel, int monthlyCostMinor
+ Subscription subscription, Platform platform, Account account, int daysLeft, AlertLevel alertLevel, int? monthlyCostMinor
 });
 
 
@@ -307,15 +309,15 @@ class __$SubscriptionViewCopyWithImpl<$Res>
 
 /// Create a copy of SubscriptionView
 /// with the given fields replaced by the non-null parameter values.
-@override @pragma('vm:prefer-inline') $Res call({Object? subscription = null,Object? platform = null,Object? account = null,Object? daysLeft = null,Object? alertLevel = null,Object? monthlyCostMinor = null,}) {
+@override @pragma('vm:prefer-inline') $Res call({Object? subscription = null,Object? platform = null,Object? account = null,Object? daysLeft = null,Object? alertLevel = null,Object? monthlyCostMinor = freezed,}) {
   return _then(_SubscriptionView(
 subscription: null == subscription ? _self.subscription : subscription // ignore: cast_nullable_to_non_nullable
 as Subscription,platform: null == platform ? _self.platform : platform // ignore: cast_nullable_to_non_nullable
 as Platform,account: null == account ? _self.account : account // ignore: cast_nullable_to_non_nullable
 as Account,daysLeft: null == daysLeft ? _self.daysLeft : daysLeft // ignore: cast_nullable_to_non_nullable
 as int,alertLevel: null == alertLevel ? _self.alertLevel : alertLevel // ignore: cast_nullable_to_non_nullable
-as AlertLevel,monthlyCostMinor: null == monthlyCostMinor ? _self.monthlyCostMinor : monthlyCostMinor // ignore: cast_nullable_to_non_nullable
-as int,
+as AlertLevel,monthlyCostMinor: freezed == monthlyCostMinor ? _self.monthlyCostMinor : monthlyCostMinor // ignore: cast_nullable_to_non_nullable
+as int?,
   ));
 }
 

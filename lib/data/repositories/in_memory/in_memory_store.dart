@@ -22,9 +22,6 @@ class InMemoryStore {
     }
   }
 
-  /// Placeholder user id until sign-in exists.
-  static const localUserId = 'local-user';
-
   final Clock clock;
   final Uuid uuid = const Uuid();
   final List<Platform> platforms = [];

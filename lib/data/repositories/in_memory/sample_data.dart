@@ -7,7 +7,6 @@ import '../../../domain/entities/subscription.dart';
 import '../../../domain/entities/subscription_status.dart';
 import '../../../domain/value_objects/billing_cycle.dart';
 import '../../../domain/value_objects/local_date.dart';
-import 'in_memory_store.dart';
 
 /// Demo data relative to [today]: ChatGPT (two accounts), Claude, RunningHub.
 class SampleData {
@@ -72,10 +71,10 @@ class SampleData {
 
   Account _account(String id, String platformId, String label) => Account(
     id: id,
-    userId: InMemoryStore.localUserId,
     platformId: platformId,
     label: label,
     sessionKey: const Uuid().v4(),
+    localUpdatedAt: DateTime.now(),
   );
 
   Subscription _sub(
@@ -91,7 +90,6 @@ class SampleData {
     final due = today.addDays(dueInDays);
     return Subscription(
       id: id,
-      userId: InMemoryStore.localUserId,
       accountId: accountId,
       planName: plan,
       priceMinor: priceMinor,
@@ -100,7 +98,7 @@ class SampleData {
       anchorDate: due,
       nextDueDate: due,
       status: status,
-      updatedAt: DateTime.now(),
+      localUpdatedAt: DateTime.now(),
     );
   }
 }

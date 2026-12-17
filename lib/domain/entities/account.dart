@@ -14,7 +14,9 @@ abstract class Account with _$Account {
   const factory Account({
     /// uuid v4, generated on the client.
     required String id,
-    required String userId,
+
+    /// null while signed out; backfilled on first Supabase sign-in (§3.1).
+    String? userId,
     required String platformId,
 
     /// Display name, e.g. "工作号"; unique within a platform.
@@ -31,5 +33,11 @@ abstract class Account with _$Account {
 
     /// Local only.
     @Default(ReadStatus.never) ReadStatus readStatus,
+
+    /// Last local modification (set even when offline).
+    required DateTime localUpdatedAt,
+
+    /// Server `updated_at`; null until first synced (§5).
+    DateTime? serverUpdatedAt,
   }) = _Account;
 }

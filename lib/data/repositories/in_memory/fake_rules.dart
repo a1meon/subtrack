@@ -15,13 +15,15 @@ AlertLevel fakeAlertLevel(Subscription s, int daysLeft) {
   return AlertLevel.ok;
 }
 
-/// Rough monthly cost in minor units.
-int fakeMonthlyCostMinor(Subscription s) {
+/// Rough monthly cost in minor units; null when the price is unknown.
+int? fakeMonthlyCostMinor(Subscription s) {
+  final price = s.priceMinor;
+  if (price == null) return null;
   final perUnit = switch (s.cycle.unit) {
-    CycleUnit.day => s.priceMinor * 30.4375,
-    CycleUnit.week => s.priceMinor * 52 / 12,
-    CycleUnit.month => s.priceMinor.toDouble(),
-    CycleUnit.year => s.priceMinor / 12,
+    CycleUnit.day => price * 30.4375,
+    CycleUnit.week => price * 52 / 12,
+    CycleUnit.month => price.toDouble(),
+    CycleUnit.year => price / 12,
   };
   return (perUnit / s.cycle.count).round();
 }

@@ -30,7 +30,7 @@ class InMemorySubscriptionRepository implements SubscriptionRepository {
         : _store.subscriptions.where((s) => s.id == draft.id).firstOrNull;
     final subscription = Subscription(
       id: draft.id ?? _store.uuid.v4(),
-      userId: InMemoryStore.localUserId,
+      userId: existing?.userId,
       accountId: draft.accountId,
       planName: draft.planName,
       priceMinor: draft.priceMinor,
@@ -45,7 +45,8 @@ class InMemorySubscriptionRepository implements SubscriptionRepository {
       manualFields: {...?existing?.manualFields, ...draft.editedFields},
       reminderOffsets: draft.reminderOffsets,
       note: draft.note,
-      updatedAt: _store.clock.now(),
+      localUpdatedAt: _store.clock.now(),
+      serverUpdatedAt: existing?.serverUpdatedAt,
     );
     _store.subscriptions
       ..removeWhere((s) => s.id == subscription.id)

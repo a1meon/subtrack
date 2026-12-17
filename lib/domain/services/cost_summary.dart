@@ -12,7 +12,8 @@ int monthlyCostMinor(Money price, BillingCycle cycle) {
 }
 
 /// Sums monthly costs per currency, without FX conversion (§16.2).
+/// Subscriptions with an unknown price (`price == null`) are skipped.
 List<MonthlyTotal> summarizeMonthly(Iterable<Subscription> subscriptions) {
-  // TODO(A1): skip deleted/paused per final rule; group by currency.
+  // TODO(A1): skip unknown prices, deleted/paused; group by currency.
   throw UnimplementedError('summarizeMonthly (task A1)');
 }

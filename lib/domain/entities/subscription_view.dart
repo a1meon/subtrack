@@ -20,8 +20,9 @@ abstract class SubscriptionView with _$SubscriptionView {
     required int daysLeft,
     required AlertLevel alertLevel,
 
-    /// Monthly cost in `subscription.currency` minor units.
-    required int monthlyCostMinor,
+    /// Monthly cost in `subscription.currency` minor units; null when the
+    /// price is unknown.
+    int? monthlyCostMinor,
   }) = _SubscriptionView;
 
   const SubscriptionView._();

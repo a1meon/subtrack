@@ -18,8 +18,12 @@ class InMemoryCostSummaryService implements CostSummaryService {
       if (s.deletedAt != null || s.status == SubscriptionStatus.paused) {
         continue;
       }
-      final (amount, count) = sums[s.currency] ?? (0, 0);
-      sums[s.currency] = (amount + fakeMonthlyCostMinor(s), count + 1);
+      // Unknown prices are not part of the totals (§3.1).
+      final currency = s.currency;
+      final monthly = fakeMonthlyCostMinor(s);
+      if (currency == null || monthly == null) continue;
+      final (amount, count) = sums[currency] ?? (0, 0);
+      sums[currency] = (amount + monthly, count + 1);
     }
     return [
       for (final MapEntry(key: currency, value: (amount, count))
