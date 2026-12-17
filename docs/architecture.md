@@ -94,7 +94,7 @@ class Platform {            // 平台目录：ChatGPT、Claude、RunningHub...
 
 class Account {             // 某用户在某平台的一个账号
   String id;                // uuid v4（客户端生成）
-  String userId;
+  String? userId;           // 未登录时为 null；首次登录 Supabase 时把本机所有 null 行回填为当前用户再上传
   String platformId;
   String label;             // 显示名，如 "工作号"
   String? note;             // 账号备注（可同步；禁止写密码）
@@ -105,21 +105,22 @@ class Account {             // 某用户在某平台的一个账号
 
 class Subscription {
   String id;                // uuid v4
-  String userId;
+  String? userId;           // 未登录时为 null；首次登录 Supabase 时把本机所有 null 行回填为当前用户再上传
   String accountId;
   String planName;          // 套餐，如 "Plus"
-  int priceMinor;           // 价格，最小货币单位（分/美分），避免浮点
-  String currency;          // ISO 4217：CNY / USD ...
+  int? priceMinor;          // 价格，最小货币单位（分/美分），避免浮点；null = 未知（读取拿不到价格时），不计入月费汇总
+  String? currency;         // ISO 4217：CNY / USD ...；与 priceMinor 同时为空或同时有值。手动录入表单里两者必填
   BillingCycle cycle;       // unit + count
-  DateTime anchorDate;      // 计费锚点（首次扣费日）
-  DateTime nextDueDate;     // 下次到期日（本地时区日期，仅日期）
+  LocalDate anchorDate;     // 计费锚点（首次扣费日），只有年月日
+  LocalDate nextDueDate;    // 下次到期日
   bool autoRenew;
   SubscriptionStatus status;// active | cancelled | expired | paused
   DataSource source;        // manual | webReader | email
   Set<String> manualFields; // 用户手动改过的字段（planName/priceMinor/nextDueDate...），读取结果不静默覆盖
   List<int>? reminderOffsets; // null = 用全局设置；否则本订阅单独设置，如 [3,1,0]（0 = 当天）
   String? note;             // 订阅备注
-  DateTime updatedAt;       // 同步用，服务端时间
+  DateTime localUpdatedAt;  // 本机最后修改时间（离线也有）
+  DateTime? serverUpdatedAt;// 服务端 updated_at，未同步过为 null；同步游标和冲突判断只用它
   DateTime? deletedAt;      // 软删除
 }
 
@@ -135,7 +136,7 @@ class BillingCycle { CycleUnit unit; int count; } // unit: day | week | month | 
 - **预警等级**（默认值，可在设置里调）：红 = 已过期或剩余 ≤ 3 天；黄 = 4–7 天；绿 = > 7 天。
 - **每月费用汇总**：每条订阅折算到月：`price × 30.4375 / 周期天数`（年 = 价格/12，周 = 价格×52/12）。**按币种分别汇总**；第一阶段不做汇率换算（换算要接外部汇率源，留到后续，界面上按币种分行显示）。
 - **剩余天数**按本地日历日差计算，不按 24 小时。
-- **灰色（muted）**：已暂停，或已关闭自动续费且过期超过 30 天。
+- **灰色（muted，只管显示颜色）**：已暂停，或已关闭自动续费且过期超过 30 天。是否发提醒另见 §8：只有已暂停的订阅默认不提醒。
 - **续费一期**（左滑/通知按钮）：`nextDueDate` 按周期推一期，并把 `nextDueDate` 记入 `manualFields`。
 - **账号备注**在同一平台内不可重复（本地校验 + 远端唯一索引）。
 - 日期一律存"日期"（无时区），通知按设备当前时区、用户设定的时间（默认 09:00）触发。
@@ -205,6 +206,8 @@ class BillingCycle { CycleUnit unit; int count; } // unit: day | week | month | 
 - 规则包由维护者用 Ed25519 私钥签名，App 内置公钥验签；验签失败的规则直接丢弃并回退到本地内置版本。私钥不进仓库。
 - 规则包存放在 Supabase Storage 公共只读桶 `reader-rules/`，`index.json` 列出各平台最新版本；App 每天检查一次，带 ETag。
 - **内置平台目录也随规则包下发**（不建远端 platforms 表）：App 自带一份 `assets/platforms.json`，`index.json`（同样签名）里每个平台带展示信息，新增平台不用发版：
+
+规则包字段名与 Dart 实体不同（displayName→name、supportsInAppRead→supportsWebReader、color.light/dark→colorLight/colorDark），由 `PlatformCatalogEntry` DTO 转换。自建平台没有品牌色，按名称哈希取色，本地推算不同步。
 
 ```json
 { "platformId": "runninghub", "displayName": "RunningHub", "monogram": "RH",
@@ -429,7 +432,7 @@ subtrack/
 
 | 关注点 | 选择 | 理由 |
 |---|---|---|
-| 状态管理 | Riverpod 2（riverpod_generator） | 可测、无 BuildContext 依赖 |
+| 状态管理 | Riverpod 3（flutter_riverpod 3.x + riverpod_generator 4.x） | 可测、无 BuildContext 依赖 |
 | 路由 | go_router | 官方维护，深链友好 |
 | 本地库 | drift（SQLite） | 类型安全、迁移、流式查询，各端都支持 |
 | 模型 | freezed + json_serializable | 不可变、copyWith、联合类型 |
@@ -512,7 +515,9 @@ abstract interface class ReminderService {
 }
 ```
 
-`SubscriptionView` = Subscription + platformName + platformIcon + accountLabel + daysLeft + alertLevel + monthlyCostMinor。
+`SubscriptionView` = Subscription + Platform + Account + daysLeft + alertLevel + monthlyCostMinor。
+
+§13 用到的辅助类型（LoginResult、SubscriptionDraft、MonthlyTotal、SyncState、PlannedReminder、ReminderSettings、FieldConflict、SubscriptionSnapshot）以骨架代码 `lib/domain/entities/` 和 `lib/data/repositories/sync_state.dart` 为准。实体 `Platform` 与 `dart:io` 的 `Platform` 同名，导入 dart:io 时用 `hide Platform` 或前缀。
 
 ---
 
@@ -572,3 +577,4 @@ abstract interface class ReminderService {
 7. 第一阶段平台图标只用字母图标（monogram + 品牌色），`iconUrl` 留空；用户自选图片只存本机，不同步；自选 emoji 随自建平台同步。
 8. 与设计规范 docs/design 对齐（2026-12-17）：读取结果与手动值冲突时不静默覆盖；提醒设置为设备级；同一时刻多条提醒合并；没有推送时所有设备都会提醒。
 9. 关闭了自动续费的订阅照常提醒，只有已暂停的订阅默认不提醒（研发团队PM，2026-12-17）。
+10. 骨架评审后修订（2026-12-17）：Riverpod 3；到期日用 LocalDate；价格和币种可为空（未知价格不计入汇总）；未登录时 userId 为空、登录时回填；本地修改时间与服务端 updated_at 分开存。
