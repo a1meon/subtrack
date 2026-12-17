@@ -424,10 +424,17 @@ abstract interface class CostSummaryService {
 }
 
 abstract interface class SyncService {
-  Stream<SyncState> watchState();                          // signedOut | idle | syncing | error(msg) | cloudUnavailable
+  /// notConfigured | signedOut | idle | syncing | offline | error | cloudUnavailable
+  /// 已登录变体（idle/syncing/offline/error/cloudUnavailable）均携带 email 与 lastSyncedAt；
+  /// SyncState 提供便捷 getter：`String? get email`、`DateTime? get lastSyncedAt`。
+  Stream<SyncState> watchState();
+  /// 失败时抛 SyncAuthException（SyncAuthErrorKind + 可选 retryAfter）
   Future<void> sendOtp(String email);
+  /// 失败时抛 SyncAuthException（SyncAuthErrorKind + 可选 retryAfter）
   Future<void> verifyOtp(String email, String code);
+  /// 仅退出云端登录，不删本机数据与平台登录态；即使离线也不抛异常
   Future<void> signOut();
+  /// 不抛异常，失败通过 watchState（error / offline / cloudUnavailable）反映
   Future<void> syncNow();
 }
 
@@ -455,7 +462,7 @@ abstract interface class ReminderService {
 
 `SubscriptionView` = Subscription + Platform + Account + daysLeft + alertLevel + monthlyCostMinor。
 
-§13 用到的辅助类型（LoginResult、SubscriptionDraft、MonthlyTotal、SyncState、PlannedReminder、ReminderSettings、FieldConflict、SubscriptionSnapshot）以骨架代码 `lib/domain/entities/` 和 `lib/data/repositories/sync_state.dart` 为准。实体 `Platform` 与 `dart:io` 的 `Platform` 同名，导入 dart:io 时用 `hide Platform` 或前缀。
+§13 用到的辅助类型（LoginResult、SubscriptionDraft、MonthlyTotal、SyncState、SyncAuthException、PlannedReminder、ReminderSettings、FieldConflict、SubscriptionSnapshot）以骨架代码 `lib/domain/entities/`、`lib/data/repositories/sync_state.dart` 和 `lib/data/repositories/sync_auth_exception.dart` 为准。实体 `Platform` 与 `dart:io` 的 `Platform` 同名，导入 dart:io 时用 `hide Platform` 或前缀。
 
 ---
 
@@ -517,3 +524,4 @@ abstract interface class ReminderService {
 9. 关闭了自动续费的订阅照常提醒，只有已暂停的订阅默认不提醒（研发团队PM，2026-12-17）。
 10. 骨架评审后修订（2026-12-17）：Riverpod 3；到期日用 LocalDate；价格和币种可为空（未知价格不计入汇总）；未登录时 userId 为空、登录时回填；本地修改时间与服务端 updated_at 分开存。
 11. 接口补充（2026-12-17，前端第二批提出）：SubscriptionRepository 加 renewOnePeriod、setNextDueDate；新增 DeviceSettingsStore 接口；ReaderService.openLogin 改为 prepareLogin（返回 LoginSpec，登录页 UI 由前端负责）并加 logout；ReadResult 加 ReadNoSubscription。
+12. 接口补充（2026-12-17，F6 云同步界面）：`SyncState` 新增 `notConfigured` 与 `offline` 变体，全部已登录变体（`idle` / `syncing` / `offline` / `error` / `cloudUnavailable`）携带 `email` 与 `lastSyncedAt`，并提供 `email` / `lastSyncedAt` 便捷 getter（界面只看 `watchState`，不直接读 `AppEnv.hasSupabase`）；新增 `lib/data/repositories/sync_auth_exception.dart`（`SyncAuthException` + `SyncAuthErrorKind` 7 项枚举及可选 `retryAfter`，仅 `sendOtp`/`verifyOtp` 抛出，`syncNow` 失败反映在 `watchState`，`signOut` 不抛异常）；`SUBTRACK_FAKE_DATA=false` 时在 B3 合入前统一注入 `LocalOnlySyncService`（仅发 `notConfigured`），仅 `SUBTRACK_FAKE_DATA=true` 使用 `InMemorySyncService`；登出只退出云端登录，保留本机订阅、账号、平台记录、设备设置与已保存 WebView 登录，不删除云端数据，未同步修改留待下次登录后上传。
