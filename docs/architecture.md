@@ -340,8 +340,8 @@ RLS 验收：后端需提供一组 SQL 测试（两个测试用户互相读写�
 // reader/reader_adapter.dart
 abstract interface class ReaderAdapter {
   String get platformId;
-  /// 打开该账号的登录页（可见 WebView），用户手动登录；返回是否检测到已登录
-  Future<LoginResult> login(Account account);
+  /// 登录页所需参数（来自规则）；登录页 UI 由前端渲染，见 §13 ReaderService.prepareLogin
+  LoginSpec loginSpec(Account account);
   /// 无界面（或隐藏 WebView）执行读取；不修改数据库，只返回结果
   Future<ReadResult> read(Account account);
   /// 清除该账号的本机登录态
@@ -353,7 +353,10 @@ class ReadOk extends ReadResult { final SubscriptionSnapshot snapshot; }   // pl
 class ReadNeedsLogin extends ReadResult {}
 class ReadRuleError extends ReadResult { final String stepId; final String message; } // message 已脱敏
 class ReadUnsupported extends ReadResult {}
+class ReadNoSubscription extends ReadResult {}  // 已登录，但该账号目前没有付费订阅（规则 output.noSubscriptionWhen 判定）
 ```
+
+规则 `output` 增加可选 `noSubscriptionWhen`（如 `{ "from": "account.plan", "in": ["free"] }`），命中时返回 `ReadNoSubscription`，不靠"字段都为空"推断。
 
 - 默认实现 `RuleBasedReaderAdapter(rule, sessionWebView)`：解释 §3.3 规则。特殊平台可写 Dart 子类覆盖。
 - `ReaderService.refresh(accountId)` 调用适配器，得到 `SubscriptionSnapshot` 后：首次读取弹确认页让用户核对；之后按字段合并：不在 `manualFields` 里的字段直接用读取值；在 `manualFields` 里且与读取值不同的字段**不静默覆盖**，返回 `FieldConflict` 列表，由界面让用户选"用读取的 / 保留我的"（选前者则从 `manualFields` 移除）。读取值为空的字段保留原值。
@@ -482,6 +485,16 @@ abstract interface class SubscriptionRepository {
   Stream<SubscriptionView?> watch(String id);
   Future<Subscription> upsert(SubscriptionDraft draft);    // draft 校验在 domain
   Future<void> delete(String id);
+  /// 续费一期（§3.2），价格未知也可用；返回续费前的到期日，供"撤销"
+  Future<LocalDate> renewOnePeriod(String id);
+  /// 只改到期日（撤销续费用），并把 nextDueDate 记入 manualFields
+  Future<void> setNextDueDate(String id, LocalDate due);
+}
+
+/// 设备级键值设置（外观、提醒全局设置等），只存本机，不同步
+abstract interface class DeviceSettingsStore {
+  Stream<Map<String, Object?>?> watchJson(String key);
+  Future<void> putJson(String key, Map<String, Object?>? value);   // null = 删除
 }
 
 abstract interface class CostSummaryService {
@@ -497,7 +510,10 @@ abstract interface class SyncService {
 }
 
 abstract interface class ReaderService {
-  Future<LoginResult> openLogin(String accountId);         // 弹出 SessionWebView
+  /// 登录页参数：sessionKey、loginUrl、allowedHosts、isLoggedIn(Uri)。
+  /// 前端用它渲染 SessionWebView 和自己的顶栏（设计 04 §4），检测到已登录后调 refresh
+  Future<LoginSpec> prepareLogin(String accountId);
+  Future<void> logout(String accountId);                   // 清除本机会话（SessionWebView.clear）
   Future<ReadResult> refresh(String accountId);
   /// 返回未自动应用的冲突字段；空列表表示已全部应用
   Future<List<FieldConflict>> applySnapshot(String accountId, SubscriptionSnapshot s);
@@ -578,3 +594,4 @@ abstract interface class ReminderService {
 8. 与设计规范 docs/design 对齐（2026-12-17）：读取结果与手动值冲突时不静默覆盖；提醒设置为设备级；同一时刻多条提醒合并；没有推送时所有设备都会提醒。
 9. 关闭了自动续费的订阅照常提醒，只有已暂停的订阅默认不提醒（研发团队PM，2026-12-17）。
 10. 骨架评审后修订（2026-12-17）：Riverpod 3；到期日用 LocalDate；价格和币种可为空（未知价格不计入汇总）；未登录时 userId 为空、登录时回填；本地修改时间与服务端 updated_at 分开存。
+11. 接口补充（2026-12-17，前端第二批提出）：SubscriptionRepository 加 renewOnePeriod、setNextDueDate；新增 DeviceSettingsStore 接口；ReaderService.openLogin 改为 prepareLogin（返回 LoginSpec，登录页 UI 由前端负责）并加 logout；ReadResult 加 ReadNoSubscription。
