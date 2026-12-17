@@ -126,22 +126,46 @@ class DriftSubscriptionRepository implements SubscriptionRepository {
     );
   }
 
-  /// "续费一期" (swipe / notification action, §3.2): pushes `nextDueDate`
-  /// one period forward and records it in `manualFields`. Returns the
-  /// updated subscription, or null when it does not exist.
-  Future<Subscription?> renewOnePeriod(String id) => _db.transaction(() async {
-    final s = await _find(id);
-    if (s == null) return null;
-    final renewed = s.copyWith(
-      nextDueDate: advanceOnePeriod(s.anchorDate, s.cycle, s.nextDueDate),
-      manualFields: {...s.manualFields, 'nextDueDate'},
-      localUpdatedAt: _clock.now().toUtc(),
+  /// "续费一期" (swipe / notification action, §3.2, §13): pushes
+  /// `nextDueDate` one period forward and records it in `manualFields`;
+  /// works with unknown prices. Returns the due date before renewal, for
+  /// "撤销" via [setNextDueDate]. Throws [ArgumentError] when [id] does not
+  /// exist.
+  Future<LocalDate> renewOnePeriod(String id) => _db.transaction(() async {
+    final s = await _require(id);
+    await _write(
+      s.copyWith(
+        nextDueDate: advanceOnePeriod(s.anchorDate, s.cycle, s.nextDueDate),
+        manualFields: {...s.manualFields, 'nextDueDate'},
+        localUpdatedAt: _clock.now().toUtc(),
+      ),
     );
-    await _db
-        .into(_db.subscriptions)
-        .insertOnConflictUpdate(renewed.toCompanion());
-    return renewed;
+    return s.nextDueDate;
   });
+
+  /// Sets only the due date (undo of a renewal, §13) and records
+  /// `nextDueDate` in `manualFields`. Throws [ArgumentError] when [id]
+  /// does not exist.
+  Future<void> setNextDueDate(String id, LocalDate due) =>
+      _db.transaction(() async {
+        final s = await _require(id);
+        await _write(
+          s.copyWith(
+            nextDueDate: due,
+            manualFields: {...s.manualFields, 'nextDueDate'},
+            localUpdatedAt: _clock.now().toUtc(),
+          ),
+        );
+      });
+
+  Future<Subscription> _require(String id) async {
+    final s = await _find(id);
+    if (s == null) throw ArgumentError.value(id, 'id', 'no such subscription');
+    return s;
+  }
+
+  Future<void> _write(Subscription s) =>
+      _db.into(_db.subscriptions).insertOnConflictUpdate(s.toCompanion());
 
   /// Applies the automatic roll-over (§3.2) to every subscription; call on
   /// app start, on resume and after background refresh. Returns how many

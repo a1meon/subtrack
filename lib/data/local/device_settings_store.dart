@@ -1,5 +1,6 @@
 import 'dart:convert';
 
+
 import '../../domain/entities/reminder_settings.dart';
 import 'app_database.dart';
 
@@ -38,11 +39,20 @@ class DeviceSettingsStore {
           })
           .distinct(_sameJson);
 
-  Future<void> putJson(String key, Map<String, Object?> value) => _db
-      .into(_db.deviceSettings)
-      .insertOnConflictUpdate(
-        DeviceSettingsCompanion.insert(key: key, value: jsonEncode(value)),
-      );
+  /// Stores [value] under [key]; null deletes the key (§13).
+  Future<void> putJson(String key, Map<String, Object?>? value) async {
+    if (value == null) {
+      await (_db.delete(
+        _db.deviceSettings,
+      )..where((t) => t.key.equals(key))).go();
+      return;
+    }
+    await _db
+        .into(_db.deviceSettings)
+        .insertOnConflictUpdate(
+          DeviceSettingsCompanion.insert(key: key, value: jsonEncode(value)),
+        );
+  }
 
   static bool _sameJson(Map<String, Object?>? a, Map<String, Object?>? b) =>
       jsonEncode(a) == jsonEncode(b);

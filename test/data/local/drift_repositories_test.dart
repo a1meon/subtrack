@@ -291,21 +291,65 @@ void main() {
       expect(view.platform.monogram, '?');
     });
 
-    test(
-      'renewOnePeriod follows the anchor and marks nextDueDate manual',
-      () async {
-        final a = await account();
-        final s = await env.subscriptions.upsert(
-          draft(a.id, anchor: '2027-01-31', due: '2027-01-31'),
-        );
-        final once = await env.subscriptions.renewOnePeriod(s.id);
-        final twice = await env.subscriptions.renewOnePeriod(s.id);
-        expect(once!.nextDueDate, d('2027-02-28'));
-        expect(twice!.nextDueDate, d('2027-03-31'));
-        expect(twice.manualFields, contains('nextDueDate'));
-        expect(await env.subscriptions.renewOnePeriod('missing'), isNull);
-      },
-    );
+    test('renewOnePeriod follows the anchor, marks nextDueDate manual and '
+        'returns the previous due date', () async {
+      final a = await account();
+      final s = await env.subscriptions.upsert(
+        draft(a.id, anchor: '2027-01-31', due: '2027-01-31'),
+      );
+      expect(await env.subscriptions.renewOnePeriod(s.id), d('2027-01-31'));
+      expect(await env.subscriptions.renewOnePeriod(s.id), d('2027-02-28'));
+      final view = (await env.subscriptions.watch(s.id).first)!;
+      expect(view.subscription.nextDueDate, d('2027-03-31'));
+      expect(view.subscription.manualFields, contains('nextDueDate'));
+      await expectLater(
+        env.subscriptions.renewOnePeriod('missing'),
+        throwsArgumentError,
+      );
+    });
+
+    test('renewOnePeriod works with an unknown price', () async {
+      final a = await account();
+      await env.db
+          .into(env.db.subscriptions)
+          .insert(
+            sub(
+              id: 'unknown',
+              accountId: a.id,
+              priceMinor: null,
+              currency: null,
+              nextDueDate: d('2026-12-20'),
+            ).toCompanion(),
+          );
+      expect(
+        await env.subscriptions.renewOnePeriod('unknown'),
+        d('2026-12-20'),
+      );
+      final view = (await env.subscriptions.watch('unknown').first)!;
+      expect(view.subscription.nextDueDate, d('2027-01-20'));
+    });
+
+    test('setNextDueDate undoes a renewal and is a manual edit', () async {
+      final a = await account();
+      final s = await env.subscriptions.upsert(draft(a.id, due: '2026-12-20'));
+      await (env.db.update(env.db.subscriptions)
+            ..where((t) => t.id.equals(s.id)))
+          .write(const SubscriptionsCompanion(dirty: Value(false)));
+      final before = await env.subscriptions.renewOnePeriod(s.id);
+      env.clock.current = DateTime(2026, 12, 17, 11);
+      await env.subscriptions.setNextDueDate(s.id, before);
+      final row = await (env.db.select(
+        env.db.subscriptions,
+      )..where((t) => t.id.equals(s.id))).getSingle();
+      expect(row.nextDueDate, d('2026-12-20'));
+      expect(row.manualFields, contains('nextDueDate'));
+      expect(row.dirty, isTrue);
+      expect(row.localUpdatedAt, DateTime(2026, 12, 17, 11).toUtc());
+      await expectLater(
+        env.subscriptions.setNextDueDate('missing', before),
+        throwsArgumentError,
+      );
+    });
 
     test('rollOverdue renews or expires overdue subscriptions', () async {
       final a = await account();
@@ -382,5 +426,9 @@ void main() {
           DeviceSettingsCompanion.insert(key: 'reminder_settings', value: '{'),
         );
     expect(await store.reminderSettings(), const ReminderSettings());
+    await store.putJson('x', {'a': 1});
+    expect(await store.watchJson('x').first, {'a': 1});
+    await store.putJson('x', null);
+    expect(await store.watchJson('x').first, isNull);
   });
 }
