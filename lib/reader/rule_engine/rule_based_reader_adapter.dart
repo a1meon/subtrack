@@ -1,6 +1,139 @@
-/// Interprets a reader rule (docs/architecture.md §3.3) through
-/// `SessionWebViewClient.runSteps`.
-///
-/// TODO(B6): implement `ReaderAdapter`; enforce `allowedHosts`, keep
-/// `sensitive` values in memory only (wrap them in `Secret`).
-class RuleBasedReaderAdapter {}
+import 'package:flutter/services.dart';
+
+import '../../domain/entities/account.dart';
+import '../../domain/entities/login_spec.dart';
+import '../../domain/entities/read_result.dart';
+import '../../domain/entities/subscription_snapshot.dart';
+import '../../shared/app_logger.dart';
+import '../../shared/log_redactor.dart';
+import '../../shared/secret.dart';
+import '../reader_adapter.dart';
+import 'reader_rule.dart';
+import 'step_executor.dart';
+
+/// Interprets a declarative [ReaderRule] (docs/architecture.md §3.3, §6)
+/// through a [StepExecutor] (in production, `SessionWebViewClient.runSteps`).
+class RuleBasedReaderAdapter implements ReaderAdapter {
+  RuleBasedReaderAdapter({required this.rule, required this.executor});
+
+  final ReaderRule rule;
+  final StepExecutor executor;
+
+  @override
+  String get platformId => rule.platformId;
+
+  @override
+  LoginSpec loginSpec(Account account) => LoginSpec(
+    sessionKey: account.sessionKey,
+    loginUrl: rule.login.url,
+    allowedHosts: rule.allowedHosts,
+    isLoggedIn: rule.matchesLoggedInUrl,
+  );
+
+  @override
+  Future<void> logout(Account account) => executor.clear(account.sessionKey);
+
+  @override
+  Future<ReadResult> read(Account account) async {
+    final Map<String, Object?> rawResults;
+    try {
+      rawResults = await executor.runSteps(
+        account.sessionKey,
+        rule.steps,
+        allowedHosts: rule.allowedHosts,
+      );
+    } on PlatformException catch (e) {
+      return _mapPlatformException(e);
+    } on Object catch (e) {
+      final msg = LogRedactor.redact('Reader execution failed: $e');
+      appLogger.w('Reader [${rule.platformId}] error: $msg');
+      return ReadResult.ruleError(stepId: '', message: msg);
+    }
+
+    final stepResults = _sanitizeStepResults(rawResults);
+    if (rule.output.noSubscriptionWhen?.evaluate(stepResults) == true) {
+      return const ReadResult.noSubscription();
+    }
+
+    final planName = rule.output.planName?.evalString(stepResults);
+    final nextDueDate = rule.output.nextDueDate?.evalLocalDate(stepResults);
+    final autoRenew = rule.output.autoRenew?.evalBool(stepResults);
+    var priceMinor = rule.output.priceMinor?.evalInt(stepResults);
+    var currency = rule.output.currency?.evalCurrency(stepResults);
+
+    // Maintain Subscription's invariant: priceMinor and currency are either
+    // both valid or both null (§3.1).
+    if (priceMinor == null ||
+        priceMinor < 0 ||
+        currency == null ||
+        currency.length != 3) {
+      priceMinor = null;
+      currency = null;
+    }
+
+    return ReadResult.ok(
+      SubscriptionSnapshot(
+        planName: planName,
+        nextDueDate: nextDueDate,
+        autoRenew: autoRenew,
+        priceMinor: priceMinor,
+        currency: currency,
+      ),
+    );
+  }
+
+  /// Defense-in-depth: strips any field marked `sensitive` by the rule even
+  /// if a non-native executor returned it. Sensitive values are wrapped in
+  /// [Secret] and immediately dropped so they never reach logs or outputs.
+  Map<String, Map<String, Object?>> _sanitizeStepResults(
+    Map<String, Object?> rawResults,
+  ) {
+    final clean = <String, Map<String, Object?>>{};
+    for (final entry in rawResults.entries) {
+      final stepId = entry.key;
+      final value = entry.value;
+      if (value is! Map) continue;
+      final hidden = rule.sensitiveFieldsByStep[stepId] ?? const <String>{};
+      final stepMap = <String, Object?>{};
+      for (final field in value.entries) {
+        final key = field.key.toString();
+        if (hidden.contains(key)) {
+          // Wrap briefly to prevent accidental stringification if inspected.
+          final Object? v = field.value;
+          if (v != null) Secret<Object>(v);
+          continue;
+        }
+        stepMap[key] = field.value;
+      }
+      clean[stepId] = stepMap;
+    }
+    return clean;
+  }
+
+  ReadResult _mapPlatformException(PlatformException e) {
+    var stepId = '';
+    int? status;
+    final details = e.details;
+    if (details is Map) {
+      final rawStep = details['stepId'];
+      if (rawStep is String) stepId = rawStep;
+      final rawStatus = details['status'];
+      if (rawStatus is int) status = rawStatus;
+    }
+
+    if (e.code == 'needsLogin') {
+      appLogger.i(
+        'Reader [${rule.platformId}] requires login at step "$stepId"',
+      );
+      return const ReadResult.needsLogin();
+    }
+
+    final statusSuffix = status == null ? '' : ' (HTTP $status)';
+    final rawMessage = '${e.code}: ${e.message ?? 'step failed'}$statusSuffix';
+    final safeMessage = LogRedactor.redact(rawMessage);
+    appLogger.w(
+      'Reader [${rule.platformId}] failed at step "$stepId": $safeMessage',
+    );
+    return ReadResult.ruleError(stepId: stepId, message: safeMessage);
+  }
+}
