@@ -1,0 +1,70 @@
+import 'package:flutter_test/flutter_test.dart';
+import 'package:subtrack/features/settings/sync_format.dart';
+import 'package:subtrack/features/settings/sync_validation.dart';
+
+void main() {
+  group('sync_validation', () {
+    test('normalizes and validates emails', () {
+      expect(normalizeSyncEmail('  User@Example.COM '), 'user@example.com');
+      expect(validateSyncEmail(''), '请输入邮箱地址');
+      expect(validateSyncEmail('   '), '请输入邮箱地址');
+      expect(validateSyncEmail('invalid'), '请输入有效的邮箱地址');
+      expect(validateSyncEmail('a@b'), '请输入有效的邮箱地址');
+      expect(validateSyncEmail('user@example.com'), isNull);
+    });
+
+    test('normalizes and validates 6-digit OTP codes', () {
+      expect(normalizeOtpCode(' 123 456 '), '123456');
+      expect(normalizeOtpCode('123-456'), '123456');
+      expect(validateOtpCode(''), '请输入 6 位验证码');
+      expect(validateOtpCode('12345'), '请输入 6 位数字验证码');
+      expect(validateOtpCode('12345a'), '请输入 6 位数字验证码');
+      expect(validateOtpCode('123456'), isNull);
+      expect(validateOtpCode('123 456'), isNull);
+    });
+  });
+
+  group('sync_format', () {
+    final now = DateTime(2026, 12, 17, 10, 30);
+
+    test('formats detail timestamps', () {
+      expect(formatLastSyncedDetail(null, now), '尚未同步');
+      expect(
+        formatLastSyncedDetail(DateTime(2026, 12, 17, 10, 29, 30), now),
+        '刚刚',
+      );
+      expect(
+        formatLastSyncedDetail(DateTime(2026, 12, 17, 10, 25), now),
+        '5 分钟前',
+      );
+      expect(
+        formatLastSyncedDetail(DateTime(2026, 12, 17, 8, 15), now),
+        '今天 08:15',
+      );
+      expect(
+        formatLastSyncedDetail(DateTime(2026, 12, 16, 19, 5), now),
+        '昨天 19:05',
+      );
+      expect(
+        formatLastSyncedDetail(DateTime(2026, 12, 10, 9, 0), now),
+        '12月10日 09:00',
+      );
+    });
+
+    test('formats compact status timestamps', () {
+      expect(formatLastSyncedCompact(null, now), '已同步');
+      expect(
+        formatLastSyncedCompact(DateTime(2026, 12, 17, 10, 29, 40), now),
+        '刚刚同步',
+      );
+      expect(
+        formatLastSyncedCompact(DateTime(2026, 12, 17, 10, 18), now),
+        '12 分钟前同步',
+      );
+      expect(
+        formatLastSyncedCompact(DateTime(2026, 12, 17, 9, 0), now),
+        '上次同步 今天 09:00',
+      );
+    });
+  });
+}
