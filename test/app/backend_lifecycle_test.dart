@@ -163,4 +163,72 @@ void main() {
     expect(calls, contains('syncResume'));
     lifecycle.dispose();
   });
+
+  testWidgets(
+    'checkRuleUpdates runs non-blocking on launch & resume without re-entrancy',
+    (tester) async {
+      var ruleChecks = 0;
+      var gate = Completer<void>();
+      lifecycle = BackendLifecycle(
+        rollOverdue: () async => calls.add('roll'),
+        purgeDeleted: () async => calls.add('purge'),
+        startReminders: () async => calls.add('startReminders'),
+        rescheduleAll: () async => calls.add('reschedule'),
+        checkRuleUpdates: () {
+          ruleChecks++;
+          return gate.future;
+        },
+      );
+
+      // start() must complete immediately without waiting for rule update I/O.
+      await lifecycle.start();
+      expect(calls, ['roll', 'purge', 'startReminders']);
+      expect(ruleChecks, 1);
+
+      // Resuming while the first check is still in flight must NOT re-enter.
+      lifecycle.onResumed();
+      await tester.pump();
+      await tester.pump();
+      expect(ruleChecks, 1);
+
+      // After the first check completes, the next resume triggers a new check.
+      gate.complete();
+      await tester.pump();
+      gate = Completer<void>();
+      lifecycle.onResumed();
+      await tester.pump();
+      await tester.pump();
+      expect(ruleChecks, 2);
+
+      gate.complete();
+      await tester.pump();
+      lifecycle.dispose();
+    },
+  );
+
+  testWidgets('offline error in checkRuleUpdates does not crash lifecycle', (
+    tester,
+  ) async {
+    var attempts = 0;
+    lifecycle = BackendLifecycle(
+      rollOverdue: () async {},
+      purgeDeleted: () async {},
+      startReminders: () async {},
+      rescheduleAll: () async {},
+      checkRuleUpdates: () async {
+        attempts++;
+        throw StateError('offline token=secret123');
+      },
+    );
+
+    await lifecycle.start();
+    await tester.pump();
+    expect(attempts, 1);
+
+    lifecycle.onResumed();
+    await tester.pump();
+    await tester.pump();
+    expect(attempts, 2);
+    lifecycle.dispose();
+  });
 }

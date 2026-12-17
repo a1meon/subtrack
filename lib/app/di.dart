@@ -163,15 +163,34 @@ const _readDemo = String.fromEnvironment('READ_DEMO', defaultValue: 'ok');
 RuleVerifier ruleVerifier(Ref ref) => RuleVerifier();
 
 @Riverpod(keepAlive: true)
-RuleStore ruleStore(Ref ref) => RuleStore(
-  verifier: ref.watch(ruleVerifierProvider),
-  bundleLoader: AssetRuleBundleLoader(rootBundle),
-  cache: DeviceSettingsRuleCache(ref.watch(driftDeviceSettingsStoreProvider)),
-  remoteFetcher: AppEnv.hasSupabase
-      ? HttpRemoteRuleFetcher.supabaseBucket(AppEnv.supabaseUrl)
-      : null,
-  clock: ref.watch(clockProvider),
-);
+RuleStore ruleStore(Ref ref) {
+  final store = RuleStore(
+    verifier: ref.watch(ruleVerifierProvider),
+    bundleLoader: AssetRuleBundleLoader(rootBundle),
+    cache: DeviceSettingsRuleCache(ref.watch(driftDeviceSettingsStoreProvider)),
+    remoteFetcher: AppEnv.hasSupabase
+        ? HttpRemoteRuleFetcher.supabaseBucket(AppEnv.supabaseUrl)
+        : null,
+    clock: ref.watch(clockProvider),
+    appVersion: '0.1.0',
+  );
+  ref.onDispose(store.dispose);
+  return store;
+}
+
+/// Active reader rule versions and last OTA update check timestamp for the
+/// Settings › About section.
+@Riverpod(keepAlive: true)
+Stream<RuleStoreStatus> ruleStoreStatus(Ref ref) {
+  if (ref.watch(useFakeDataProvider)) {
+    return Stream.value(
+      RuleStoreStatus(
+        versions: const {'chatgpt': 1, 'claude': 1, 'runninghub': 1},
+      ),
+    );
+  }
+  return ref.watch(ruleStoreProvider).watchStatus();
+}
 
 @Riverpod(keepAlive: true)
 ReaderService readerService(Ref ref) {
@@ -254,6 +273,7 @@ BackendLifecycle? backendLifecycle(Ref ref) {
   final reminders = ref.watch(reminderSchedulerProvider);
   final timeZone = ref.watch(deviceTimeZoneProvider);
   final sync = ref.watch(syncEngineProvider);
+  final rules = ref.watch(ruleStoreProvider);
   final lifecycle = BackendLifecycle(
     rollOverdue: () async {
       await subscriptions.rollOverdue();
@@ -267,6 +287,9 @@ BackendLifecycle? backendLifecycle(Ref ref) {
     startSync: sync?.start,
     onSyncResume: sync?.onResumed,
     refreshSystemProxy: SystemProxyHttpOverrides.refreshInstalled,
+    checkRuleUpdates: () async {
+      await rules.checkForUpdates();
+    },
     systemTimeChanges: const SystemTimeEvents().changes,
   );
   ref.onDispose(lifecycle.dispose);

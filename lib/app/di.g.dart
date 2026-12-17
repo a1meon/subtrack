@@ -634,7 +634,54 @@ final class RuleStoreProvider
   }
 }
 
-String _$ruleStoreHash() => r'9bf438b4bbc6c08b8fe7322cbe2bd86d30482fc9';
+String _$ruleStoreHash() => r'd16de77834ad3fbe6bfe9ebfbc7d2b2515c9c9f2';
+
+/// Active reader rule versions and last OTA update check timestamp for the
+/// Settings › About section.
+
+@ProviderFor(ruleStoreStatus)
+final ruleStoreStatusProvider = RuleStoreStatusProvider._();
+
+/// Active reader rule versions and last OTA update check timestamp for the
+/// Settings › About section.
+
+final class RuleStoreStatusProvider
+    extends
+        $FunctionalProvider<
+          AsyncValue<RuleStoreStatus>,
+          RuleStoreStatus,
+          Stream<RuleStoreStatus>
+        >
+    with $FutureModifier<RuleStoreStatus>, $StreamProvider<RuleStoreStatus> {
+  /// Active reader rule versions and last OTA update check timestamp for the
+  /// Settings › About section.
+  RuleStoreStatusProvider._()
+    : super(
+        from: null,
+        argument: null,
+        retry: null,
+        name: r'ruleStoreStatusProvider',
+        isAutoDispose: false,
+        dependencies: null,
+        $allTransitiveDependencies: null,
+      );
+
+  @override
+  String debugGetCreateSourceHash() => _$ruleStoreStatusHash();
+
+  @$internal
+  @override
+  $StreamProviderElement<RuleStoreStatus> $createElement(
+    $ProviderPointer pointer,
+  ) => $StreamProviderElement(pointer);
+
+  @override
+  Stream<RuleStoreStatus> create(Ref ref) {
+    return ruleStoreStatus(ref);
+  }
+}
+
+String _$ruleStoreStatusHash() => r'4d1cf7601dc81f61f5c6678baae277574bef4f5f';
 
 @ProviderFor(readerService)
 final readerServiceProvider = ReaderServiceProvider._();
@@ -1009,4 +1056,4 @@ final class BackendLifecycleProvider
   }
 }
 
-String _$backendLifecycleHash() => r'78a928736e630a45fd6e073ef5ccfcd8ca1ae149';
+String _$backendLifecycleHash() => r'123925c42312ad3bb140ce7668cb4f05c0b1ccb9';

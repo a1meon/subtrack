@@ -1,6 +1,8 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io' hide Platform;
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 
 import '../data/local/platform_catalog_entry.dart';
@@ -137,6 +139,42 @@ class InMemoryRuleCache implements RuleCacheStore {
   }
 }
 
+/// Read-only snapshot of active reader rule versions and the most recent
+/// successful OTA update check timestamp.
+@immutable
+class RuleStoreStatus {
+  RuleStoreStatus({Map<String, int> versions = const {}, this.lastCheckedAt})
+    : versions = Map.unmodifiable(
+        Map<String, int>.fromEntries(
+          versions.entries.toList()..sort((a, b) => a.key.compareTo(b.key)),
+        ),
+      );
+
+  /// Active rule version per `platformId`, sorted deterministically by key.
+  final Map<String, int> versions;
+
+  /// UTC timestamp of the most recent successful remote rule check, or `null`
+  /// if no remote check has completed yet.
+  final DateTime? lastCheckedAt;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is RuleStoreStatus &&
+          lastCheckedAt == other.lastCheckedAt &&
+          mapEquals(versions, other.versions);
+
+  @override
+  int get hashCode => Object.hash(
+    lastCheckedAt,
+    Object.hashAll(versions.entries.map((e) => Object.hash(e.key, e.value))),
+  );
+
+  @override
+  String toString() =>
+      'RuleStoreStatus(versions: $versions, lastCheckedAt: $lastCheckedAt)';
+}
+
 /// Summary returned by [RuleStore.checkForUpdates].
 class RuleRefreshReport {
   const RuleRefreshReport({
@@ -172,7 +210,15 @@ class RuleStore {
     this.appVersion = '1.0.0',
     this.checkInterval = const Duration(hours: 24),
     this.verifyBundled = false,
-  }) : _cache = cache ?? InMemoryRuleCache();
+    Iterable<String> knownPlatformIds = defaultBundledPlatformIds,
+  }) : _cache = cache ?? InMemoryRuleCache(),
+       _knownPlatformIds = List.unmodifiable(knownPlatformIds);
+
+  static const List<String> defaultBundledPlatformIds = [
+    'chatgpt',
+    'claude',
+    'runninghub',
+  ];
 
   static const _metaKey = 'reader_rules_meta';
   static const _indexKey = 'reader_rules_index';
@@ -185,11 +231,65 @@ class RuleStore {
   final RemoteRuleFetcher? remoteFetcher;
   final String appVersion;
   final Duration checkInterval;
+  final List<String> _knownPlatformIds;
 
   /// When true, even bundled fallback rules must pass Ed25519 verification.
   final bool verifyBundled;
 
   final Map<String, ReaderRule> _memory = {};
+  final StreamController<RuleStoreStatus> _statusController =
+      StreamController<RuleStoreStatus>.broadcast();
+  DateTime? _lastCheckedAt;
+  Future<RuleRefreshReport>? _inFlightCheck;
+  bool _disposed = false;
+
+  /// Synchronous read-only snapshot of currently loaded rule versions and the
+  /// last known remote check timestamp.
+  ///
+  /// Call [loadStatus] or watch [watchStatus] to ensure bundled/cached rules
+  /// and persisted check metadata are hydrated first.
+  RuleStoreStatus get status => RuleStoreStatus(
+    versions: {
+      for (final entry in _memory.entries) entry.key: entry.value.version,
+    },
+    lastCheckedAt: _lastCheckedAt,
+  );
+
+  /// Hydrates active rule versions for all known platforms (bundled + verified
+  /// cached catalog) and persisted `lastCheckedAt`, then returns the resulting
+  /// immutable [RuleStoreStatus].
+  Future<RuleStoreStatus> loadStatus() async {
+    await _hydrateLastCheckedAt();
+    final platformIds = <String>{..._knownPlatformIds, ..._memory.keys};
+    final catalog = await loadVerifiedCatalog();
+    if (catalog != null) {
+      for (final entry in catalog) {
+        if (entry.supportsInAppRead) {
+          platformIds.add(entry.platformId);
+        }
+      }
+    }
+    for (final id in platformIds) {
+      await getRule(id);
+    }
+    return status;
+  }
+
+  /// Emits the hydrated [RuleStoreStatus] immediately, followed by updates
+  /// whenever active rule versions or [RuleStoreStatus.lastCheckedAt] change.
+  Stream<RuleStoreStatus> watchStatus() async* {
+    yield await loadStatus();
+    if (!_disposed) {
+      yield* _statusController.stream;
+    }
+  }
+
+  /// Releases the internal status broadcast stream.
+  void dispose() {
+    if (_disposed) return;
+    _disposed = true;
+    unawaited(_statusController.close());
+  }
 
   /// Verifies [rawJson] with Ed25519 and parses/validates it as a [ReaderRule].
   ///
@@ -240,7 +340,13 @@ class RuleStore {
     }
 
     final chosen = _pickNewer(remoteRule, bundledRule);
-    if (chosen != null) _memory[platformId] = chosen;
+    if (chosen != null) {
+      final previous = _memory[platformId];
+      _memory[platformId] = chosen;
+      if (previous?.version != chosen.version) {
+        _emitStatus();
+      }
+    }
     return chosen;
   }
 
@@ -273,7 +379,22 @@ class RuleStore {
 
   /// Checks `reader-rules/index.json` and updates any platform rule whose
   /// verified remote version is newer than the currently active rule.
-  Future<RuleRefreshReport> checkForUpdates({bool force = false}) async {
+  ///
+  /// Concurrent calls coalesce onto the active in-flight check to prevent
+  /// duplicate network fetches and cache races.
+  Future<RuleRefreshReport> checkForUpdates({bool force = false}) {
+    final existing = _inFlightCheck;
+    if (existing != null) return existing;
+    final run = _runCheckForUpdates(force: force);
+    _inFlightCheck = run;
+    return run.whenComplete(() {
+      if (identical(_inFlightCheck, run)) {
+        _inFlightCheck = null;
+      }
+    });
+  }
+
+  Future<RuleRefreshReport> _runCheckForUpdates({required bool force}) async {
     final fetcher = remoteFetcher;
     if (fetcher == null) {
       return const RuleRefreshReport(skippedReason: 'no_remote_fetcher');
@@ -286,10 +407,15 @@ class RuleStore {
     final now = clock.now().toUtc();
     final meta = await _cache.read(_metaKey);
     final lastCheckedRaw = meta?['lastCheckedAt'];
-    if (!force && lastCheckedRaw is String) {
-      final lastChecked = DateTime.tryParse(lastCheckedRaw);
-      if (lastChecked != null && now.difference(lastChecked) < checkInterval) {
-        return const RuleRefreshReport(skippedReason: 'within_check_interval');
+    if (lastCheckedRaw is String) {
+      final lastChecked = DateTime.tryParse(lastCheckedRaw)?.toUtc();
+      if (lastChecked != null) {
+        _setLastCheckedAt(lastChecked);
+        if (!force && now.difference(lastChecked) < checkInterval) {
+          return const RuleRefreshReport(
+            skippedReason: 'within_check_interval',
+          );
+        }
       }
     }
 
@@ -468,6 +594,7 @@ class RuleStore {
         if (ruleResp.etag != null) 'etag': ruleResp.etag,
       });
       _memory[platformId] = parsed;
+      _emitStatus();
       updated.add(platformId);
     }
 
@@ -475,10 +602,41 @@ class RuleStore {
   }
 
   /// Drops the in-memory rule cache (useful in tests or after key rotation).
-  void clearMemoryCache() => _memory.clear();
+  void clearMemoryCache() {
+    if (_memory.isEmpty) return;
+    _memory.clear();
+    _emitStatus();
+  }
 
-  Future<void> _saveLastChecked(DateTime now) =>
-      _cache.write(_metaKey, {'lastCheckedAt': now.toIso8601String()});
+  Future<void> _hydrateLastCheckedAt() async {
+    if (_lastCheckedAt != null) return;
+    final meta = await _cache.read(_metaKey);
+    final raw = meta?['lastCheckedAt'];
+    if (raw is String) {
+      final parsed = DateTime.tryParse(raw)?.toUtc();
+      if (parsed != null) {
+        _setLastCheckedAt(parsed);
+      }
+    }
+  }
+
+  void _setLastCheckedAt(DateTime timestamp) {
+    final utc = timestamp.toUtc();
+    if (_lastCheckedAt == utc) return;
+    _lastCheckedAt = utc;
+    _emitStatus();
+  }
+
+  void _emitStatus() {
+    if (_disposed || _statusController.isClosed) return;
+    _statusController.add(status);
+  }
+
+  Future<void> _saveLastChecked(DateTime now) async {
+    final utc = now.toUtc();
+    await _cache.write(_metaKey, {'lastCheckedAt': utc.toIso8601String()});
+    _setLastCheckedAt(utc);
+  }
 
   ReaderRule? _parseCompatibleRule(
     String rawJson, {

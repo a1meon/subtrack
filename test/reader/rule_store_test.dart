@@ -371,5 +371,165 @@ void main() {
       expect(third.rejectedPlatforms, isEmpty);
       expect((await store.getRule('claude'))?.version, 2);
     });
+
+    test('exposes read-only RuleStoreStatus across bundled load, OTA update, and stream updates', () async {
+      final bundledChatgpt = jsonEncode(
+        _ruleDoc(platformId: 'chatgpt', version: 1),
+      );
+      final bundledClaude = jsonEncode(
+        _ruleDoc(platformId: 'claude', version: 1),
+      );
+      final remoteChatgptV2 = jsonEncode(
+        signRuleDocument(
+          _ruleDoc(platformId: 'chatgpt', version: 2),
+          testRulePrivateSeed,
+        ),
+      );
+      final signedIndex = jsonEncode(
+        signRuleDocument(
+          _indexDoc([('chatgpt', 2), ('claude', 1)]),
+          testRulePrivateSeed,
+        ),
+      );
+      servedBodies['index.json'] = signedIndex;
+      servedBodies['chatgpt.json'] = remoteChatgptV2;
+
+      final now = DateTime.utc(2026, 12, 17, 12, 30);
+      final cache = InMemoryRuleCache();
+      final store = buildStore(
+        bundled: {'chatgpt': bundledChatgpt, 'claude': bundledClaude},
+        cache: cache,
+        now: now,
+      );
+      addTearDown(store.dispose);
+
+      // Before loadStatus, status is empty and unmodifiable.
+      expect(store.status.versions, isEmpty);
+      expect(store.status.lastCheckedAt, isNull);
+      expect(
+        () => store.status.versions['chatgpt'] = 99,
+        throwsUnsupportedError,
+      );
+
+      // watchStatus hydrates bundled rules immediately and emits updates on OTA.
+      final emitted = <RuleStoreStatus>[];
+      final sub = store.watchStatus().listen(emitted.add);
+      addTearDown(sub.cancel);
+      await pumpEventQueue();
+
+      expect(emitted.first.versions, {'chatgpt': 1, 'claude': 1});
+      expect(emitted.first.lastCheckedAt, isNull);
+
+      await store.checkForUpdates();
+      await pumpEventQueue();
+
+      expect(store.status.versions, {'chatgpt': 2, 'claude': 1});
+      expect(store.status.lastCheckedAt, now);
+      expect(emitted.last, store.status);
+
+      // Fresh RuleStore backed by the same cache hydrates persisted state.
+      final reloaded = buildStore(
+        bundled: {'chatgpt': bundledChatgpt, 'claude': bundledClaude},
+        cache: cache,
+        now: now,
+      );
+      addTearDown(reloaded.dispose);
+      final loadedStatus = await reloaded.loadStatus();
+      expect(loadedStatus.versions, {'chatgpt': 2, 'claude': 1});
+      expect(loadedStatus.lastCheckedAt, now);
+    });
+
+    test('coalesces concurrent checkForUpdates calls into one fetch', () async {
+      final bundledV1 = jsonEncode(_ruleDoc(platformId: 'chatgpt', version: 1));
+      final remoteV2 = jsonEncode(
+        signRuleDocument(
+          _ruleDoc(platformId: 'chatgpt', version: 2),
+          testRulePrivateSeed,
+        ),
+      );
+      servedBodies['index.json'] = jsonEncode(
+        signRuleDocument(_indexDoc([('chatgpt', 2)]), testRulePrivateSeed),
+      );
+      servedBodies['chatgpt.json'] = remoteV2;
+
+      final store = buildStore(bundled: {'chatgpt': bundledV1});
+      addTearDown(store.dispose);
+
+      final reports = await Future.wait([
+        store.checkForUpdates(),
+        store.checkForUpdates(),
+        store.checkForUpdates(),
+      ]);
+      expect(indexRequests, 1);
+      expect(
+        reports.every((r) => r.updatedPlatforms.contains('chatgpt')),
+        isTrue,
+      );
+    });
+
+    test(
+      'handles offline errors without crashing and preserves bundled status',
+      () async {
+        final bundledV1 = jsonEncode(
+          _ruleDoc(platformId: 'chatgpt', version: 1),
+        );
+        final store = RuleStore(
+          verifier: RuleVerifier(publicKeyBase64: testRulePublicKeyBase64),
+          bundleLoader: _MapBundleLoader({'chatgpt': bundledV1}),
+          remoteFetcher: _ThrowingRemoteRuleFetcher(),
+          clock: FixedClock(DateTime.utc(2026, 12, 17, 10)),
+          appVersion: '0.1.0',
+        );
+        addTearDown(store.dispose);
+
+        final before = await store.loadStatus();
+        expect(before.versions, {'chatgpt': 1});
+        expect(before.lastCheckedAt, isNull);
+
+        final report = await store.checkForUpdates();
+        expect(report.skippedReason, 'network_error');
+        expect(store.status.versions, {'chatgpt': 1});
+        expect(store.status.lastCheckedAt, isNull);
+      },
+    );
+
+    test('appVersion 0.1.0 accepts 0.1.0 rules and rejects 0.2.0 rules', () {
+      final store = RuleStore(
+        verifier: RuleVerifier(publicKeyBase64: testRulePublicKeyBase64),
+        bundleLoader: _MapBundleLoader(const {}),
+        clock: FixedClock(DateTime.utc(2026, 12, 17, 10)),
+        appVersion: '0.1.0',
+      );
+      addTearDown(store.dispose);
+
+      final okRule = jsonEncode(
+        signRuleDocument(
+          _ruleDoc(platformId: 'chatgpt', version: 1, minAppVersion: '0.1.0'),
+          testRulePrivateSeed,
+        ),
+      );
+      final tooNewRule = jsonEncode(
+        signRuleDocument(
+          _ruleDoc(platformId: 'chatgpt', version: 2, minAppVersion: '0.2.0'),
+          testRulePrivateSeed,
+        ),
+      );
+
+      expect(
+        store.loadVerifiedRule(okRule, expectedPlatformId: 'chatgpt'),
+        isNotNull,
+      );
+      expect(
+        store.loadVerifiedRule(tooNewRule, expectedPlatformId: 'chatgpt'),
+        isNull,
+      );
+    });
   });
+}
+
+class _ThrowingRemoteRuleFetcher implements RemoteRuleFetcher {
+  @override
+  Future<RuleHttpResponse> fetch(String relativePath, {String? etag}) async {
+    throw const SocketException('offline');
+  }
 }

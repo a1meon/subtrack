@@ -5,6 +5,7 @@ import 'package:flutter/widgets.dart';
 import '../reminders/reminder_refresh_triggers.dart';
 import '../reminders/time_change_watcher.dart';
 import '../shared/app_logger.dart';
+import '../shared/log_redactor.dart';
 
 /// Back-end housekeeping (§3.2, §5, §8):
 ///
@@ -27,6 +28,7 @@ class BackendLifecycle {
     Future<void> Function()? startSync,
     Future<void> Function()? onSyncResume,
     Future<void> Function()? refreshSystemProxy,
+    Future<void> Function()? checkRuleUpdates,
     Stream<Object?>? systemTimeChanges,
     TimeChangeWatcher Function(void Function() onChange)? watcher,
     this._debounce = const Duration(milliseconds: 300),
@@ -34,6 +36,7 @@ class BackendLifecycle {
        _startSync = startSync ?? (() async {}),
        _onSyncResume = onSyncResume ?? (() async {}),
        _refreshSystemProxy = refreshSystemProxy ?? (() async {}),
+       _checkRuleUpdates = checkRuleUpdates,
        _systemTimeChanges = systemTimeChanges ?? const Stream.empty(),
        _makeWatcher =
            watcher ?? ((onChange) => TimeChangeWatcher(onChange: onChange));
@@ -46,6 +49,7 @@ class BackendLifecycle {
   final Future<void> Function() _startSync;
   final Future<void> Function() _onSyncResume;
   final Future<void> Function() _refreshSystemProxy;
+  final Future<void> Function()? _checkRuleUpdates;
   final Stream<Object?> _systemTimeChanges;
   final TimeChangeWatcher Function(void Function() onChange) _makeWatcher;
   final Duration _debounce;
@@ -53,6 +57,7 @@ class BackendLifecycle {
   AppLifecycleListener? _listener;
   TimeChangeWatcher? _watcher;
   ReminderRefreshTriggers? _triggers;
+  bool _ruleCheckInFlight = false;
   bool _disposed = false;
 
   Future<void> start() async {
@@ -76,10 +81,11 @@ class BackendLifecycle {
       await _startReminders();
       await _startSync();
     });
+    _triggerRuleUpdates();
   }
 
   /// Back in the foreground: refresh reminders (debounced), refresh the OS
-  /// proxy cache and trigger sync.
+  /// proxy cache, trigger sync, and check for OTA rule updates.
   @visibleForTesting
   void onResumed() {
     if (_disposed) return;
@@ -91,6 +97,22 @@ class BackendLifecycle {
     await _guard(_refreshSystemProxy);
     if (_disposed) return;
     unawaited(_guard(_onSyncResume));
+    _triggerRuleUpdates();
+  }
+
+  void _triggerRuleUpdates() {
+    final check = _checkRuleUpdates;
+    if (_disposed || check == null || _ruleCheckInFlight) return;
+    _ruleCheckInFlight = true;
+    unawaited(() async {
+      try {
+        await check();
+      } on Object catch (e) {
+        appLogger.w('Rule update check failed: ${LogRedactor.redact('$e')}');
+      } finally {
+        _ruleCheckInFlight = false;
+      }
+    }());
   }
 
   /// Re-read the zone, roll overdue subscriptions forward and reschedule
