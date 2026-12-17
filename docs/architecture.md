@@ -191,7 +191,7 @@ class BillingCycle { CycleUnit unit; int count; } // unit: day | week | month | 
 
 > 上例中的接口路径和字段**只是格式示意，未经验证**。三个平台的真实接口由后端在接通时抓取确认，可能需要改用 `domText`（读页面文字）步骤。
 
-步骤类型（v1）：
+步骤类型（v1）。**以 `plugins/session_webview/lib/src/session_webview_client.dart` 和 `StepRunner.swift` 文件头的说明为准**（字段、结果格式、错误码），下表只是概要：
 
 | type | 说明 |
 |---|---|
