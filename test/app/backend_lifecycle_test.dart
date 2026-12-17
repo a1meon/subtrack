@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:subtrack/app/backend_lifecycle.dart';
@@ -6,33 +8,30 @@ import 'package:subtrack/reminders/time_change_watcher.dart';
 void main() {
   late List<String> calls;
   late void Function() timeChanged;
+  late StreamController<Object?> native;
   late BackendLifecycle lifecycle;
+
+  const debounce = Duration(milliseconds: 300);
 
   BackendLifecycle make() => BackendLifecycle(
     rollOverdue: () async => calls.add('roll'),
     purgeDeleted: () async => calls.add('purge'),
     startReminders: () async => calls.add('start'),
     rescheduleAll: () async => calls.add('reschedule'),
+    refreshTimeZone: () async => calls.add('zone'),
+    systemTimeChanges: native.stream,
     watcher: (onChange) {
       timeChanged = onChange;
       return TimeChangeWatcher(onChange: onChange);
     },
   );
 
-  setUp(() => calls = []);
-
-  testWidgets('launch rolls, purges and starts reminders', (tester) async {
-    lifecycle = make();
-    await lifecycle.start();
-    expect(calls, ['roll', 'purge', 'start']);
-    lifecycle.dispose();
+  setUp(() {
+    calls = [];
+    native = StreamController<Object?>.broadcast();
   });
 
-  testWidgets('returning to the foreground reschedules', (tester) async {
-    lifecycle = make();
-    await lifecycle.start();
-    calls.clear();
-    final binding = tester.binding;
+  Future<void> resume(WidgetTester tester) async {
     for (final s in [
       AppLifecycleState.inactive,
       AppLifecycleState.hidden,
@@ -41,21 +40,90 @@ void main() {
       AppLifecycleState.inactive,
       AppLifecycleState.resumed,
     ]) {
-      binding.handleAppLifecycleStateChanged(s);
+      tester.binding.handleAppLifecycleStateChanged(s);
     }
-    await tester.pump();
-    expect(calls, ['roll', 'reschedule']);
+  }
+
+  testWidgets('launch reads the zone, rolls, purges and starts reminders', (
+    tester,
+  ) async {
+    lifecycle = make();
+    await lifecycle.start();
+    expect(calls, ['zone', 'roll', 'purge', 'start']);
     lifecycle.dispose();
   });
 
-  testWidgets('a time zone or clock change reschedules', (tester) async {
+  testWidgets('returning to the foreground reschedules after the debounce', (
+    tester,
+  ) async {
+    lifecycle = make();
+    await lifecycle.start();
+    calls.clear();
+    await resume(tester);
+    await tester.pump(debounce - const Duration(milliseconds: 1));
+    expect(calls, isEmpty);
+    await tester.pump(const Duration(milliseconds: 1));
+    expect(calls, ['zone', 'roll', 'reschedule']);
+    lifecycle.dispose();
+  });
+
+  testWidgets('a native time zone or clock event reschedules', (tester) async {
+    lifecycle = make();
+    await lifecycle.start();
+    calls.clear();
+    native.add('timeZone');
+    await tester.pump(debounce);
+    expect(calls, ['zone', 'roll', 'reschedule']);
+    lifecycle.dispose();
+  });
+
+  testWidgets('the polling fallback reschedules', (tester) async {
     lifecycle = make();
     await lifecycle.start();
     calls.clear();
     timeChanged();
-    await tester.pump();
-    expect(calls, ['roll', 'reschedule']);
+    await tester.pump(debounce);
+    expect(calls, ['zone', 'roll', 'reschedule']);
     lifecycle.dispose();
+  });
+
+  testWidgets('native events, poll and resume together reschedule once', (
+    tester,
+  ) async {
+    lifecycle = make();
+    await lifecycle.start();
+    calls.clear();
+    native
+      ..add('timeZone')
+      ..add('clock')
+      ..add('significant');
+    await tester.pump(const Duration(milliseconds: 100));
+    timeChanged();
+    await resume(tester);
+    await tester.pump(const Duration(seconds: 2));
+    expect(calls, ['zone', 'roll', 'reschedule']);
+    lifecycle.dispose();
+  });
+
+  testWidgets('refresh() runs immediately', (tester) async {
+    lifecycle = make();
+    await lifecycle.start();
+    calls.clear();
+    await lifecycle.refresh();
+    expect(calls, ['zone', 'roll', 'reschedule']);
+    lifecycle.dispose();
+  });
+
+  testWidgets('nothing runs after dispose', (tester) async {
+    lifecycle = make();
+    await lifecycle.start();
+    calls.clear();
+    native.add('timeZone');
+    lifecycle.dispose();
+    await tester.pump(const Duration(seconds: 1));
+    native.add('clock');
+    await tester.pump(const Duration(seconds: 1));
+    expect(calls, isEmpty);
   });
 
   testWidgets('failures are logged, not thrown', (tester) async {
@@ -67,6 +135,9 @@ void main() {
     );
     await lifecycle.start();
     await lifecycle.refresh();
+    expect(calls, isEmpty);
+    lifecycle.onResumed();
+    await tester.pump(debounce);
     expect(calls, isEmpty);
     lifecycle.dispose();
   });

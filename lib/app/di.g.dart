@@ -554,6 +554,52 @@ final class ReaderServiceProvider
 
 String _$readerServiceHash() => r'd9070aa844322b6c0d45d388b5248a6ac84deb0a';
 
+/// The device time zone reminders are placed in (IANA id from the OS).
+
+@ProviderFor(deviceTimeZone)
+final deviceTimeZoneProvider = DeviceTimeZoneProvider._();
+
+/// The device time zone reminders are placed in (IANA id from the OS).
+
+final class DeviceTimeZoneProvider
+    extends $FunctionalProvider<DeviceTimeZone, DeviceTimeZone, DeviceTimeZone>
+    with $Provider<DeviceTimeZone> {
+  /// The device time zone reminders are placed in (IANA id from the OS).
+  DeviceTimeZoneProvider._()
+    : super(
+        from: null,
+        argument: null,
+        retry: null,
+        name: r'deviceTimeZoneProvider',
+        isAutoDispose: false,
+        dependencies: null,
+        $allTransitiveDependencies: null,
+      );
+
+  @override
+  String debugGetCreateSourceHash() => _$deviceTimeZoneHash();
+
+  @$internal
+  @override
+  $ProviderElement<DeviceTimeZone> $createElement($ProviderPointer pointer) =>
+      $ProviderElement(pointer);
+
+  @override
+  DeviceTimeZone create(Ref ref) {
+    return deviceTimeZone(ref);
+  }
+
+  /// {@macro riverpod.override_with_value}
+  Override overrideWithValue(DeviceTimeZone value) {
+    return $ProviderOverride(
+      origin: this,
+      providerOverride: $SyncValueProvider<DeviceTimeZone>(value),
+    );
+  }
+}
+
+String _$deviceTimeZoneHash() => r'73598d2f81566f398926a5f499c186d9fa303ae5';
+
 @ProviderFor(reminderScheduler)
 final reminderSchedulerProvider = ReminderSchedulerProvider._();
 
@@ -599,7 +645,7 @@ final class ReminderSchedulerProvider
   }
 }
 
-String _$reminderSchedulerHash() => r'a763e94a05c8e2fb14033c894abc21dc5a88c437';
+String _$reminderSchedulerHash() => r'40b56d61f8281c8810231259aacd089d6a141da3';
 
 @ProviderFor(reminderService)
 final reminderServiceProvider = ReminderServiceProvider._();
@@ -696,4 +742,4 @@ final class BackendLifecycleProvider
   }
 }
 
-String _$backendLifecycleHash() => r'72f7dc93f518dbebaabd0e3cef8836be203328c4';
+String _$backendLifecycleHash() => r'9d459b236516d86ab495fa25d03d9d522a4fcf8f';

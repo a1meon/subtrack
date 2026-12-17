@@ -266,7 +266,7 @@ packages:
     source: hosted
     version: "0.3.1"
   fake_async:
-    dependency: transitive
+    dependency: "direct dev"
     description:
       name: fake_async
       sha256: "5368f224a74523e8d2e7399ea1638b37aecfca824a3cc4dfdf77bf1fa905ac44"
@@ -1097,6 +1097,13 @@ packages:
       url: "https://pub.flutter-io.cn"
     source: hosted
     version: "2.18.5"
+  system_time_events:
+    dependency: "direct main"
+    description:
+      path: "plugins/system_time_events"
+      relative: true
+    source: path
+    version: "0.0.1"
   term_glyph:
     dependency: transitive
     description:

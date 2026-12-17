@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/services.dart';
 import 'package:riverpod_annotation/riverpod_annotation.dart';
+import 'package:system_time_events/system_time_events.dart';
 
 import '../data/local/app_database.dart';
 import '../data/local/device_settings_store.dart';
@@ -28,6 +29,7 @@ import '../data/repositories/subscription_repository.dart';
 import '../data/repositories/sync_service.dart';
 import '../domain/services/clock.dart';
 import '../domain/services/system_clock.dart';
+import '../reminders/device_time_zone.dart';
 import '../reminders/local_notifications_gateway.dart';
 import '../reminders/reminder_scheduler.dart';
 import 'backend_lifecycle.dart';
@@ -116,6 +118,16 @@ SyncService syncService(Ref ref) => InMemorySyncService();
 @Riverpod(keepAlive: true)
 ReaderService readerService(Ref ref) => InMemoryReaderService();
 
+/// The device time zone reminders are placed in (IANA id from the OS).
+@Riverpod(keepAlive: true)
+DeviceTimeZone deviceTimeZone(Ref ref) {
+  final zone = DeviceTimeZone(
+    readIdentifier: const SystemTimeEvents().currentTimeZone,
+  );
+  ref.onDispose(zone.dispose);
+  return zone;
+}
+
 @Riverpod(keepAlive: true)
 ReminderScheduler reminderScheduler(Ref ref) {
   final subscriptions = ref.watch(driftSubscriptionRepositoryProvider);
@@ -124,6 +136,7 @@ ReminderScheduler reminderScheduler(Ref ref) {
     settings: DeviceSettingsStore(ref.watch(appDatabaseProvider)),
     gateway: LocalNotificationsGateway(),
     clock: ref.watch(clockProvider),
+    timeZone: ref.watch(deviceTimeZoneProvider),
     renew: (id) async {
       await subscriptions.renewOnePeriod(id);
     },
@@ -144,6 +157,7 @@ BackendLifecycle? backendLifecycle(Ref ref) {
   if (ref.watch(useFakeDataProvider)) return null;
   final subscriptions = ref.watch(driftSubscriptionRepositoryProvider);
   final reminders = ref.watch(reminderSchedulerProvider);
+  final timeZone = ref.watch(deviceTimeZoneProvider);
   final lifecycle = BackendLifecycle(
     rollOverdue: () async {
       await subscriptions.rollOverdue();
@@ -151,6 +165,10 @@ BackendLifecycle? backendLifecycle(Ref ref) {
     purgeDeleted: subscriptions.purgeDeleted,
     startReminders: reminders.start,
     rescheduleAll: reminders.rescheduleAll,
+    refreshTimeZone: () async {
+      await timeZone.refresh();
+    },
+    systemTimeChanges: const SystemTimeEvents().changes,
   );
   ref.onDispose(lifecycle.dispose);
   unawaited(lifecycle.start());
