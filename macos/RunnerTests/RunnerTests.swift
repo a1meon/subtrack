@@ -4,10 +4,10 @@ import Testing
 
 struct RunnerTests {
 
-  func testExample() {
-    // If you add code to the Runner application, consider adding tests here.
-    // See https://developer.apple.com/xcode/swift-testing/ for more information about using
-    // Swift Testing.
+  @Test func hostLaunches() {
+    // Runs inside the subtrack.app test host; just proves the host process
+    // starts and the test bundle loads into it.
+    #expect(Bundle.main.bundleIdentifier == "app.subtrack.subtrack")
   }
 
 }
