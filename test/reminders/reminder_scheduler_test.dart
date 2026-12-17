@@ -1,7 +1,7 @@
 import 'dart:convert';
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:subtrack/data/local/device_settings_store.dart';
+import 'package:subtrack/data/local/drift_device_settings_store.dart';
 import 'package:subtrack/domain/entities/reminder_settings.dart';
 import 'package:subtrack/domain/entities/subscription_draft.dart';
 import 'package:subtrack/domain/value_objects/billing_cycle.dart';
@@ -21,7 +21,7 @@ void main() {
 
   ReminderScheduler make({bool debug = true}) => ReminderScheduler(
     subscriptions: env.subscriptions,
-    settings: DeviceSettingsStore(env.db),
+    settings: DriftDeviceSettingsStore(env.db),
     gateway: gateway,
     clock: env.clock,
     renew: (id) async {

@@ -3,7 +3,7 @@ import 'dart:convert';
 
 import 'package:flutter/foundation.dart';
 
-import '../data/local/device_settings_store.dart';
+import '../data/local/drift_device_settings_store.dart';
 import '../data/repositories/reminder_service.dart';
 import '../data/repositories/subscription_repository.dart';
 import '../domain/entities/planned_reminder.dart';
@@ -50,7 +50,7 @@ class ReminderScheduler implements ReminderService {
   }) : _timeZone = timeZone ?? DeviceTimeZone.system();
 
   final SubscriptionRepository _subscriptions;
-  final DeviceSettingsStore _settings;
+  final DriftDeviceSettingsStore _settings;
   final NotificationGateway _gateway;
   final Clock _clock;
   final DeviceTimeZone _timeZone;

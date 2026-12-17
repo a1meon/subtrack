@@ -5,9 +5,9 @@ import 'package:riverpod_annotation/riverpod_annotation.dart';
 import 'package:system_time_events/system_time_events.dart';
 
 import '../data/local/app_database.dart';
-import '../data/local/device_settings_store.dart';
 import '../data/local/drift_account_repository.dart';
 import '../data/local/drift_cost_summary_service.dart';
+import '../data/local/drift_device_settings_store.dart';
 import '../data/local/drift_platform_repository.dart';
 import '../data/local/drift_subscription_repository.dart';
 import '../data/local/platform_catalog_loader.dart';
@@ -130,10 +130,17 @@ ReaderService readerService(Ref ref) => InMemoryReaderService(
 );
 
 @Riverpod(keepAlive: true)
+DriftDeviceSettingsStore driftDeviceSettingsStore(Ref ref) =>
+    DriftDeviceSettingsStore(ref.watch(appDatabaseProvider));
+
+@Riverpod(keepAlive: true)
 DeviceSettingsStore deviceSettingsStore(Ref ref) {
-  final store = InMemoryDeviceSettingsStore();
-  ref.onDispose(store.dispose);
-  return store;
+  if (ref.watch(useFakeDataProvider)) {
+    final store = InMemoryDeviceSettingsStore();
+    ref.onDispose(store.dispose);
+    return store;
+  }
+  return ref.watch(driftDeviceSettingsStoreProvider);
 }
 
 /// The device time zone reminders are placed in (IANA id from the OS).
@@ -151,7 +158,7 @@ ReminderScheduler reminderScheduler(Ref ref) {
   final subscriptions = ref.watch(driftSubscriptionRepositoryProvider);
   final scheduler = ReminderScheduler(
     subscriptions: subscriptions,
-    settings: DeviceSettingsStore(ref.watch(appDatabaseProvider)),
+    settings: ref.watch(driftDeviceSettingsStoreProvider),
     gateway: LocalNotificationsGateway(),
     clock: ref.watch(clockProvider),
     timeZone: ref.watch(deviceTimeZoneProvider),
@@ -167,6 +174,14 @@ ReminderScheduler reminderScheduler(Ref ref) {
 ReminderService reminderService(Ref ref) => ref.watch(useFakeDataProvider)
     ? InMemoryReminderService()
     : ref.watch(reminderSchedulerProvider);
+
+/// Subscription ids emitted when the user taps a local notification
+/// (§8, docs/design/04 §5). Empty on fake data unless overridden in tests.
+@Riverpod(keepAlive: true)
+Stream<List<String>> reminderOpenRequests(Ref ref) =>
+    ref.watch(useFakeDataProvider)
+    ? const Stream.empty()
+    : ref.watch(reminderSchedulerProvider).openRequests;
 
 /// Back-end housekeeping (see [BackendLifecycle]); null on fake data.
 /// Read once from `main`.

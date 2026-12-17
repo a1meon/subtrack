@@ -554,6 +554,54 @@ final class ReaderServiceProvider
 
 String _$readerServiceHash() => r'02e11514edb27df6c0e8d87ab565c34b791af1f5';
 
+@ProviderFor(driftDeviceSettingsStore)
+final driftDeviceSettingsStoreProvider = DriftDeviceSettingsStoreProvider._();
+
+final class DriftDeviceSettingsStoreProvider
+    extends
+        $FunctionalProvider<
+          DriftDeviceSettingsStore,
+          DriftDeviceSettingsStore,
+          DriftDeviceSettingsStore
+        >
+    with $Provider<DriftDeviceSettingsStore> {
+  DriftDeviceSettingsStoreProvider._()
+    : super(
+        from: null,
+        argument: null,
+        retry: null,
+        name: r'driftDeviceSettingsStoreProvider',
+        isAutoDispose: false,
+        dependencies: null,
+        $allTransitiveDependencies: null,
+      );
+
+  @override
+  String debugGetCreateSourceHash() => _$driftDeviceSettingsStoreHash();
+
+  @$internal
+  @override
+  $ProviderElement<DriftDeviceSettingsStore> $createElement(
+    $ProviderPointer pointer,
+  ) => $ProviderElement(pointer);
+
+  @override
+  DriftDeviceSettingsStore create(Ref ref) {
+    return driftDeviceSettingsStore(ref);
+  }
+
+  /// {@macro riverpod.override_with_value}
+  Override overrideWithValue(DriftDeviceSettingsStore value) {
+    return $ProviderOverride(
+      origin: this,
+      providerOverride: $SyncValueProvider<DriftDeviceSettingsStore>(value),
+    );
+  }
+}
+
+String _$driftDeviceSettingsStoreHash() =>
+    r'7815f38d4bae467918318e8dae2a94fa21957af7';
+
 @ProviderFor(deviceSettingsStore)
 final deviceSettingsStoreProvider = DeviceSettingsStoreProvider._();
 
@@ -600,7 +648,7 @@ final class DeviceSettingsStoreProvider
 }
 
 String _$deviceSettingsStoreHash() =>
-    r'be9174a4ded936712f151a4ae97e9080438a0322';
+    r'd5fa328fb3c228809e0c17706bf1b12add98d294';
 
 /// The device time zone reminders are placed in (IANA id from the OS).
 
@@ -693,7 +741,7 @@ final class ReminderSchedulerProvider
   }
 }
 
-String _$reminderSchedulerHash() => r'40b56d61f8281c8810231259aacd089d6a141da3';
+String _$reminderSchedulerHash() => r'42ea151fddd4c32c829d693fd8af8dcf8bef6972';
 
 @ProviderFor(reminderService)
 final reminderServiceProvider = ReminderServiceProvider._();
@@ -736,6 +784,54 @@ final class ReminderServiceProvider
 }
 
 String _$reminderServiceHash() => r'025acf7608b6672b703df5f252b41bcee9a3ff6a';
+
+/// Subscription ids emitted when the user taps a local notification
+/// (§8, docs/design/04 §5). Empty on fake data unless overridden in tests.
+
+@ProviderFor(reminderOpenRequests)
+final reminderOpenRequestsProvider = ReminderOpenRequestsProvider._();
+
+/// Subscription ids emitted when the user taps a local notification
+/// (§8, docs/design/04 §5). Empty on fake data unless overridden in tests.
+
+final class ReminderOpenRequestsProvider
+    extends
+        $FunctionalProvider<
+          AsyncValue<List<String>>,
+          List<String>,
+          Stream<List<String>>
+        >
+    with $FutureModifier<List<String>>, $StreamProvider<List<String>> {
+  /// Subscription ids emitted when the user taps a local notification
+  /// (§8, docs/design/04 §5). Empty on fake data unless overridden in tests.
+  ReminderOpenRequestsProvider._()
+    : super(
+        from: null,
+        argument: null,
+        retry: null,
+        name: r'reminderOpenRequestsProvider',
+        isAutoDispose: false,
+        dependencies: null,
+        $allTransitiveDependencies: null,
+      );
+
+  @override
+  String debugGetCreateSourceHash() => _$reminderOpenRequestsHash();
+
+  @$internal
+  @override
+  $StreamProviderElement<List<String>> $createElement(
+    $ProviderPointer pointer,
+  ) => $StreamProviderElement(pointer);
+
+  @override
+  Stream<List<String>> create(Ref ref) {
+    return reminderOpenRequests(ref);
+  }
+}
+
+String _$reminderOpenRequestsHash() =>
+    r'df260bcc5ac09560b142de95569c78d7e575be14';
 
 /// Back-end housekeeping (see [BackendLifecycle]); null on fake data.
 /// Read once from `main`.

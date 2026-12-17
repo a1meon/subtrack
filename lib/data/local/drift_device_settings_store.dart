@@ -1,12 +1,13 @@
 import 'dart:convert';
 
 import '../../domain/entities/reminder_settings.dart';
+import '../repositories/device_settings_store.dart';
 import 'app_database.dart';
 
-/// Device-level settings in the local `device_settings` table; never
-/// synced (§3.1, §8).
-class DeviceSettingsStore {
-  DeviceSettingsStore(this._db);
+/// [DeviceSettingsStore] on drift: device-level settings in the local
+/// `device_settings` table; never synced (§3.1, §8, §13).
+class DriftDeviceSettingsStore implements DeviceSettingsStore {
+  DriftDeviceSettingsStore(this._db);
 
   final AppDatabase _db;
 
@@ -24,6 +25,7 @@ class DeviceSettingsStore {
       putJson(_reminderKey, settings.toJson());
 
   /// Raw JSON value of [key]; null when unset or unreadable.
+  @override
   Stream<Map<String, Object?>?> watchJson(String key) =>
       (_db.select(_db.deviceSettings)..where((t) => t.key.equals(key)))
           .watchSingleOrNull()
@@ -39,6 +41,7 @@ class DeviceSettingsStore {
           .distinct(_sameJson);
 
   /// Stores [value] under [key]; null deletes the key (§13).
+  @override
   Future<void> putJson(String key, Map<String, Object?>? value) async {
     if (value == null) {
       await (_db.delete(

@@ -131,6 +131,7 @@ class DriftSubscriptionRepository implements SubscriptionRepository {
   /// works with unknown prices. Returns the due date before renewal, for
   /// "撤销" via [setNextDueDate]. Throws [ArgumentError] when [id] does not
   /// exist.
+  @override
   Future<LocalDate> renewOnePeriod(String id) => _db.transaction(() async {
     final s = await _require(id);
     await _write(
@@ -146,6 +147,7 @@ class DriftSubscriptionRepository implements SubscriptionRepository {
   /// Sets only the due date (undo of a renewal, §13) and records
   /// `nextDueDate` in `manualFields`. Throws [ArgumentError] when [id]
   /// does not exist.
+  @override
   Future<void> setNextDueDate(String id, LocalDate due) =>
       _db.transaction(() async {
         final s = await _require(id);

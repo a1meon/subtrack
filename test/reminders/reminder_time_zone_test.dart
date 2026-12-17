@@ -1,7 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:subtrack/data/local/device_settings_store.dart';
+import 'package:subtrack/data/local/drift_device_settings_store.dart';
 import 'package:subtrack/domain/entities/reminder_settings.dart';
 import 'package:subtrack/domain/entities/subscription.dart';
 import 'package:subtrack/domain/entities/subscription_draft.dart';
@@ -258,7 +258,7 @@ void main() {
       await dtz.refresh();
       scheduler = ReminderScheduler(
         subscriptions: env.subscriptions,
-        settings: DeviceSettingsStore(env.db),
+        settings: DriftDeviceSettingsStore(env.db),
         gateway: gateway,
         clock: env.clock,
         renew: (_) async {},

@@ -2,8 +2,8 @@ import 'package:drift/drift.dart' hide isNull, isNotNull;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:subtrack/data/local/app_database.dart';
 import 'package:subtrack/data/local/custom_platform_style.dart';
-import 'package:subtrack/data/local/device_settings_store.dart';
 import 'package:subtrack/data/local/drift_cost_summary_service.dart';
+import 'package:subtrack/data/local/drift_device_settings_store.dart';
 import 'package:subtrack/data/local/local_user_backfill.dart';
 import 'package:subtrack/data/local/row_mappers.dart';
 import 'package:subtrack/domain/entities/account.dart';
@@ -415,7 +415,7 @@ void main() {
   });
 
   test('device settings store reminder settings', () async {
-    final store = DeviceSettingsStore(env.db);
+    final store = DriftDeviceSettingsStore(env.db);
     expect(await store.reminderSettings(), const ReminderSettings());
     const custom = ReminderSettings(offsets: [3, 1, 0], hour: 20, minute: 30);
     await store.saveReminderSettings(custom);

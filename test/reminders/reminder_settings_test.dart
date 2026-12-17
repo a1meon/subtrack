@@ -4,7 +4,7 @@ import 'package:drift/drift.dart' show driftRuntimeOptions;
 import 'package:drift/native.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:subtrack/data/local/app_database.dart';
-import 'package:subtrack/data/local/device_settings_store.dart';
+import 'package:subtrack/data/local/drift_device_settings_store.dart';
 import 'package:subtrack/domain/entities/reminder_settings.dart';
 import 'package:subtrack/domain/entities/subscription_draft.dart';
 import 'package:subtrack/domain/entities/subscription_status.dart';
@@ -28,13 +28,13 @@ void main() {
     });
   });
 
-  group('DeviceSettingsStore', () {
+  group('DriftDeviceSettingsStore', () {
     late LocalTestEnv env;
-    late DeviceSettingsStore store;
+    late DriftDeviceSettingsStore store;
 
     setUp(() {
       env = LocalTestEnv();
-      store = DeviceSettingsStore(env.db);
+      store = DriftDeviceSettingsStore(env.db);
     });
     tearDown(() => env.dispose());
 
@@ -116,7 +116,7 @@ void main() {
       final file = File('${dir.path}/subtrack.sqlite');
       var db = AppDatabase(NativeDatabase(file));
       expect(db.schemaVersion, 1);
-      await DeviceSettingsStore(db)
+      await DriftDeviceSettingsStore(db)
           .saveReminderSettings(const ReminderSettings(hour: 6, minute: 30));
       await db.close();
 
@@ -124,7 +124,7 @@ void main() {
       final version = await db.customSelect('PRAGMA user_version').getSingle();
       expect(version.read<int>('user_version'), 1);
       expect(
-        await DeviceSettingsStore(db).reminderSettings(),
+        await DriftDeviceSettingsStore(db).reminderSettings(),
         const ReminderSettings(hour: 6, minute: 30),
       );
       await db.close();
@@ -188,7 +188,7 @@ void main() {
       gateway = FakeGateway();
       scheduler = ReminderScheduler(
         subscriptions: env.subscriptions,
-        settings: DeviceSettingsStore(env.db),
+        settings: DriftDeviceSettingsStore(env.db),
         gateway: gateway,
         clock: env.clock,
         renew: (_) async {},

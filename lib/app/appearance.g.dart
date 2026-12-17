@@ -50,7 +50,7 @@ final class AppearanceProvider
   }
 }
 
-String _$appearanceHash() => r'1fdb824d2ea596b8e3067f049fdca804db18a1a6';
+String _$appearanceHash() => r'8bdfe4ee8e49ba04d212f1bf8c44d2e83a6b0463';
 
 /// Appearance setting (docs/design/04 §7 外观: 跟随系统 · 浅色 · 深色),
 /// saved per device in [DeviceSettingsStore] under `appearance` as
