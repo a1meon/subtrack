@@ -8,10 +8,28 @@ class SessionWebViewClient {
 
   /// Runs declarative rule [steps] (docs/architecture.md §3.3) in an
   /// off-screen WKWebView that uses the data store identified by
-  /// [sessionKey]. Every URL host must be in [allowedHosts].
+  /// [sessionKey]. Every URL host must be in [allowedHosts] (exact host or
+  /// `*.example.com`; https only; main-frame redirects included).
   ///
-  /// Returns the extracted values keyed by step id. Values marked
-  /// `sensitive` by the rule stay in memory only and must never be logged.
+  /// Step types and their result objects:
+  ///
+  /// - `navigate` {url, waitFor?: {selector?, urlMatches?}} → {url, status?}
+  /// - `fetchJson` {url, method?, headers?, body?, extract: {name: r'$.path'}}
+  ///   → extracted names + `_status`; runs in the page of the URL's host
+  ///   with `credentials: 'include'`.
+  /// - `domText` {selector, regex?, as?} → {text}
+  /// - `extract` {from: stepId, extract: {name: r'$.path'}} → names
+  ///
+  /// Common fields: `id`, `type`, `timeoutMs` (default 20000), `sensitive`
+  /// (names kept native-side: usable in later steps as `{{stepId.name}}`
+  /// in url/headers/body, never returned).
+  ///
+  /// Returns `{stepId: {name: value}}` without sensitive values. Throws a
+  /// [PlatformException] whose `code` is one of `invalidSessionKey`,
+  /// `invalidSteps`, `unsupportedStep`, `hostNotAllowed`, `templateError`,
+  /// `timeout`, `navigationFailed`, `fetchFailed`, `needsLogin` (HTTP
+  /// 401/403), `httpError`, `notJson`, `scriptFailed`, with
+  /// `details = {stepId, status?}`.
   Future<Map<String, Object?>> runSteps(
     String sessionKey,
     List<Map<String, Object?>> steps, {
@@ -22,13 +40,13 @@ class SessionWebViewClient {
       jsonEncode(steps),
       allowedHosts,
     );
-    // TODO(B5): define the result schema together with the RuleEngine.
     return (jsonDecode(raw) as Map<String, Object?>?) ?? const {};
   }
 
   /// Deletes all cookies, storage and caches of [sessionKey]
   /// (`WKWebsiteDataStore.remove(forIdentifier:)`). Must be called when an
-  /// account is deleted.
+  /// account is deleted. Fails with code `sessionInUse` while a
+  /// [SessionWebView] or a running [runSteps] uses the session.
   Future<void> clear(String sessionKey) =>
       SessionWebViewPlatform.instance.clear(sessionKey);
 }
