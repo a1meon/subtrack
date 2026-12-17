@@ -5,8 +5,11 @@ import 'package:subtrack/app/app.dart';
 import 'package:subtrack/app/di.dart';
 import 'package:subtrack/app/router.dart';
 import 'package:subtrack/app/theme/app_theme.dart';
+import 'package:subtrack/data/repositories/in_memory/in_memory_reader_service.dart';
 import 'package:subtrack/data/repositories/in_memory/in_memory_store.dart';
 import 'package:subtrack/domain/services/fixed_clock.dart';
+import 'package:subtrack/features/reader/login_web_view.dart';
+import 'package:subtrack/features/reader/view/fake_login_web_view.dart';
 
 /// 2026-12-17 10:00, the "today" of every widget test.
 final testNow = DateTime(2026, 12, 17, 10);
@@ -20,6 +23,7 @@ Future<ProviderContainer> pumpApp(
   Brightness brightness = Brightness.light,
   TargetPlatform platform = TargetPlatform.iOS,
   double textScale = 1,
+  FakeReadOutcome readOutcome = FakeReadOutcome.ok,
   List<Object> overrides = const [],
 }) async {
   tester.view.physicalSize = size;
@@ -37,6 +41,13 @@ Future<ProviderContainer> pumpApp(
         ref.onDispose(store.dispose);
         return store;
       }),
+      readerServiceProvider.overrideWith(
+        (ref) => InMemoryReaderService(
+          ref.watch(inMemoryStoreProvider),
+          outcome: readOutcome,
+        ),
+      ),
+      loginWebViewBuilderProvider.overrideWithValue(fakeLoginWebView),
       ...overrides.cast(),
     ],
   );

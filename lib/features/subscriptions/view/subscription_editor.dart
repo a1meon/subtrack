@@ -17,6 +17,7 @@ import '../subscription_actions.dart';
 import '../subscription_form_model.dart';
 import 'editor_top_bar.dart';
 import 'method_choice.dart';
+import 'open_subscription_editor.dart';
 import 'platform_picker.dart';
 import 'subscription_form.dart';
 import 'subscription_saver.dart';
@@ -177,6 +178,8 @@ class _SubscriptionEditorState extends ConsumerState<SubscriptionEditor> {
     } else if (_step == _Step.method && platform != null) {
       body = MethodChoice(
         platform: platform,
+        // The editor closes; openSubscriptionEditor starts the read flow.
+        onRead: () => _close(ReadFlowRequest(platform.id)),
         onManual: () => setState(() {
           _methodShown = true;
           _step = _Step.form;

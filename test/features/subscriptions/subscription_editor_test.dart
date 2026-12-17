@@ -22,8 +22,8 @@ void main() {
     expect(find.text('添加订阅'), findsOneWidget);
     await tester.tap(find.text('Claude'));
     await tester.pumpAndSettle();
-    // Readable platform: method step; auto-read is "即将推出" (F5).
-    expect(find.text('即将推出'), findsOneWidget);
+    // Readable platform: method step offers the read flow (F5).
+    expect(find.text('登录并自动读取'), findsOneWidget);
     await tester.tap(find.text('手动填写'));
     await tester.pumpAndSettle();
 

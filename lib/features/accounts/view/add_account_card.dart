@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../../app/theme/app_tokens.dart';
 import '../../../domain/entities/platform.dart';
+import '../../reader/open_read_flow.dart';
 import '../../subscriptions/view/method_choice.dart';
 import '../../subscriptions/view/open_subscription_editor.dart';
 
@@ -14,8 +15,12 @@ class AddAccountCard extends StatelessWidget {
 
   Future<void> _add(BuildContext context) async {
     if (platform.supportsWebReader) {
-      final manual = await showMethodChoiceSheet(context, platform);
-      if (manual != true || !context.mounted) return;
+      final method = await showMethodChoiceSheet(context, platform);
+      if (method == null || !context.mounted) return;
+      if (method == AddMethod.read) {
+        await openReadFlow(context, platformId: platform.id);
+        return;
+      }
     }
     await openSubscriptionEditor(
       context,

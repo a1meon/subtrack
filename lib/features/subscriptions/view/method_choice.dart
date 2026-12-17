@@ -5,18 +5,27 @@ import '../../../domain/entities/platform.dart';
 import '../../../shared/widgets/app_card.dart';
 import '../../../shared/widgets/platform_avatar.dart';
 
+/// How the user wants to add an account.
+enum AddMethod {
+  /// 「登录并自动读取」: the read flow (F5).
+  read,
+
+  /// 「手动填写」: the form.
+  manual,
+}
+
 /// Step 2 of adding (docs/design/04 §3): "登录并自动读取" or "手动填写".
-///
-/// The login + read flow is task F5 and not wired yet, so that card is
-/// shown disabled with "即将推出"; email import is phase two.
+/// Email import is phase two.
 class MethodChoice extends StatelessWidget {
   const MethodChoice({
     super.key,
     required this.platform,
+    required this.onRead,
     required this.onManual,
   });
 
   final Platform platform;
+  final VoidCallback onRead;
   final VoidCallback onManual;
 
   @override
@@ -33,12 +42,12 @@ class MethodChoice extends StatelessWidget {
           style: t.text.title2,
         ),
         SizedBox(height: t.space.s5),
-        const _Option(
+        _Option(
           icon: Icons.lock_rounded,
           title: '登录并自动读取',
-          tag: '即将推出',
+          tag: '推荐',
           body: '登录后自动获取套餐、价格和到期日。登录信息仅存本机。',
-          onTap: null,
+          onTap: onRead,
         ),
         SizedBox(height: t.space.s3),
         _Option(
@@ -148,19 +157,23 @@ class _Option extends StatelessWidget {
   }
 }
 
-/// Bottom sheet / dialog version used by "+ 添加账号". Returns true when
-/// the user chose manual entry.
-Future<bool?> showMethodChoiceSheet(BuildContext context, Platform platform) {
+/// Bottom sheet / dialog version used by "+ 添加账号". Returns the chosen
+/// method; null when dismissed.
+Future<AddMethod?> showMethodChoiceSheet(
+  BuildContext context,
+  Platform platform,
+) {
   final t = context.tokens;
   Widget body(BuildContext ctx) => Padding(
     padding: EdgeInsets.fromLTRB(t.space.s4, 0, t.space.s4, t.space.s6),
     child: MethodChoice(
       platform: platform,
-      onManual: () => Navigator.of(ctx).pop(true),
+      onRead: () => Navigator.of(ctx).pop(AddMethod.read),
+      onManual: () => Navigator.of(ctx).pop(AddMethod.manual),
     ),
   );
   if (MediaQuery.sizeOf(context).width >= t.layout.breakpointMedium) {
-    return showDialog<bool>(
+    return showDialog<AddMethod>(
       context: context,
       builder: (ctx) => Dialog(
         backgroundColor: t.colors.bgCanvas,
@@ -174,7 +187,7 @@ Future<bool?> showMethodChoiceSheet(BuildContext context, Platform platform) {
       ),
     );
   }
-  return showModalBottomSheet<bool>(
+  return showModalBottomSheet<AddMethod>(
     context: context,
     isScrollControlled: true,
     useSafeArea: true,

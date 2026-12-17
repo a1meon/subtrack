@@ -2,6 +2,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'app/app.dart';
+import 'app/appearance.dart';
 import 'app/demo_seed.dart';
 import 'app/di.dart';
 
@@ -11,6 +12,7 @@ Future<void> main() async {
   // Providers pick the in-memory fakes or the local database according to
   // --dart-define=SUBTRACK_FAKE_DATA (see di.dart).
   final container = ProviderContainer();
+  await container.read(appearanceProvider.notifier).load();
   if (await _shouldSeed(container)) await seedDemoData(container);
   // Database housekeeping and reminder scheduling; null (skipped) on fakes.
   container.read(backendLifecycleProvider);
