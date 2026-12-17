@@ -16,4 +16,8 @@ sealed class ReadResult with _$ReadResult {
     required String message,
   }) = ReadRuleError;
   const factory ReadResult.unsupported() = ReadUnsupported;
+
+  /// Logged in, but the account has no paid subscription right now (the
+  /// rule's `output.noSubscriptionWhen` matched).
+  const factory ReadResult.noSubscription() = ReadNoSubscription;
 }

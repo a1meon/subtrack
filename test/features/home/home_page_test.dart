@@ -5,6 +5,7 @@ import 'package:subtrack/data/repositories/subscription_repository.dart';
 import 'package:subtrack/domain/entities/subscription.dart';
 import 'package:subtrack/domain/entities/subscription_draft.dart';
 import 'package:subtrack/domain/entities/subscription_view.dart';
+import 'package:subtrack/domain/value_objects/local_date.dart';
 import 'package:subtrack/features/home/view/home_compact.dart';
 import 'package:subtrack/features/home/view/home_wide.dart';
 
@@ -20,6 +21,10 @@ class _FailingRepo implements SubscriptionRepository {
       throw UnimplementedError();
   @override
   Future<void> delete(String id) async {}
+  @override
+  Future<LocalDate> renewOnePeriod(String id) => throw UnimplementedError();
+  @override
+  Future<void> setNextDueDate(String id, LocalDate due) async {}
 }
 
 void main() {

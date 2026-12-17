@@ -56,14 +56,15 @@ extension ReadResultPatterns on ReadResult {
 /// }
 /// ```
 
-@optionalTypeArgs TResult maybeMap<TResult extends Object?>({TResult Function( ReadOk value)?  ok,TResult Function( ReadNeedsLogin value)?  needsLogin,TResult Function( ReadRuleError value)?  ruleError,TResult Function( ReadUnsupported value)?  unsupported,required TResult orElse(),}){
+@optionalTypeArgs TResult maybeMap<TResult extends Object?>({TResult Function( ReadOk value)?  ok,TResult Function( ReadNeedsLogin value)?  needsLogin,TResult Function( ReadRuleError value)?  ruleError,TResult Function( ReadUnsupported value)?  unsupported,TResult Function( ReadNoSubscription value)?  noSubscription,required TResult orElse(),}){
 final _that = this;
 switch (_that) {
 case ReadOk() when ok != null:
 return ok(_that);case ReadNeedsLogin() when needsLogin != null:
 return needsLogin(_that);case ReadRuleError() when ruleError != null:
 return ruleError(_that);case ReadUnsupported() when unsupported != null:
-return unsupported(_that);case _:
+return unsupported(_that);case ReadNoSubscription() when noSubscription != null:
+return noSubscription(_that);case _:
   return orElse();
 
 }
@@ -81,14 +82,15 @@ return unsupported(_that);case _:
 /// }
 /// ```
 
-@optionalTypeArgs TResult map<TResult extends Object?>({required TResult Function( ReadOk value)  ok,required TResult Function( ReadNeedsLogin value)  needsLogin,required TResult Function( ReadRuleError value)  ruleError,required TResult Function( ReadUnsupported value)  unsupported,}){
+@optionalTypeArgs TResult map<TResult extends Object?>({required TResult Function( ReadOk value)  ok,required TResult Function( ReadNeedsLogin value)  needsLogin,required TResult Function( ReadRuleError value)  ruleError,required TResult Function( ReadUnsupported value)  unsupported,required TResult Function( ReadNoSubscription value)  noSubscription,}){
 final _that = this;
 switch (_that) {
 case ReadOk():
 return ok(_that);case ReadNeedsLogin():
 return needsLogin(_that);case ReadRuleError():
 return ruleError(_that);case ReadUnsupported():
-return unsupported(_that);}
+return unsupported(_that);case ReadNoSubscription():
+return noSubscription(_that);}
 }
 /// A variant of `map` that fallback to returning `null`.
 ///
@@ -102,14 +104,15 @@ return unsupported(_that);}
 /// }
 /// ```
 
-@optionalTypeArgs TResult? mapOrNull<TResult extends Object?>({TResult? Function( ReadOk value)?  ok,TResult? Function( ReadNeedsLogin value)?  needsLogin,TResult? Function( ReadRuleError value)?  ruleError,TResult? Function( ReadUnsupported value)?  unsupported,}){
+@optionalTypeArgs TResult? mapOrNull<TResult extends Object?>({TResult? Function( ReadOk value)?  ok,TResult? Function( ReadNeedsLogin value)?  needsLogin,TResult? Function( ReadRuleError value)?  ruleError,TResult? Function( ReadUnsupported value)?  unsupported,TResult? Function( ReadNoSubscription value)?  noSubscription,}){
 final _that = this;
 switch (_that) {
 case ReadOk() when ok != null:
 return ok(_that);case ReadNeedsLogin() when needsLogin != null:
 return needsLogin(_that);case ReadRuleError() when ruleError != null:
 return ruleError(_that);case ReadUnsupported() when unsupported != null:
-return unsupported(_that);case _:
+return unsupported(_that);case ReadNoSubscription() when noSubscription != null:
+return noSubscription(_that);case _:
   return null;
 
 }
@@ -126,13 +129,14 @@ return unsupported(_that);case _:
 /// }
 /// ```
 
-@optionalTypeArgs TResult maybeWhen<TResult extends Object?>({TResult Function( SubscriptionSnapshot snapshot)?  ok,TResult Function()?  needsLogin,TResult Function( String stepId,  String message)?  ruleError,TResult Function()?  unsupported,required TResult orElse(),}) {final _that = this;
+@optionalTypeArgs TResult maybeWhen<TResult extends Object?>({TResult Function( SubscriptionSnapshot snapshot)?  ok,TResult Function()?  needsLogin,TResult Function( String stepId,  String message)?  ruleError,TResult Function()?  unsupported,TResult Function()?  noSubscription,required TResult orElse(),}) {final _that = this;
 switch (_that) {
 case ReadOk() when ok != null:
 return ok(_that.snapshot);case ReadNeedsLogin() when needsLogin != null:
 return needsLogin();case ReadRuleError() when ruleError != null:
 return ruleError(_that.stepId,_that.message);case ReadUnsupported() when unsupported != null:
-return unsupported();case _:
+return unsupported();case ReadNoSubscription() when noSubscription != null:
+return noSubscription();case _:
   return orElse();
 
 }
@@ -150,13 +154,14 @@ return unsupported();case _:
 /// }
 /// ```
 
-@optionalTypeArgs TResult when<TResult extends Object?>({required TResult Function( SubscriptionSnapshot snapshot)  ok,required TResult Function()  needsLogin,required TResult Function( String stepId,  String message)  ruleError,required TResult Function()  unsupported,}) {final _that = this;
+@optionalTypeArgs TResult when<TResult extends Object?>({required TResult Function( SubscriptionSnapshot snapshot)  ok,required TResult Function()  needsLogin,required TResult Function( String stepId,  String message)  ruleError,required TResult Function()  unsupported,required TResult Function()  noSubscription,}) {final _that = this;
 switch (_that) {
 case ReadOk():
 return ok(_that.snapshot);case ReadNeedsLogin():
 return needsLogin();case ReadRuleError():
 return ruleError(_that.stepId,_that.message);case ReadUnsupported():
-return unsupported();}
+return unsupported();case ReadNoSubscription():
+return noSubscription();}
 }
 /// A variant of `when` that fallback to returning `null`
 ///
@@ -170,13 +175,14 @@ return unsupported();}
 /// }
 /// ```
 
-@optionalTypeArgs TResult? whenOrNull<TResult extends Object?>({TResult? Function( SubscriptionSnapshot snapshot)?  ok,TResult? Function()?  needsLogin,TResult? Function( String stepId,  String message)?  ruleError,TResult? Function()?  unsupported,}) {final _that = this;
+@optionalTypeArgs TResult? whenOrNull<TResult extends Object?>({TResult? Function( SubscriptionSnapshot snapshot)?  ok,TResult? Function()?  needsLogin,TResult? Function( String stepId,  String message)?  ruleError,TResult? Function()?  unsupported,TResult? Function()?  noSubscription,}) {final _that = this;
 switch (_that) {
 case ReadOk() when ok != null:
 return ok(_that.snapshot);case ReadNeedsLogin() when needsLogin != null:
 return needsLogin();case ReadRuleError() when ruleError != null:
 return ruleError(_that.stepId,_that.message);case ReadUnsupported() when unsupported != null:
-return unsupported();case _:
+return unsupported();case ReadNoSubscription() when noSubscription != null:
+return noSubscription();case _:
   return null;
 
 }
@@ -387,6 +393,38 @@ int get hashCode => runtimeType.hashCode;
 @override
 String toString() {
     return 'ReadResult.unsupported()';
+}
+
+
+}
+
+
+
+
+/// @nodoc
+
+
+class ReadNoSubscription implements ReadResult {
+  const ReadNoSubscription();
+  
+
+
+
+
+
+
+@override
+bool operator ==(Object other) {
+    return identical(this, other) || (other.runtimeType == runtimeType&&other is ReadNoSubscription);
+}
+
+
+@override
+int get hashCode => runtimeType.hashCode;
+
+@override
+String toString() {
+    return 'ReadResult.noSubscription()';
 }
 
 

@@ -2,6 +2,8 @@ import '../../../domain/entities/data_source.dart';
 import '../../../domain/entities/subscription.dart';
 import '../../../domain/entities/subscription_draft.dart';
 import '../../../domain/entities/subscription_view.dart';
+import '../../../domain/value_objects/local_date.dart';
+import '../../../shared/a1_fallback.dart';
 import '../subscription_repository.dart';
 import 'fake_rules.dart';
 import 'in_memory_store.dart';
@@ -58,6 +60,45 @@ class InMemorySubscriptionRepository implements SubscriptionRepository {
   @override
   Future<void> delete(String id) async {
     _store.subscriptions.removeWhere((s) => s.id == id);
+    _store.notify();
+  }
+
+  @override
+  Future<LocalDate> renewOnePeriod(String id) async {
+    final s = _find(id);
+    _replace(
+      s.copyWith(
+        nextDueDate: uiAdvanceOnePeriod(s.anchorDate, s.cycle, s.nextDueDate),
+        manualFields: {...s.manualFields, 'nextDueDate'},
+        localUpdatedAt: _store.clock.now(),
+      ),
+    );
+    return s.nextDueDate;
+  }
+
+  @override
+  Future<void> setNextDueDate(String id, LocalDate due) async {
+    final s = _find(id);
+    _replace(
+      s.copyWith(
+        nextDueDate: due,
+        manualFields: {...s.manualFields, 'nextDueDate'},
+        localUpdatedAt: _store.clock.now(),
+      ),
+    );
+  }
+
+  Subscription _find(String id) {
+    final s = _store.subscriptions
+        .where((s) => s.id == id && s.deletedAt == null)
+        .firstOrNull;
+    if (s == null) throw ArgumentError.value(id, 'id', 'not found');
+    return s;
+  }
+
+  void _replace(Subscription s) {
+    final i = _store.subscriptions.indexWhere((e) => e.id == s.id);
+    _store.subscriptions[i] = s;
     _store.notify();
   }
 
