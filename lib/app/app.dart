@@ -5,6 +5,7 @@ import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../features/home/home_controller.dart';
+import '../features/settings/reminder_controller.dart';
 import 'appearance.dart';
 import 'di.dart';
 import 'router.dart';
@@ -29,6 +30,8 @@ class SubTrackApp extends ConsumerStatefulWidget {
 }
 
 class _SubTrackAppState extends ConsumerState<SubTrackApp> {
+  AppLifecycleListener? _lifecycleListener;
+
   @override
   void initState() {
     super.initState();
@@ -38,6 +41,17 @@ class _SubTrackAppState extends ConsumerState<SubTrackApp> {
         platform: widget.platform,
       ),
     );
+    unawaited(ref.read(notificationPermissionProvider.notifier).sync());
+    _lifecycleListener = AppLifecycleListener(
+      onResume: () =>
+          unawaited(ref.read(notificationPermissionProvider.notifier).sync()),
+    );
+  }
+
+  @override
+  void dispose() {
+    _lifecycleListener?.dispose();
+    super.dispose();
   }
 
   @override

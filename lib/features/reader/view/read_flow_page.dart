@@ -11,6 +11,7 @@ import '../../../domain/entities/account.dart';
 import '../../../domain/entities/platform.dart';
 import '../../../domain/entities/subscription_snapshot.dart';
 import '../../../shared/widgets/empty_state.dart';
+import '../../settings/reminder_controller.dart';
 import '../read_failure.dart';
 import '../read_flow_controller.dart';
 import '../read_flow_result.dart';
@@ -143,7 +144,14 @@ class _ReadFlowPageState extends ConsumerState<ReadFlowPage> {
   Future<void> _save(SubscriptionSnapshot s, {required bool edit}) =>
       _guard(() async {
         final c = _controller!;
+        final isNewSubscription =
+            c.step is ConfirmStep && (c.step as ConfirmStep).previous == null;
         final conflicts = await c.save(s);
+        if (isNewSubscription) {
+          await ref
+              .read(notificationPermissionProvider.notifier)
+              .ensureIfNeeded();
+        }
         if (!mounted) return;
         if (edit) {
           _exit(

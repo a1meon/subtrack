@@ -5,10 +5,12 @@ import 'package:material_ui/material_ui.dart';
 import 'package:session_webview/session_webview.dart';
 import 'package:subtrack/app/di.dart';
 import 'package:subtrack/data/repositories/in_memory/in_memory_reader_service.dart';
+import 'package:subtrack/data/repositories/in_memory/in_memory_reminder_service.dart';
 import 'package:subtrack/domain/entities/login_spec.dart';
 import 'package:subtrack/features/reader/login_web_view.dart';
 import 'package:subtrack/features/reader/view/fake_login_web_view.dart';
 import 'package:subtrack/features/reader/view/read_flow_page.dart';
+import 'package:subtrack/features/settings/reminder_controller.dart';
 
 import '../../helpers/pump_app.dart';
 
@@ -17,11 +19,13 @@ void main() {
     WidgetTester tester,
     String readLocation, {
     FakeReadOutcome readOutcome = FakeReadOutcome.ok,
+    List<Object> overrides = const [],
   }) async {
     final c = await pumpApp(
       tester,
       location: '/platforms/claude',
       readOutcome: readOutcome,
+      overrides: overrides,
     );
     final context = tester.element(find.byType(Scaffold).first);
     // Push the read flow on top of platform detail, matching real navigation.
@@ -225,4 +229,53 @@ void main() {
     expect(view.initialUrl, Uri.parse('https://claude.ai/login'));
     expect(view.allowedHosts, ['claude.ai', '*.anthropic.com']);
   });
+
+  testWidgets(
+    'first web-reader save requests notification permission; existing update does not',
+    (tester) async {
+      final spy = _SpyReminderService(permissionGranted: false);
+      final c = await openRead(
+        tester,
+        '/read?platform=claude',
+        overrides: [reminderServiceProvider.overrideWithValue(spy)],
+      );
+
+      await tester.enterText(find.byType(TextField), '首个读取号');
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('继续登录'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('完成'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('保存'));
+      await tester.pumpAndSettle();
+
+      expect(spy.ensureCalls, 1);
+      expect(c.read(notificationPermissionProvider), isFalse);
+
+      // Updating an existing subscription via relogin does not prompt again.
+      final spy2 = _SpyReminderService(permissionGranted: false);
+      await openRead(
+        tester,
+        '/read?platform=claude&account=acc-claude&relogin=1',
+        overrides: [reminderServiceProvider.overrideWithValue(spy2)],
+      );
+      await tester.tap(find.text('完成'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('保存'));
+      await tester.pumpAndSettle();
+      expect(spy2.ensureCalls, 0);
+    },
+  );
+}
+
+class _SpyReminderService extends InMemoryReminderService {
+  _SpyReminderService({super.permissionGranted});
+
+  int ensureCalls = 0;
+
+  @override
+  Future<bool> ensurePermission() async {
+    ensureCalls++;
+    return super.ensurePermission();
+  }
 }

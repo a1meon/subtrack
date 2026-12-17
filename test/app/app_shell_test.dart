@@ -7,6 +7,7 @@ import 'package:subtrack/app/app.dart';
 import 'package:subtrack/app/di.dart';
 import 'package:subtrack/app/router.dart';
 import 'package:subtrack/app/theme/app_theme.dart';
+import 'package:subtrack/data/repositories/in_memory/in_memory_reminder_service.dart';
 import 'package:subtrack/data/repositories/in_memory/in_memory_store.dart';
 import 'package:subtrack/domain/services/fixed_clock.dart';
 import 'package:subtrack/features/accounts/view/platform_detail_page.dart';
@@ -108,4 +109,90 @@ void main() {
       expect(find.byType(HomePage), findsOneWidget);
     },
   );
+
+  testWidgets(
+    'SubTrackApp syncs notification permission on launch and foreground resume',
+    (tester) async {
+      tester.view.physicalSize = const Size(390, 844);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+
+      final clock = FixedClock(testNow);
+      final reminder = _CountingReminderService(permissionGranted: false);
+      final router = createAppRouter(initialLocation: '/');
+      addTearDown(router.dispose);
+
+      final container = ProviderContainer(
+        overrides: [
+          clockProvider.overrideWithValue(clock),
+          useFakeDataProvider.overrideWithValue(true),
+          inMemoryStoreProvider.overrideWith((ref) {
+            final store = InMemoryStore(clock: clock);
+            ref.onDispose(store.dispose);
+            return store;
+          }),
+          reminderServiceProvider.overrideWithValue(reminder),
+        ],
+      );
+      addTearDown(container.dispose);
+
+      await tester.pumpWidget(
+        UncontrolledProviderScope(
+          container: container,
+          child: SubTrackApp(router: router, platform: TargetPlatform.iOS),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      // Read-only check ran on launch without prompting; banner is shown.
+      expect(reminder.checkCalls, 1);
+      expect(reminder.ensureCalls, 0);
+      expect(find.text('通知已关闭，你将收不到到期提醒'), findsOneWidget);
+
+      // User enables notifications in System Settings and returns to app.
+      reminder.permissionGranted = true;
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.hidden);
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.paused);
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.hidden);
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+      await tester.pumpAndSettle();
+      expect(reminder.checkCalls, 2);
+      expect(reminder.ensureCalls, 0);
+      expect(find.text('通知已关闭，你将收不到到期提醒'), findsNothing);
+
+      // User disables notifications again and resumes app.
+      reminder.permissionGranted = false;
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.hidden);
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.paused);
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.hidden);
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+      await tester.pumpAndSettle();
+      expect(reminder.checkCalls, 3);
+      expect(reminder.ensureCalls, 0);
+      expect(find.text('通知已关闭，你将收不到到期提醒'), findsOneWidget);
+    },
+  );
+}
+
+class _CountingReminderService extends InMemoryReminderService {
+  _CountingReminderService({super.permissionGranted});
+
+  int checkCalls = 0;
+  int ensureCalls = 0;
+
+  @override
+  Future<bool> checkPermissions() async {
+    checkCalls++;
+    return super.checkPermissions();
+  }
+
+  @override
+  Future<bool> ensurePermission() async {
+    ensureCalls++;
+    return super.ensurePermission();
+  }
 }

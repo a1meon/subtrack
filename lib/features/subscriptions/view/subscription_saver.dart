@@ -64,8 +64,8 @@ Future<SaveResult> saveSubscription(
     if (context.mounted) showToast(context, '保存失败，请重试');
     return const SaveResult();
   }
-  if (!m.isEdit && ref.read(notificationPermissionProvider) == null) {
-    await ref.read(notificationPermissionProvider.notifier).ensure();
+  if (!m.isEdit) {
+    await ref.read(notificationPermissionProvider.notifier).ensureIfNeeded();
   }
   if (context.mounted) showToast(context, '已保存');
   return const SaveResult(saved: true);

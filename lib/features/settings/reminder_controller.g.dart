@@ -98,18 +98,24 @@ final class UpcomingRemindersProvider
 
 String _$upcomingRemindersHash() => r'cd03c06e4550973abf892f737bc1deef1c696a0e';
 
-/// Last known notification permission: null = not asked yet in this
-/// session, false = denied (home and reminder banners), true = granted.
+/// Last known notification permission:
+/// - `null`: never asked on this device yet (and no existing subscriptions).
+/// - `false`: denied or disabled in OS settings (home and reminder banners).
+/// - `true`: granted.
 
 @ProviderFor(NotificationPermission)
 final notificationPermissionProvider = NotificationPermissionProvider._();
 
-/// Last known notification permission: null = not asked yet in this
-/// session, false = denied (home and reminder banners), true = granted.
+/// Last known notification permission:
+/// - `null`: never asked on this device yet (and no existing subscriptions).
+/// - `false`: denied or disabled in OS settings (home and reminder banners).
+/// - `true`: granted.
 final class NotificationPermissionProvider
     extends $NotifierProvider<NotificationPermission, bool?> {
-  /// Last known notification permission: null = not asked yet in this
-  /// session, false = denied (home and reminder banners), true = granted.
+  /// Last known notification permission:
+  /// - `null`: never asked on this device yet (and no existing subscriptions).
+  /// - `false`: denied or disabled in OS settings (home and reminder banners).
+  /// - `true`: granted.
   NotificationPermissionProvider._()
     : super(
         from: null,
@@ -138,10 +144,12 @@ final class NotificationPermissionProvider
 }
 
 String _$notificationPermissionHash() =>
-    r'9c59ae3a41a541c2e49ca208fe9f0ea8d5e6b4d9';
+    r'f46262637c9cfcfde6b16db7d4969d57f8cff1ae';
 
-/// Last known notification permission: null = not asked yet in this
-/// session, false = denied (home and reminder banners), true = granted.
+/// Last known notification permission:
+/// - `null`: never asked on this device yet (and no existing subscriptions).
+/// - `false`: denied or disabled in OS settings (home and reminder banners).
+/// - `true`: granted.
 
 abstract class _$NotificationPermission extends $Notifier<bool?> {
   bool? build();
