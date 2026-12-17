@@ -10,7 +10,7 @@
 // launch / resume anyway).
 import 'package:flutter_test/flutter_test.dart';
 import 'package:integration_test/integration_test.dart';
-import 'package:subtrack/data/local/device_settings_store.dart';
+import 'package:subtrack/data/local/drift_device_settings_store.dart';
 import 'package:subtrack/domain/entities/subscription_draft.dart';
 import 'package:subtrack/domain/value_objects/billing_cycle.dart';
 import 'package:subtrack/domain/value_objects/local_date.dart';
@@ -29,7 +29,7 @@ void main() {
       final gateway = LocalNotificationsGateway();
       final scheduler = ReminderScheduler(
         subscriptions: env.subscriptions,
-        settings: DeviceSettingsStore(env.db),
+        settings: DriftDeviceSettingsStore(env.db),
         gateway: gateway,
         clock: env.clock,
         renew: (_) async {},
