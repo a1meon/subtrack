@@ -38,5 +38,3 @@ app.*.map.json
 # Local config (Supabase URL / publishable key) — never commit
 config/supabase.local.json
 .env*.local
-# Legacy A0 skeleton path — kept ignored during migration to config/supabase.local.json
-lib/env/env.local.json

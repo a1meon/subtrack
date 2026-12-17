@@ -1,12 +1,13 @@
 /// Build-time configuration from `--dart-define-from-file`.
 ///
-/// Copy `lib/env/env.example.json` to `lib/env/env.local.json` (git-ignored)
-/// and run with `--dart-define-from-file=lib/env/env.local.json`.
-/// Without it the app runs local-only (§16.3).
+/// Copy `config/supabase.example.json` to `config/supabase.local.json`
+/// (git-ignored) and run with
+/// `--dart-define-from-file=config/supabase.local.json`.
+/// Without it the app runs local-only (§16.3, docs/supabase-setup.md).
 abstract final class AppEnv {
   static const String supabaseUrl = String.fromEnvironment('SUPABASE_URL');
-  static const String supabaseAnonKey = String.fromEnvironment(
-    'SUPABASE_ANON_KEY',
+  static const String supabasePublishableKey = String.fromEnvironment(
+    'SUPABASE_PUBLISHABLE_KEY',
   );
 
   /// `--dart-define=SUBTRACK_FAKE_DATA=true` runs on the in-memory fakes
@@ -15,5 +16,5 @@ abstract final class AppEnv {
   static const bool useFakeData = bool.fromEnvironment('SUBTRACK_FAKE_DATA');
 
   static bool get hasSupabase =>
-      supabaseUrl.isNotEmpty && supabaseAnonKey.isNotEmpty;
+      supabaseUrl.isNotEmpty && supabasePublishableKey.isNotEmpty;
 }

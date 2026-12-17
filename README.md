@@ -120,11 +120,11 @@ flutter run -d macos --dart-define=SUBTRACK_FAKE_DATA=true
 
 ## 本机配置（Supabase）
 
-Supabase URL 和 anon key 不进仓库（架构 §16.3）：
+Supabase URL 和 Publishable key 不进仓库（架构 §16.3，详见 [docs/supabase-setup.md](docs/supabase-setup.md)）：
 
 ```sh
-cp lib/env/env.example.json lib/env/env.local.json   # 填入真实值；该文件已在 .gitignore
-flutter run --dart-define-from-file=lib/env/env.local.json
+cp config/supabase.example.json config/supabase.local.json   # 填入真实值；该文件已在 .gitignore
+flutter run --dart-define-from-file=config/supabase.local.json
 ```
 
 不提供时 App 完全本地运行（`AppEnv.hasSupabase == false`）。

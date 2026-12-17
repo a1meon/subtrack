@@ -5,10 +5,14 @@ import 'app/app.dart';
 import 'app/appearance.dart';
 import 'app/demo_seed.dart';
 import 'app/di.dart';
+import 'app/env.dart';
+import 'data/remote/supabase_client.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
-  // TODO(B3): initialise Supabase when AppEnv has config.
+  if (!AppEnv.useFakeData) {
+    await SupabaseBootstrap.initializeIfConfigured();
+  }
   // Providers pick the in-memory fakes or the local database according to
   // --dart-define=SUBTRACK_FAKE_DATA (see di.dart).
   final container = ProviderContainer();

@@ -21,11 +21,13 @@ abstract final class LogRedactor {
     // JSON or query style secrets: "password": "x", token=x, ...
     (
       RegExp(
-        r'''(["']?\b(?:password|passwd|pwd|secret|token|access_?token|refresh_?token|id_?token|api_?key|session(?:_?key)?|otp|code)\b["']?\s*[:=]\s*)("[^"]*"|'[^']*'|[^\s,;&}]+)''',
+        r'''(["']?\b(?:password|passwd|pwd|secret|token|access_?token|refresh_?token|id_?token|api_?key|publishable_?key|session(?:_?key)?|otp|code)\b["']?\s*[:=]\s*)("[^"]*"|'[^']*'|[^\s,;&}]+)''',
         caseSensitive: false,
       ),
       (m) => '${m[1]}$mask',
     ),
+    // Supabase API keys (publishable / secret prefix).
+    (RegExp(r'\bsb_(?:publishable|secret)_[A-Za-z0-9_-]+'), (_) => mask),
     // JWT-shaped strings.
     (
       RegExp(r'\beyJ[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+'),
