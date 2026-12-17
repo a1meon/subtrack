@@ -1,6 +1,7 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:subtrack/app/app.dart';
 import 'package:subtrack/app/di.dart';
 import 'package:subtrack/app/router.dart';
 import 'package:subtrack/app/theme/app_theme.dart';
@@ -44,6 +45,9 @@ Future<ProviderContainer> pumpApp(
     UncontrolledProviderScope(
       container: container,
       child: MaterialApp.router(
+        locale: appLocale,
+        supportedLocales: const [appLocale],
+        localizationsDelegates: GlobalMaterialLocalizations.delegates,
         theme: buildAppTheme(Brightness.light, platform: platform),
         darkTheme: buildAppTheme(Brightness.dark, platform: platform),
         themeMode: brightness == Brightness.dark

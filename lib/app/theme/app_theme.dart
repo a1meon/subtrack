@@ -280,7 +280,8 @@ ThemeData buildAppTheme(Brightness brightness, {TargetPlatform? platform}) {
     ),
     pageTransitionsTheme: const PageTransitionsTheme(
       builders: {
-        TargetPlatform.iOS: FadeForwardsPageTransitionsBuilder(),
+        // Cupertino transitions give iOS the edge swipe-back gesture.
+        TargetPlatform.iOS: CupertinoPageTransitionsBuilder(),
         TargetPlatform.macOS: FadeForwardsPageTransitionsBuilder(),
         TargetPlatform.android: FadeForwardsPageTransitionsBuilder(),
       },

@@ -30,6 +30,10 @@ environment:
 dependencies:
   flutter:
     sdk: flutter
+  # Chinese date/time pickers; material_ui's GlobalMaterialLocalizations
+  # delegates are built on it.
+  flutter_localizations:
+    sdk: flutter
   material_ui: 1.14.0
 
   # The following adds the Cupertino Icons font to your application.
