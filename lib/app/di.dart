@@ -12,6 +12,7 @@ import '../data/local/drift_platform_repository.dart';
 import '../data/local/drift_subscription_repository.dart';
 import '../data/local/platform_catalog_loader.dart';
 import '../data/local/session_webview_cleaner.dart';
+import '../data/remote/local_only_sync_service.dart';
 import '../data/repositories/account_repository.dart';
 import '../data/repositories/cost_summary_service.dart';
 import '../data/repositories/device_settings_store.dart';
@@ -42,7 +43,8 @@ part 'di.g.dart';
 // Dependency injection (docs/architecture.md §13). The UI depends only on
 // the interface-typed providers. Local data (B1) and reminders (B4) use the
 // real implementations unless `--dart-define=SUBTRACK_FAKE_DATA=true`;
-// sync (B2/B3) and the reader (B6) are still the InMemory* fakes.
+// sync uses InMemorySyncService in fake-data mode and LocalOnlySyncService
+// until B3 lands; the reader (B6) is still the InMemory* fake.
 
 @Riverpod(keepAlive: true)
 Clock clock(Ref ref) => const SystemClock();
@@ -115,7 +117,14 @@ CostSummaryService costSummaryService(Ref ref) => ref.watch(useFakeDataProvider)
     : DriftCostSummaryService(ref.watch(driftSubscriptionRepositoryProvider));
 
 @Riverpod(keepAlive: true)
-SyncService syncService(Ref ref) => InMemorySyncService();
+SyncService syncService(Ref ref) {
+  if (ref.watch(useFakeDataProvider)) {
+    final service = InMemorySyncService(clock: ref.watch(clockProvider));
+    ref.onDispose(service.dispose);
+    return service;
+  }
+  return const LocalOnlySyncService();
+}
 
 /// `--dart-define=READ_DEMO=<FakeReadOutcome name>` picks what the fake
 /// reader returns (ok, partial, needsLogin, ruleError, unsupported,

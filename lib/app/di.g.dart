@@ -511,7 +511,7 @@ final class SyncServiceProvider
   }
 }
 
-String _$syncServiceHash() => r'9f9bd0f756a96ec83ae3cd1c29d33e30ffb40a51';
+String _$syncServiceHash() => r'326c9a5479dd7b5b7f19f24c80d1789f4aad578b';
 
 @ProviderFor(readerService)
 final readerServiceProvider = ReaderServiceProvider._();

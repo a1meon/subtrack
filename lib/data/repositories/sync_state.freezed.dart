@@ -56,13 +56,15 @@ extension SyncStatePatterns on SyncState {
 /// }
 /// ```
 
-@optionalTypeArgs TResult maybeMap<TResult extends Object?>({TResult Function( SyncSignedOut value)?  signedOut,TResult Function( SyncIdle value)?  idle,TResult Function( SyncSyncing value)?  syncing,TResult Function( SyncError value)?  error,TResult Function( SyncCloudUnavailable value)?  cloudUnavailable,required TResult orElse(),}){
+@optionalTypeArgs TResult maybeMap<TResult extends Object?>({TResult Function( SyncNotConfigured value)?  notConfigured,TResult Function( SyncSignedOut value)?  signedOut,TResult Function( SyncIdle value)?  idle,TResult Function( SyncSyncing value)?  syncing,TResult Function( SyncOffline value)?  offline,TResult Function( SyncError value)?  error,TResult Function( SyncCloudUnavailable value)?  cloudUnavailable,required TResult orElse(),}){
 final _that = this;
 switch (_that) {
-case SyncSignedOut() when signedOut != null:
+case SyncNotConfigured() when notConfigured != null:
+return notConfigured(_that);case SyncSignedOut() when signedOut != null:
 return signedOut(_that);case SyncIdle() when idle != null:
 return idle(_that);case SyncSyncing() when syncing != null:
-return syncing(_that);case SyncError() when error != null:
+return syncing(_that);case SyncOffline() when offline != null:
+return offline(_that);case SyncError() when error != null:
 return error(_that);case SyncCloudUnavailable() when cloudUnavailable != null:
 return cloudUnavailable(_that);case _:
   return orElse();
@@ -82,13 +84,15 @@ return cloudUnavailable(_that);case _:
 /// }
 /// ```
 
-@optionalTypeArgs TResult map<TResult extends Object?>({required TResult Function( SyncSignedOut value)  signedOut,required TResult Function( SyncIdle value)  idle,required TResult Function( SyncSyncing value)  syncing,required TResult Function( SyncError value)  error,required TResult Function( SyncCloudUnavailable value)  cloudUnavailable,}){
+@optionalTypeArgs TResult map<TResult extends Object?>({required TResult Function( SyncNotConfigured value)  notConfigured,required TResult Function( SyncSignedOut value)  signedOut,required TResult Function( SyncIdle value)  idle,required TResult Function( SyncSyncing value)  syncing,required TResult Function( SyncOffline value)  offline,required TResult Function( SyncError value)  error,required TResult Function( SyncCloudUnavailable value)  cloudUnavailable,}){
 final _that = this;
 switch (_that) {
-case SyncSignedOut():
+case SyncNotConfigured():
+return notConfigured(_that);case SyncSignedOut():
 return signedOut(_that);case SyncIdle():
 return idle(_that);case SyncSyncing():
-return syncing(_that);case SyncError():
+return syncing(_that);case SyncOffline():
+return offline(_that);case SyncError():
 return error(_that);case SyncCloudUnavailable():
 return cloudUnavailable(_that);}
 }
@@ -104,13 +108,15 @@ return cloudUnavailable(_that);}
 /// }
 /// ```
 
-@optionalTypeArgs TResult? mapOrNull<TResult extends Object?>({TResult? Function( SyncSignedOut value)?  signedOut,TResult? Function( SyncIdle value)?  idle,TResult? Function( SyncSyncing value)?  syncing,TResult? Function( SyncError value)?  error,TResult? Function( SyncCloudUnavailable value)?  cloudUnavailable,}){
+@optionalTypeArgs TResult? mapOrNull<TResult extends Object?>({TResult? Function( SyncNotConfigured value)?  notConfigured,TResult? Function( SyncSignedOut value)?  signedOut,TResult? Function( SyncIdle value)?  idle,TResult? Function( SyncSyncing value)?  syncing,TResult? Function( SyncOffline value)?  offline,TResult? Function( SyncError value)?  error,TResult? Function( SyncCloudUnavailable value)?  cloudUnavailable,}){
 final _that = this;
 switch (_that) {
-case SyncSignedOut() when signedOut != null:
+case SyncNotConfigured() when notConfigured != null:
+return notConfigured(_that);case SyncSignedOut() when signedOut != null:
 return signedOut(_that);case SyncIdle() when idle != null:
 return idle(_that);case SyncSyncing() when syncing != null:
-return syncing(_that);case SyncError() when error != null:
+return syncing(_that);case SyncOffline() when offline != null:
+return offline(_that);case SyncError() when error != null:
 return error(_that);case SyncCloudUnavailable() when cloudUnavailable != null:
 return cloudUnavailable(_that);case _:
   return null;
@@ -129,14 +135,16 @@ return cloudUnavailable(_that);case _:
 /// }
 /// ```
 
-@optionalTypeArgs TResult maybeWhen<TResult extends Object?>({TResult Function()?  signedOut,TResult Function()?  idle,TResult Function()?  syncing,TResult Function( String message)?  error,TResult Function()?  cloudUnavailable,required TResult orElse(),}) {final _that = this;
+@optionalTypeArgs TResult maybeWhen<TResult extends Object?>({TResult Function()?  notConfigured,TResult Function()?  signedOut,TResult Function( String email,  DateTime? lastSyncedAt)?  idle,TResult Function( String email,  DateTime? lastSyncedAt)?  syncing,TResult Function( String email,  DateTime? lastSyncedAt)?  offline,TResult Function( String email,  String message,  DateTime? lastSyncedAt)?  error,TResult Function( String email,  DateTime? lastSyncedAt)?  cloudUnavailable,required TResult orElse(),}) {final _that = this;
 switch (_that) {
-case SyncSignedOut() when signedOut != null:
+case SyncNotConfigured() when notConfigured != null:
+return notConfigured();case SyncSignedOut() when signedOut != null:
 return signedOut();case SyncIdle() when idle != null:
-return idle();case SyncSyncing() when syncing != null:
-return syncing();case SyncError() when error != null:
-return error(_that.message);case SyncCloudUnavailable() when cloudUnavailable != null:
-return cloudUnavailable();case _:
+return idle(_that.email,_that.lastSyncedAt);case SyncSyncing() when syncing != null:
+return syncing(_that.email,_that.lastSyncedAt);case SyncOffline() when offline != null:
+return offline(_that.email,_that.lastSyncedAt);case SyncError() when error != null:
+return error(_that.email,_that.message,_that.lastSyncedAt);case SyncCloudUnavailable() when cloudUnavailable != null:
+return cloudUnavailable(_that.email,_that.lastSyncedAt);case _:
   return orElse();
 
 }
@@ -154,14 +162,16 @@ return cloudUnavailable();case _:
 /// }
 /// ```
 
-@optionalTypeArgs TResult when<TResult extends Object?>({required TResult Function()  signedOut,required TResult Function()  idle,required TResult Function()  syncing,required TResult Function( String message)  error,required TResult Function()  cloudUnavailable,}) {final _that = this;
+@optionalTypeArgs TResult when<TResult extends Object?>({required TResult Function()  notConfigured,required TResult Function()  signedOut,required TResult Function( String email,  DateTime? lastSyncedAt)  idle,required TResult Function( String email,  DateTime? lastSyncedAt)  syncing,required TResult Function( String email,  DateTime? lastSyncedAt)  offline,required TResult Function( String email,  String message,  DateTime? lastSyncedAt)  error,required TResult Function( String email,  DateTime? lastSyncedAt)  cloudUnavailable,}) {final _that = this;
 switch (_that) {
-case SyncSignedOut():
+case SyncNotConfigured():
+return notConfigured();case SyncSignedOut():
 return signedOut();case SyncIdle():
-return idle();case SyncSyncing():
-return syncing();case SyncError():
-return error(_that.message);case SyncCloudUnavailable():
-return cloudUnavailable();}
+return idle(_that.email,_that.lastSyncedAt);case SyncSyncing():
+return syncing(_that.email,_that.lastSyncedAt);case SyncOffline():
+return offline(_that.email,_that.lastSyncedAt);case SyncError():
+return error(_that.email,_that.message,_that.lastSyncedAt);case SyncCloudUnavailable():
+return cloudUnavailable(_that.email,_that.lastSyncedAt);}
 }
 /// A variant of `when` that fallback to returning `null`
 ///
@@ -175,14 +185,16 @@ return cloudUnavailable();}
 /// }
 /// ```
 
-@optionalTypeArgs TResult? whenOrNull<TResult extends Object?>({TResult? Function()?  signedOut,TResult? Function()?  idle,TResult? Function()?  syncing,TResult? Function( String message)?  error,TResult? Function()?  cloudUnavailable,}) {final _that = this;
+@optionalTypeArgs TResult? whenOrNull<TResult extends Object?>({TResult? Function()?  notConfigured,TResult? Function()?  signedOut,TResult? Function( String email,  DateTime? lastSyncedAt)?  idle,TResult? Function( String email,  DateTime? lastSyncedAt)?  syncing,TResult? Function( String email,  DateTime? lastSyncedAt)?  offline,TResult? Function( String email,  String message,  DateTime? lastSyncedAt)?  error,TResult? Function( String email,  DateTime? lastSyncedAt)?  cloudUnavailable,}) {final _that = this;
 switch (_that) {
-case SyncSignedOut() when signedOut != null:
+case SyncNotConfigured() when notConfigured != null:
+return notConfigured();case SyncSignedOut() when signedOut != null:
 return signedOut();case SyncIdle() when idle != null:
-return idle();case SyncSyncing() when syncing != null:
-return syncing();case SyncError() when error != null:
-return error(_that.message);case SyncCloudUnavailable() when cloudUnavailable != null:
-return cloudUnavailable();case _:
+return idle(_that.email,_that.lastSyncedAt);case SyncSyncing() when syncing != null:
+return syncing(_that.email,_that.lastSyncedAt);case SyncOffline() when offline != null:
+return offline(_that.email,_that.lastSyncedAt);case SyncError() when error != null:
+return error(_that.email,_that.message,_that.lastSyncedAt);case SyncCloudUnavailable() when cloudUnavailable != null:
+return cloudUnavailable(_that.email,_that.lastSyncedAt);case _:
   return null;
 
 }
@@ -193,8 +205,40 @@ return cloudUnavailable();case _:
 /// @nodoc
 
 
-class SyncSignedOut implements SyncState {
-  const SyncSignedOut();
+class SyncNotConfigured extends SyncState {
+  const SyncNotConfigured(): super._();
+  
+
+
+
+
+
+
+@override
+bool operator ==(Object other) {
+    return identical(this, other) || (other.runtimeType == runtimeType&&other is SyncNotConfigured);
+}
+
+
+@override
+int get hashCode => runtimeType.hashCode;
+
+@override
+String toString() {
+    return 'SyncState.notConfigured()';
+}
+
+
+}
+
+
+
+
+/// @nodoc
+
+
+class SyncSignedOut extends SyncState {
+  const SyncSignedOut(): super._();
   
 
 
@@ -225,75 +269,223 @@ String toString() {
 /// @nodoc
 
 
-class SyncIdle implements SyncState {
-  const SyncIdle();
+class SyncIdle extends SyncState {
+  const SyncIdle({required this.email, this.lastSyncedAt}): super._();
   
 
+ final  String email;
+ final  DateTime? lastSyncedAt;
 
-
+/// Create a copy of SyncState
+/// with the given fields replaced by the non-null parameter values.
+@JsonKey(includeFromJson: false, includeToJson: false)
+@pragma('vm:prefer-inline')
+$SyncIdleCopyWith<SyncIdle> get copyWith => _$SyncIdleCopyWithImpl<SyncIdle>(this, _$identity);
 
 
 
 @override
 bool operator ==(Object other) {
-    return identical(this, other) || (other.runtimeType == runtimeType&&other is SyncIdle);
+    return identical(this, other) || (other.runtimeType == runtimeType&&other is SyncIdle&&(identical(other.email, email) || other.email == email)&&(identical(other.lastSyncedAt, lastSyncedAt) || other.lastSyncedAt == lastSyncedAt));
 }
 
 
 @override
-int get hashCode => runtimeType.hashCode;
+int get hashCode {
+    return Object.hash(runtimeType,email,lastSyncedAt);
+}
 
 @override
 String toString() {
-    return 'SyncState.idle()';
+    return 'SyncState.idle(email: $email, lastSyncedAt: $lastSyncedAt)';
 }
 
 
 }
 
+/// @nodoc
+abstract mixin class $SyncIdleCopyWith<$Res> implements $SyncStateCopyWith<$Res> {
+  factory $SyncIdleCopyWith(SyncIdle value, $Res Function(SyncIdle) _then) = _$SyncIdleCopyWithImpl;
+@useResult
+$Res call({
+ String email, DateTime? lastSyncedAt
+});
 
 
+
+
+}
+/// @nodoc
+class _$SyncIdleCopyWithImpl<$Res>
+    implements $SyncIdleCopyWith<$Res> {
+  _$SyncIdleCopyWithImpl(this._self, this._then);
+
+  final SyncIdle _self;
+  final $Res Function(SyncIdle) _then;
+
+/// Create a copy of SyncState
+/// with the given fields replaced by the non-null parameter values.
+@pragma('vm:prefer-inline') $Res call({Object? email = null,Object? lastSyncedAt = freezed,}) {
+  return _then(SyncIdle(
+email: null == email ? _self.email : email // ignore: cast_nullable_to_non_nullable
+as String,lastSyncedAt: freezed == lastSyncedAt ? _self.lastSyncedAt : lastSyncedAt // ignore: cast_nullable_to_non_nullable
+as DateTime?,
+  ));
+}
+
+
+}
 
 /// @nodoc
 
 
-class SyncSyncing implements SyncState {
-  const SyncSyncing();
+class SyncSyncing extends SyncState {
+  const SyncSyncing({required this.email, this.lastSyncedAt}): super._();
   
 
+ final  String email;
+ final  DateTime? lastSyncedAt;
 
-
+/// Create a copy of SyncState
+/// with the given fields replaced by the non-null parameter values.
+@JsonKey(includeFromJson: false, includeToJson: false)
+@pragma('vm:prefer-inline')
+$SyncSyncingCopyWith<SyncSyncing> get copyWith => _$SyncSyncingCopyWithImpl<SyncSyncing>(this, _$identity);
 
 
 
 @override
 bool operator ==(Object other) {
-    return identical(this, other) || (other.runtimeType == runtimeType&&other is SyncSyncing);
+    return identical(this, other) || (other.runtimeType == runtimeType&&other is SyncSyncing&&(identical(other.email, email) || other.email == email)&&(identical(other.lastSyncedAt, lastSyncedAt) || other.lastSyncedAt == lastSyncedAt));
 }
 
 
 @override
-int get hashCode => runtimeType.hashCode;
+int get hashCode {
+    return Object.hash(runtimeType,email,lastSyncedAt);
+}
 
 @override
 String toString() {
-    return 'SyncState.syncing()';
+    return 'SyncState.syncing(email: $email, lastSyncedAt: $lastSyncedAt)';
 }
 
 
 }
 
+/// @nodoc
+abstract mixin class $SyncSyncingCopyWith<$Res> implements $SyncStateCopyWith<$Res> {
+  factory $SyncSyncingCopyWith(SyncSyncing value, $Res Function(SyncSyncing) _then) = _$SyncSyncingCopyWithImpl;
+@useResult
+$Res call({
+ String email, DateTime? lastSyncedAt
+});
 
 
+
+
+}
+/// @nodoc
+class _$SyncSyncingCopyWithImpl<$Res>
+    implements $SyncSyncingCopyWith<$Res> {
+  _$SyncSyncingCopyWithImpl(this._self, this._then);
+
+  final SyncSyncing _self;
+  final $Res Function(SyncSyncing) _then;
+
+/// Create a copy of SyncState
+/// with the given fields replaced by the non-null parameter values.
+@pragma('vm:prefer-inline') $Res call({Object? email = null,Object? lastSyncedAt = freezed,}) {
+  return _then(SyncSyncing(
+email: null == email ? _self.email : email // ignore: cast_nullable_to_non_nullable
+as String,lastSyncedAt: freezed == lastSyncedAt ? _self.lastSyncedAt : lastSyncedAt // ignore: cast_nullable_to_non_nullable
+as DateTime?,
+  ));
+}
+
+
+}
 
 /// @nodoc
 
 
-class SyncError implements SyncState {
-  const SyncError(this.message);
+class SyncOffline extends SyncState {
+  const SyncOffline({required this.email, this.lastSyncedAt}): super._();
   
 
+ final  String email;
+ final  DateTime? lastSyncedAt;
+
+/// Create a copy of SyncState
+/// with the given fields replaced by the non-null parameter values.
+@JsonKey(includeFromJson: false, includeToJson: false)
+@pragma('vm:prefer-inline')
+$SyncOfflineCopyWith<SyncOffline> get copyWith => _$SyncOfflineCopyWithImpl<SyncOffline>(this, _$identity);
+
+
+
+@override
+bool operator ==(Object other) {
+    return identical(this, other) || (other.runtimeType == runtimeType&&other is SyncOffline&&(identical(other.email, email) || other.email == email)&&(identical(other.lastSyncedAt, lastSyncedAt) || other.lastSyncedAt == lastSyncedAt));
+}
+
+
+@override
+int get hashCode {
+    return Object.hash(runtimeType,email,lastSyncedAt);
+}
+
+@override
+String toString() {
+    return 'SyncState.offline(email: $email, lastSyncedAt: $lastSyncedAt)';
+}
+
+
+}
+
+/// @nodoc
+abstract mixin class $SyncOfflineCopyWith<$Res> implements $SyncStateCopyWith<$Res> {
+  factory $SyncOfflineCopyWith(SyncOffline value, $Res Function(SyncOffline) _then) = _$SyncOfflineCopyWithImpl;
+@useResult
+$Res call({
+ String email, DateTime? lastSyncedAt
+});
+
+
+
+
+}
+/// @nodoc
+class _$SyncOfflineCopyWithImpl<$Res>
+    implements $SyncOfflineCopyWith<$Res> {
+  _$SyncOfflineCopyWithImpl(this._self, this._then);
+
+  final SyncOffline _self;
+  final $Res Function(SyncOffline) _then;
+
+/// Create a copy of SyncState
+/// with the given fields replaced by the non-null parameter values.
+@pragma('vm:prefer-inline') $Res call({Object? email = null,Object? lastSyncedAt = freezed,}) {
+  return _then(SyncOffline(
+email: null == email ? _self.email : email // ignore: cast_nullable_to_non_nullable
+as String,lastSyncedAt: freezed == lastSyncedAt ? _self.lastSyncedAt : lastSyncedAt // ignore: cast_nullable_to_non_nullable
+as DateTime?,
+  ));
+}
+
+
+}
+
+/// @nodoc
+
+
+class SyncError extends SyncState {
+  const SyncError({required this.email, required this.message, this.lastSyncedAt}): super._();
+  
+
+ final  String email;
  final  String message;
+ final  DateTime? lastSyncedAt;
 
 /// Create a copy of SyncState
 /// with the given fields replaced by the non-null parameter values.
@@ -305,18 +497,18 @@ $SyncErrorCopyWith<SyncError> get copyWith => _$SyncErrorCopyWithImpl<SyncError>
 
 @override
 bool operator ==(Object other) {
-    return identical(this, other) || (other.runtimeType == runtimeType&&other is SyncError&&(identical(other.message, message) || other.message == message));
+    return identical(this, other) || (other.runtimeType == runtimeType&&other is SyncError&&(identical(other.email, email) || other.email == email)&&(identical(other.message, message) || other.message == message)&&(identical(other.lastSyncedAt, lastSyncedAt) || other.lastSyncedAt == lastSyncedAt));
 }
 
 
 @override
 int get hashCode {
-    return Object.hash(runtimeType,message);
+    return Object.hash(runtimeType,email,message,lastSyncedAt);
 }
 
 @override
 String toString() {
-    return 'SyncState.error(message: $message)';
+    return 'SyncState.error(email: $email, message: $message, lastSyncedAt: $lastSyncedAt)';
 }
 
 
@@ -327,7 +519,7 @@ abstract mixin class $SyncErrorCopyWith<$Res> implements $SyncStateCopyWith<$Res
   factory $SyncErrorCopyWith(SyncError value, $Res Function(SyncError) _then) = _$SyncErrorCopyWithImpl;
 @useResult
 $Res call({
- String message
+ String email, String message, DateTime? lastSyncedAt
 });
 
 
@@ -344,10 +536,12 @@ class _$SyncErrorCopyWithImpl<$Res>
 
 /// Create a copy of SyncState
 /// with the given fields replaced by the non-null parameter values.
-@pragma('vm:prefer-inline') $Res call({Object? message = null,}) {
+@pragma('vm:prefer-inline') $Res call({Object? email = null,Object? message = null,Object? lastSyncedAt = freezed,}) {
   return _then(SyncError(
-null == message ? _self.message : message // ignore: cast_nullable_to_non_nullable
-as String,
+email: null == email ? _self.email : email // ignore: cast_nullable_to_non_nullable
+as String,message: null == message ? _self.message : message // ignore: cast_nullable_to_non_nullable
+as String,lastSyncedAt: freezed == lastSyncedAt ? _self.lastSyncedAt : lastSyncedAt // ignore: cast_nullable_to_non_nullable
+as DateTime?,
   ));
 }
 
@@ -357,33 +551,71 @@ as String,
 /// @nodoc
 
 
-class SyncCloudUnavailable implements SyncState {
-  const SyncCloudUnavailable();
+class SyncCloudUnavailable extends SyncState {
+  const SyncCloudUnavailable({required this.email, this.lastSyncedAt}): super._();
   
 
+ final  String email;
+ final  DateTime? lastSyncedAt;
 
-
+/// Create a copy of SyncState
+/// with the given fields replaced by the non-null parameter values.
+@JsonKey(includeFromJson: false, includeToJson: false)
+@pragma('vm:prefer-inline')
+$SyncCloudUnavailableCopyWith<SyncCloudUnavailable> get copyWith => _$SyncCloudUnavailableCopyWithImpl<SyncCloudUnavailable>(this, _$identity);
 
 
 
 @override
 bool operator ==(Object other) {
-    return identical(this, other) || (other.runtimeType == runtimeType&&other is SyncCloudUnavailable);
+    return identical(this, other) || (other.runtimeType == runtimeType&&other is SyncCloudUnavailable&&(identical(other.email, email) || other.email == email)&&(identical(other.lastSyncedAt, lastSyncedAt) || other.lastSyncedAt == lastSyncedAt));
 }
 
 
 @override
-int get hashCode => runtimeType.hashCode;
+int get hashCode {
+    return Object.hash(runtimeType,email,lastSyncedAt);
+}
 
 @override
 String toString() {
-    return 'SyncState.cloudUnavailable()';
+    return 'SyncState.cloudUnavailable(email: $email, lastSyncedAt: $lastSyncedAt)';
 }
 
 
 }
 
+/// @nodoc
+abstract mixin class $SyncCloudUnavailableCopyWith<$Res> implements $SyncStateCopyWith<$Res> {
+  factory $SyncCloudUnavailableCopyWith(SyncCloudUnavailable value, $Res Function(SyncCloudUnavailable) _then) = _$SyncCloudUnavailableCopyWithImpl;
+@useResult
+$Res call({
+ String email, DateTime? lastSyncedAt
+});
 
 
+
+
+}
+/// @nodoc
+class _$SyncCloudUnavailableCopyWithImpl<$Res>
+    implements $SyncCloudUnavailableCopyWith<$Res> {
+  _$SyncCloudUnavailableCopyWithImpl(this._self, this._then);
+
+  final SyncCloudUnavailable _self;
+  final $Res Function(SyncCloudUnavailable) _then;
+
+/// Create a copy of SyncState
+/// with the given fields replaced by the non-null parameter values.
+@pragma('vm:prefer-inline') $Res call({Object? email = null,Object? lastSyncedAt = freezed,}) {
+  return _then(SyncCloudUnavailable(
+email: null == email ? _self.email : email // ignore: cast_nullable_to_non_nullable
+as String,lastSyncedAt: freezed == lastSyncedAt ? _self.lastSyncedAt : lastSyncedAt // ignore: cast_nullable_to_non_nullable
+as DateTime?,
+  ));
+}
+
+
+}
 
 // dart format on
