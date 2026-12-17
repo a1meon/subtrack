@@ -1,6 +1,15 @@
 import '../../data/repositories/sync_auth_exception.dart';
 import '../../shared/widgets/app_banner.dart';
 
+/// Fallback copy when [SyncError.message] is empty or whitespace-only.
+const defaultSyncErrorMessage = '同步失败，请稍后重试';
+
+/// Returns trimmed [message] when non-empty, otherwise [defaultSyncErrorMessage].
+String resolveSyncErrorMessage(String? message) {
+  final trimmed = message?.trim() ?? '';
+  return trimmed.isEmpty ? defaultSyncErrorMessage : trimmed;
+}
+
 /// User-facing Chinese presentation for a [SyncAuthException].
 class SyncAuthErrorPresentation {
   const SyncAuthErrorPresentation({

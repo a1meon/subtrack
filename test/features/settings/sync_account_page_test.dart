@@ -220,14 +220,17 @@ void main() {
           'alice@example.com',
         );
 
-        // Rate limited with retryAfter.
+        // Rate limited with retryAfter (starts cooldown without nested setState).
         service.nextSendError = const SyncAuthException(
           SyncAuthErrorKind.rateLimited,
           retryAfter: Duration(seconds: 45),
         );
         await tester.tap(find.byKey(const ValueKey('sync_send_otp_button')));
-        await tester.pumpAndSettle();
+        await tester.pump();
+        expect(tester.takeException(), isNull);
         expect(find.text('发送过于频繁，请 45 秒后再试。'), findsOneWidget);
+        await tester.pump(const Duration(seconds: 1));
+        expect(tester.takeException(), isNull);
 
         // Network failure with retry succeeds on retry.
         service.nextSendError = const SyncAuthException(
@@ -323,6 +326,39 @@ void main() {
         await tester.pumpAndSettle();
         expect(find.text('已同步'), findsWidgets);
         expect(find.text('刚刚'), findsOneWidget);
+      },
+    );
+
+    testWidgets(
+      'SyncError with empty or blank message falls back to default copy',
+      (tester) async {
+        final service = InMemorySyncService(
+          clock: FixedClock(testNow),
+          latency: Duration.zero,
+          initialState: SyncState.error(
+            email: 'alice@example.com',
+            message: '   ',
+            lastSyncedAt: testNow,
+          ),
+        );
+        addTearDown(service.dispose);
+
+        await pumpApp(
+          tester,
+          location: '/settings/sync',
+          overrides: [syncServiceProvider.overrideWithValue(service)],
+        );
+        expect(find.text('同步失败，请稍后重试'), findsOneWidget);
+
+        service.emitState(
+          SyncState.error(
+            email: 'alice@example.com',
+            message: '',
+            lastSyncedAt: testNow,
+          ),
+        );
+        await tester.pumpAndSettle();
+        expect(find.text('同步失败，请稍后重试'), findsOneWidget);
       },
     );
 
@@ -434,6 +470,30 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('刚刚同步'), findsOneWidget);
     });
+
+    testWidgets(
+      'Home error banner falls back cleanly when SyncError.message is blank',
+      (tester) async {
+        final service = InMemorySyncService(
+          clock: FixedClock(testNow),
+          latency: Duration.zero,
+          initialState: SyncState.error(
+            email: 'alice@example.com',
+            message: '   ',
+            lastSyncedAt: DateTime(2026, 12, 17, 9, 0),
+          ),
+        );
+        addTearDown(service.dispose);
+
+        await pumpApp(
+          tester,
+          overrides: [syncServiceProvider.overrideWithValue(service)],
+        );
+
+        expect(find.text('同步失败，请稍后重试'), findsOneWidget);
+        expect(find.textContaining('同步失败：'), findsNothing);
+      },
+    );
   });
 
   group('Responsive, dark theme, and text scale', () {

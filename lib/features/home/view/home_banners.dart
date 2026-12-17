@@ -10,6 +10,7 @@ import '../../../domain/entities/read_status.dart';
 import '../../../domain/entities/subscription_view.dart';
 import '../../../shared/widgets/app_banner.dart';
 import '../../settings/reminder_controller.dart';
+import '../../settings/sync_error_copy.dart';
 import '../home_controller.dart';
 
 /// Page-top banners (docs/design/04 §1 point 2, 02 §10): notifications
@@ -50,7 +51,9 @@ class HomeBanners extends ConsumerWidget {
       if (sync case SyncError(:final message))
         AppBanner(
           tone: BannerTone.danger,
-          message: '同步失败：$message',
+          message: message.trim().isEmpty
+              ? defaultSyncErrorMessage
+              : '同步失败：${message.trim()}',
           actionLabel: '重试',
           onAction: () => ref.read(syncServiceProvider).syncNow(),
         ),

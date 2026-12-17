@@ -1,4 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:subtrack/features/settings/sync_error_copy.dart';
 import 'package:subtrack/features/settings/sync_format.dart';
 import 'package:subtrack/features/settings/sync_validation.dart';
 
@@ -65,6 +66,15 @@ void main() {
         formatLastSyncedCompact(DateTime(2026, 12, 17, 9, 0), now),
         '上次同步 今天 09:00',
       );
+    });
+  });
+
+  group('sync_error_copy', () {
+    test('resolveSyncErrorMessage falls back on null or blank messages', () {
+      expect(resolveSyncErrorMessage(null), defaultSyncErrorMessage);
+      expect(resolveSyncErrorMessage(''), defaultSyncErrorMessage);
+      expect(resolveSyncErrorMessage('   \n\t '), defaultSyncErrorMessage);
+      expect(resolveSyncErrorMessage('  鉴权失败  '), '鉴权失败');
     });
   });
 }

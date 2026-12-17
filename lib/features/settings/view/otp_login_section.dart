@@ -53,13 +53,17 @@ class _OtpLoginSectionState extends ConsumerState<OtpLoginSection> {
     super.dispose();
   }
 
-  void _startCooldown(int seconds) {
+  /// Updates [_resendSeconds] and (re)starts [_cooldownTimer] without calling
+  /// [setState] itself. Callers must invoke this inside an enclosing
+  /// [setState] so all state changes commit in a single frame.
+  void _beginCooldownInState(int seconds) {
     _cooldownTimer?.cancel();
+    _cooldownTimer = null;
     if (seconds <= 0) {
-      setState(() => _resendSeconds = 0);
+      _resendSeconds = 0;
       return;
     }
-    setState(() => _resendSeconds = seconds);
+    _resendSeconds = seconds;
     _cooldownTimer = Timer.periodic(const Duration(seconds: 1), (timer) {
       if (!mounted) {
         timer.cancel();
@@ -67,6 +71,7 @@ class _OtpLoginSectionState extends ConsumerState<OtpLoginSection> {
       }
       if (_resendSeconds <= 1) {
         timer.cancel();
+        _cooldownTimer = null;
         setState(() => _resendSeconds = 0);
       } else {
         setState(() => _resendSeconds -= 1);
@@ -96,7 +101,7 @@ class _OtpLoginSectionState extends ConsumerState<OtpLoginSection> {
     if (error.kind == SyncAuthErrorKind.rateLimited) {
       final retrySeconds = error.retryAfter?.inSeconds ?? 0;
       if (retrySeconds > _resendSeconds) {
-        _startCooldown(retrySeconds);
+        _beginCooldownInState(retrySeconds);
       }
     }
     _bannerMessage = presentation.message;
@@ -129,8 +134,8 @@ class _OtpLoginSectionState extends ConsumerState<OtpLoginSection> {
         _sendingCode = false;
         _codeSent = true;
         _codeController.clear();
+        _beginCooldownInState(_defaultResendCooldownSeconds);
       });
-      _startCooldown(_defaultResendCooldownSeconds);
       _codeFocus.requestFocus();
       showToast(context, '验证码已发送至 $email');
     } on SyncAuthException catch (e) {
@@ -180,6 +185,7 @@ class _OtpLoginSectionState extends ConsumerState<OtpLoginSection> {
       await ref.read(syncServiceProvider).verifyOtp(email, code);
       if (!mounted) return;
       _cooldownTimer?.cancel();
+      _cooldownTimer = null;
       setState(() {
         _resendSeconds = 0;
         _codeSent = false;
@@ -208,6 +214,7 @@ class _OtpLoginSectionState extends ConsumerState<OtpLoginSection> {
 
   void _changeEmail() {
     _cooldownTimer?.cancel();
+    _cooldownTimer = null;
     setState(() {
       _resendSeconds = 0;
       _codeSent = false;

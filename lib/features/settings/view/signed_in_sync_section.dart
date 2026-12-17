@@ -4,6 +4,7 @@ import '../../../app/theme/app_tokens.dart';
 import '../../../shared/widgets/app_button.dart';
 import '../../../shared/widgets/grouped_section.dart';
 import '../../../shared/widgets/local_only_badge.dart';
+import '../sync_error_copy.dart';
 import 'sync_status_card.dart';
 
 /// Signed-in cloud sync status and controls (docs/design/04 §7, F6).
@@ -115,7 +116,7 @@ class SignedInSyncSection extends StatelessWidget {
     if (errorMessage != null) {
       return SyncStatusCard(
         title: '同步失败',
-        subtitle: errorMessage!,
+        subtitle: resolveSyncErrorMessage(errorMessage),
         tone: SyncCardTone.danger,
         icon: Icons.error_outline_rounded,
         actionLabel: '重试同步',
