@@ -5,7 +5,7 @@
 - 架构：[docs/architecture.md](docs/architecture.md)
 - 设计规范：[docs/design/](docs/design/README.md)
 
-当前是骨架（架构任务 A0）：页面都是占位，数据来自 `InMemory*` 假实现，领域算法（任务 A1）与后端实现（B1–B6）尚未完成。
+当前状态：页面仍是占位（前端任务进行中）。领域算法（A1）、本地 drift 数据库（B1）、本地通知（B4）、`session_webview` 原生插件（B5）已实现；云同步（B2/B3）和读取规则（B6）仍是 `InMemory*` 假实现。
 
 ## 环境
 
@@ -53,6 +53,20 @@ cd plugins/session_webview && dart run pigeon --input pigeon/messages.dart && da
 ```sh
 dart format --output=none --set-exit-if-changed .
 flutter analyze
+```
+
+## 测试
+
+```sh
+flutter test                       # 单元测试（领域、drift 仓储、提醒、日志脱敏）
+cd plugins/session_webview && flutter test
+```
+
+`session_webview` 原生集成测试（需联网，访问 httpbin.org；本机 `flutter test -d macos` 若报 "Failed to foreground app"，改用 `flutter run`）：
+
+```sh
+cd plugins/session_webview/example
+flutter run -d macos integration_test/session_webview_test.dart
 ```
 
 ## 编译
