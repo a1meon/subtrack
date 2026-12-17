@@ -377,7 +377,7 @@ class ReadUnsupported extends ReadResult {}
 ## 8. 通知调度（ReminderScheduler）
 
 - 插件：`flutter_local_notifications` + `timezone`，`zonedSchedule`，`AndroidScheduleMode.inexactAllowWhileIdle`（以后 Android 用）。
-- 提醒设置是**设备级**（存本机，不同步）：时间点（提前 3 天 ✓、提前 1 天 ✓、当天 ✗）、每天几点（默认 09:00，设备本地时区）、"已暂停/已关自动续费的订阅不提醒"开关。订阅的 `reminderOffsets` 不为空时覆盖时间点。
+- 提醒设置是**设备级**（存本机，不同步）：时间点（提前 3 天 ✓、提前 1 天 ✓、当天 ✗）、每天几点（默认 09:00，设备本地时区）、"已暂停的订阅不提醒"开关（默认开；关闭了自动续费的订阅照常提醒）。订阅的 `reminderOffsets` 不为空时覆盖时间点。
 - 每条活动订阅按时间点生成提醒项 `(subscription, offsetDays, fireAt)`，时间已过的丢弃。
 - **同一时刻多条合并**：同一 `fireAt` 的提醒项合并成一条通知（"今天有 3 个订阅即将到期，共 $60.00"，金额按币种）。通知 ID = `hash(fireAt, 排序后的 subscriptionId 列表)` 取 31 位正整数；每次重排先全部取消再排，所以不需要逐条可取消。
 - 通知操作（iOS/macOS notification category）：「已续费」→ 续费一期；「稍后提醒」→ 明天同一时间再排一条单次通知。点击通知 → 深链到该订阅的平台详情（合并通知 → 首页）。
@@ -571,3 +571,4 @@ abstract interface class ReminderService {
 6. 最低系统版本 iOS 17、macOS 14。
 7. 第一阶段平台图标只用字母图标（monogram + 品牌色），`iconUrl` 留空；用户自选图片只存本机，不同步；自选 emoji 随自建平台同步。
 8. 与设计规范 docs/design 对齐（2026-12-17）：读取结果与手动值冲突时不静默覆盖；提醒设置为设备级；同一时刻多条提醒合并；没有推送时所有设备都会提醒。
+9. 关闭了自动续费的订阅照常提醒，只有已暂停的订阅默认不提醒（研发团队PM，2026-12-17）。
