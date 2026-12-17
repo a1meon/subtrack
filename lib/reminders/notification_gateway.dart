@@ -32,6 +32,10 @@ abstract interface class NotificationGateway {
 
   Future<void> cancelAll();
 
+  /// How many notifications the OS currently holds as pending (scheduled,
+  /// not yet delivered). iOS keeps at most 64; we schedule at most 60.
+  Future<int> pendingCount();
+
   /// Schedules a one-shot notification at [fireAt] (an absolute instant).
   Future<void> schedule({
     required int id,

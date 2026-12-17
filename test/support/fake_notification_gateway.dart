@@ -24,6 +24,9 @@ class FakeGateway implements NotificationGateway {
   Future<bool> requestPermission() async => permission;
 
   @override
+  Future<int> pendingCount() async => scheduled.length;
+
+  @override
   Future<void> cancelAll() async {
     cancelAllCalls++;
     scheduled.clear();

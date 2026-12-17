@@ -113,6 +113,13 @@ class ReminderScheduler implements ReminderService {
   @override
   Future<bool> ensurePermission() => _gateway.requestPermission();
 
+  /// Pending notifications as reported by the OS (acceptance check for the
+  /// 60 limit, §8). Waits for a reschedule in progress first.
+  Future<int> pendingNotificationCount() async {
+    await _queue;
+    return _gateway.pendingCount();
+  }
+
   @override
   Future<void> rescheduleAll() {
     final run = _queue.then((_) => _reschedule());

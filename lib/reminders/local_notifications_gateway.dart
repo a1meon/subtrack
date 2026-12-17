@@ -104,6 +104,10 @@ class LocalNotificationsGateway implements NotificationGateway {
   Future<void> cancelAll() => _plugin.cancelAll();
 
   @override
+  Future<int> pendingCount() async =>
+      (await _plugin.pendingNotificationRequests()).length;
+
+  @override
   Future<void> schedule({
     required int id,
     required DateTime fireAt,
