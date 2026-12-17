@@ -1,7 +1,6 @@
 import 'dart:async';
 
 import 'package:flutter/services.dart';
-import 'package:flutter/widgets.dart';
 import 'package:riverpod_annotation/riverpod_annotation.dart';
 
 import '../data/local/app_database.dart';
@@ -14,7 +13,13 @@ import '../data/local/platform_catalog_loader.dart';
 import '../data/local/session_webview_cleaner.dart';
 import '../data/repositories/account_repository.dart';
 import '../data/repositories/cost_summary_service.dart';
+import '../data/repositories/in_memory/in_memory_account_repository.dart';
+import '../data/repositories/in_memory/in_memory_cost_summary_service.dart';
+import '../data/repositories/in_memory/in_memory_platform_repository.dart';
 import '../data/repositories/in_memory/in_memory_reader_service.dart';
+import '../data/repositories/in_memory/in_memory_reminder_service.dart';
+import '../data/repositories/in_memory/in_memory_store.dart';
+import '../data/repositories/in_memory/in_memory_subscription_repository.dart';
 import '../data/repositories/in_memory/in_memory_sync_service.dart';
 import '../data/repositories/platform_repository.dart';
 import '../data/repositories/reader_service.dart';
@@ -25,17 +30,31 @@ import '../domain/services/clock.dart';
 import '../domain/services/system_clock.dart';
 import '../reminders/local_notifications_gateway.dart';
 import '../reminders/reminder_scheduler.dart';
-import '../shared/app_logger.dart';
+import 'backend_lifecycle.dart';
+import 'env.dart';
 
 part 'di.g.dart';
 
 // Dependency injection (docs/architecture.md §13). The UI depends only on
 // the interface-typed providers. Local data (B1) and reminders (B4) use the
-// real implementations; sync (B2/B3) and the reader (B6) are still the
-// InMemory* fakes. Widget tests override providers with fakes.
+// real implementations unless `--dart-define=SUBTRACK_FAKE_DATA=true`;
+// sync (B2/B3) and the reader (B6) are still the InMemory* fakes.
 
 @Riverpod(keepAlive: true)
 Clock clock(Ref ref) => const SystemClock();
+
+/// `--dart-define=SUBTRACK_FAKE_DATA=true` (see [AppEnv.useFakeData]);
+/// widget tests override it with `true`.
+@Riverpod(keepAlive: true)
+bool useFakeData(Ref ref) => AppEnv.useFakeData;
+
+/// Shared state of the in-memory fakes (fake-data mode only).
+@Riverpod(keepAlive: true)
+InMemoryStore inMemoryStore(Ref ref) {
+  final store = InMemoryStore(clock: ref.watch(clockProvider));
+  ref.onDispose(store.dispose);
+  return store;
+}
 
 @Riverpod(keepAlive: true)
 AppDatabase appDatabase(Ref ref) {
@@ -45,14 +64,19 @@ AppDatabase appDatabase(Ref ref) {
 }
 
 @Riverpod(keepAlive: true)
-PlatformRepository platformRepository(Ref ref) => DriftPlatformRepository(
-  db: ref.watch(appDatabaseProvider),
-  loadBuiltIns: () async => [
-    for (final e in await const PlatformCatalogLoader().load(rootBundle))
-      e.toPlatform(),
-  ],
-  clock: ref.watch(clockProvider),
-);
+PlatformRepository platformRepository(Ref ref) {
+  if (ref.watch(useFakeDataProvider)) {
+    return InMemoryPlatformRepository(ref.watch(inMemoryStoreProvider));
+  }
+  return DriftPlatformRepository(
+    db: ref.watch(appDatabaseProvider),
+    loadBuiltIns: () async => [
+      for (final e in await const PlatformCatalogLoader().load(rootBundle))
+        e.toPlatform(),
+    ],
+    clock: ref.watch(clockProvider),
+  );
+}
 
 @Riverpod(keepAlive: true)
 DriftAccountRepository driftAccountRepository(Ref ref) =>
@@ -63,8 +87,9 @@ DriftAccountRepository driftAccountRepository(Ref ref) =>
     );
 
 @Riverpod(keepAlive: true)
-AccountRepository accountRepository(Ref ref) =>
-    ref.watch(driftAccountRepositoryProvider);
+AccountRepository accountRepository(Ref ref) => ref.watch(useFakeDataProvider)
+    ? InMemoryAccountRepository(ref.watch(inMemoryStoreProvider))
+    : ref.watch(driftAccountRepositoryProvider);
 
 @Riverpod(keepAlive: true)
 DriftSubscriptionRepository driftSubscriptionRepository(Ref ref) =>
@@ -76,11 +101,14 @@ DriftSubscriptionRepository driftSubscriptionRepository(Ref ref) =>
 
 @Riverpod(keepAlive: true)
 SubscriptionRepository subscriptionRepository(Ref ref) =>
-    ref.watch(driftSubscriptionRepositoryProvider);
+    ref.watch(useFakeDataProvider)
+    ? InMemorySubscriptionRepository(ref.watch(inMemoryStoreProvider))
+    : ref.watch(driftSubscriptionRepositoryProvider);
 
 @Riverpod(keepAlive: true)
-CostSummaryService costSummaryService(Ref ref) =>
-    DriftCostSummaryService(ref.watch(driftSubscriptionRepositoryProvider));
+CostSummaryService costSummaryService(Ref ref) => ref.watch(useFakeDataProvider)
+    ? InMemoryCostSummaryService(ref.watch(inMemoryStoreProvider))
+    : DriftCostSummaryService(ref.watch(driftSubscriptionRepositoryProvider));
 
 @Riverpod(keepAlive: true)
 SyncService syncService(Ref ref) => InMemorySyncService();
@@ -105,52 +133,26 @@ ReminderScheduler reminderScheduler(Ref ref) {
 }
 
 @Riverpod(keepAlive: true)
-ReminderService reminderService(Ref ref) =>
-    ref.watch(reminderSchedulerProvider);
+ReminderService reminderService(Ref ref) => ref.watch(useFakeDataProvider)
+    ? InMemoryReminderService()
+    : ref.watch(reminderSchedulerProvider);
 
-/// Back-end housekeeping (§3.2, §5, §8): on launch and on every return to
-/// the foreground roll overdue subscriptions forward, purge old soft
-/// deletes and reschedule reminders. Read once from `main`.
+/// Back-end housekeeping (see [BackendLifecycle]); null on fake data.
+/// Read once from `main`.
 @Riverpod(keepAlive: true)
-BackendLifecycle backendLifecycle(Ref ref) {
+BackendLifecycle? backendLifecycle(Ref ref) {
+  if (ref.watch(useFakeDataProvider)) return null;
+  final subscriptions = ref.watch(driftSubscriptionRepositoryProvider);
+  final reminders = ref.watch(reminderSchedulerProvider);
   final lifecycle = BackendLifecycle(
-    subscriptions: ref.watch(driftSubscriptionRepositoryProvider),
-    reminders: ref.watch(reminderSchedulerProvider),
+    rollOverdue: () async {
+      await subscriptions.rollOverdue();
+    },
+    purgeDeleted: subscriptions.purgeDeleted,
+    startReminders: reminders.start,
+    rescheduleAll: reminders.rescheduleAll,
   );
   ref.onDispose(lifecycle.dispose);
   unawaited(lifecycle.start());
   return lifecycle;
-}
-
-/// See [backendLifecycle].
-class BackendLifecycle {
-  BackendLifecycle({required this._subscriptions, required this._reminders});
-
-  final DriftSubscriptionRepository _subscriptions;
-  final ReminderScheduler _reminders;
-  AppLifecycleListener? _listener;
-
-  Future<void> start() async {
-    _listener = AppLifecycleListener(onResume: () => unawaited(_refresh()));
-    await _guard(() async {
-      await _subscriptions.rollOverdue();
-      await _subscriptions.purgeDeleted();
-      await _reminders.start();
-    });
-  }
-
-  Future<void> _refresh() => _guard(() async {
-    await _subscriptions.rollOverdue();
-    await _reminders.rescheduleAll();
-  });
-
-  Future<void> _guard(Future<void> Function() body) async {
-    try {
-      await body();
-    } on Object catch (e) {
-      appLogger.e('Back-end housekeeping failed: $e');
-    }
-  }
-
-  void dispose() => _listener?.dispose();
 }

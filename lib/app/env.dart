@@ -9,6 +9,11 @@ abstract final class AppEnv {
     'SUPABASE_ANON_KEY',
   );
 
+  /// `--dart-define=SUBTRACK_FAKE_DATA=true` runs on the in-memory fakes
+  /// (sample data, nothing persisted, no notifications) instead of the
+  /// local database. For UI development and screenshots.
+  static const bool useFakeData = bool.fromEnvironment('SUBTRACK_FAKE_DATA');
+
   static bool get hasSupabase =>
       supabaseUrl.isNotEmpty && supabaseAnonKey.isNotEmpty;
 }

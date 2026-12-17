@@ -30,6 +30,7 @@ Future<ProviderContainer> pumpApp(
   final container = ProviderContainer(
     overrides: [
       clockProvider.overrideWithValue(clock),
+      useFakeDataProvider.overrideWithValue(true),
       inMemoryStoreProvider.overrideWith((ref) {
         final store = InMemoryStore(clock: clock, seed: seed);
         ref.onDispose(store.dispose);

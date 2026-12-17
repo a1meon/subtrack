@@ -5,7 +5,7 @@
 - 架构：[docs/architecture.md](docs/architecture.md)
 - 设计规范：[docs/design/](docs/design/README.md)
 
-当前状态：页面仍是占位（前端任务进行中）。领域算法（A1）、本地 drift 数据库（B1）、本地通知（B4）、`session_webview` 原生插件（B5）已实现；云同步（B2/B3）和读取规则（B6）仍是 `InMemory*` 假实现。
+当前状态：领域算法（A1）、本地 drift 数据库（B1）、本地通知（B4）、`session_webview` 原生插件（B5）已实现；云同步（B2/B3）和读取规则（B6）仍是 `InMemory*` 假实现。
 
 ## 环境
 
@@ -82,6 +82,16 @@ flutter build ios --debug --no-codesign
 arch -arm64 /bin/zsh -lc 'flutter build macos --debug'
 ```
 
+## 假数据模式
+
+默认使用本机 drift 数据库和本地通知。开发界面或截图时可切回内存假实现（自带示例数据，不落库、不排通知）：
+
+```sh
+flutter run -d macos --dart-define=SUBTRACK_FAKE_DATA=true
+```
+
+`--dart-define=DEMO=rich` 会额外加入更多示例订阅；在真实数据库上只在库为空时写入一次。
+
 ## 本机配置（Supabase）
 
 Supabase URL 和 anon key 不进仓库（架构 §16.3）：
@@ -99,7 +109,7 @@ flutter run --dart-define-from-file=lib/env/env.local.json
 
 | 路径 | 内容 |
 | --- | --- |
-| `lib/app/` | 入口组装：`app.dart`、`router.dart`（go_router）、`di.dart`（Riverpod Provider，当前接假实现）、`env.dart`、`theme/`（AppTokens ThemeExtension，浅/深色） |
+| `lib/app/` | 入口组装：`app.dart`、`router.dart`（go_router）、`di.dart`（Riverpod Provider；默认接 drift/本地通知，`SUBTRACK_FAKE_DATA=true` 时接假实现）、`env.dart`、`theme/`（AppTokens ThemeExtension，浅/深色） |
 | `lib/domain/` | 纯 Dart：`entities/`（freezed 实体，§3.1）、`value_objects/`（LocalDate、BillingCycle、Money、AlertLevel…）、`services/`（Clock；到期日、预警、月费汇总的签名，实现见任务 A1） |
 | `lib/data/repositories/` | §13 前后端接口 + `in_memory/` 假实现（示例数据：ChatGPT 两个账号、Claude、RunningHub） |
 | `lib/data/local/` `remote/` `sync/` | drift、Supabase、SyncEngine 占位（B1、B3） |

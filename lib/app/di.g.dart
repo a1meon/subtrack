@@ -49,6 +49,100 @@ final class ClockProvider extends $FunctionalProvider<Clock, Clock, Clock>
 
 String _$clockHash() => r'55214d6539f7396a3ae1aa23b06eea79fdac0ebe';
 
+/// `--dart-define=SUBTRACK_FAKE_DATA=true` (see [AppEnv.useFakeData]);
+/// widget tests override it with `true`.
+
+@ProviderFor(useFakeData)
+final useFakeDataProvider = UseFakeDataProvider._();
+
+/// `--dart-define=SUBTRACK_FAKE_DATA=true` (see [AppEnv.useFakeData]);
+/// widget tests override it with `true`.
+
+final class UseFakeDataProvider extends $FunctionalProvider<bool, bool, bool>
+    with $Provider<bool> {
+  /// `--dart-define=SUBTRACK_FAKE_DATA=true` (see [AppEnv.useFakeData]);
+  /// widget tests override it with `true`.
+  UseFakeDataProvider._()
+    : super(
+        from: null,
+        argument: null,
+        retry: null,
+        name: r'useFakeDataProvider',
+        isAutoDispose: false,
+        dependencies: null,
+        $allTransitiveDependencies: null,
+      );
+
+  @override
+  String debugGetCreateSourceHash() => _$useFakeDataHash();
+
+  @$internal
+  @override
+  $ProviderElement<bool> $createElement($ProviderPointer pointer) =>
+      $ProviderElement(pointer);
+
+  @override
+  bool create(Ref ref) {
+    return useFakeData(ref);
+  }
+
+  /// {@macro riverpod.override_with_value}
+  Override overrideWithValue(bool value) {
+    return $ProviderOverride(
+      origin: this,
+      providerOverride: $SyncValueProvider<bool>(value),
+    );
+  }
+}
+
+String _$useFakeDataHash() => r'a908f9d7557bd62b646ba781391ec14f2b426f8f';
+
+/// Shared state of the in-memory fakes (fake-data mode only).
+
+@ProviderFor(inMemoryStore)
+final inMemoryStoreProvider = InMemoryStoreProvider._();
+
+/// Shared state of the in-memory fakes (fake-data mode only).
+
+final class InMemoryStoreProvider
+    extends $FunctionalProvider<InMemoryStore, InMemoryStore, InMemoryStore>
+    with $Provider<InMemoryStore> {
+  /// Shared state of the in-memory fakes (fake-data mode only).
+  InMemoryStoreProvider._()
+    : super(
+        from: null,
+        argument: null,
+        retry: null,
+        name: r'inMemoryStoreProvider',
+        isAutoDispose: false,
+        dependencies: null,
+        $allTransitiveDependencies: null,
+      );
+
+  @override
+  String debugGetCreateSourceHash() => _$inMemoryStoreHash();
+
+  @$internal
+  @override
+  $ProviderElement<InMemoryStore> $createElement($ProviderPointer pointer) =>
+      $ProviderElement(pointer);
+
+  @override
+  InMemoryStore create(Ref ref) {
+    return inMemoryStore(ref);
+  }
+
+  /// {@macro riverpod.override_with_value}
+  Override overrideWithValue(InMemoryStore value) {
+    return $ProviderOverride(
+      origin: this,
+      providerOverride: $SyncValueProvider<InMemoryStore>(value),
+    );
+  }
+}
+
+String _$inMemoryStoreHash() => r'96da335bab8a7038e02cecb4d1624b6e088f0930';
+
 @ProviderFor(appDatabase)
 final appDatabaseProvider = AppDatabaseProvider._();
 
@@ -136,7 +230,7 @@ final class PlatformRepositoryProvider
 }
 
 String _$platformRepositoryHash() =>
-    r'9e83dc14359f8ef4038ad737143b2f7156051c4e';
+    r'd558ec7a1e8fda3f1f7672fc33c2da6edc327f9f';
 
 @ProviderFor(driftAccountRepository)
 final driftAccountRepositoryProvider = DriftAccountRepositoryProvider._();
@@ -231,7 +325,7 @@ final class AccountRepositoryProvider
   }
 }
 
-String _$accountRepositoryHash() => r'497f05243289e3c63035f3295ae8747d9389abb9';
+String _$accountRepositoryHash() => r'96ae3c4f5b4c81150a9285c8f162eab8911980c0';
 
 @ProviderFor(driftSubscriptionRepository)
 final driftSubscriptionRepositoryProvider =
@@ -328,7 +422,7 @@ final class SubscriptionRepositoryProvider
 }
 
 String _$subscriptionRepositoryHash() =>
-    r'6a77791be1188aebd2edd12d0a97b15cd53aabcb';
+    r'e215085f33d7660aa111e93e0ed129cd84a27abd';
 
 @ProviderFor(costSummaryService)
 final costSummaryServiceProvider = CostSummaryServiceProvider._();
@@ -376,7 +470,7 @@ final class CostSummaryServiceProvider
 }
 
 String _$costSummaryServiceHash() =>
-    r'fd59952784fabfe6cf4f2baa877c4a04a5cde941';
+    r'14ca49e86e27d03f802e367470e15d8736a39ef7';
 
 @ProviderFor(syncService)
 final syncServiceProvider = SyncServiceProvider._();
@@ -547,30 +641,27 @@ final class ReminderServiceProvider
   }
 }
 
-String _$reminderServiceHash() => r'745ab1405cd96d517ddd11e7803ce0c922bd1b51';
+String _$reminderServiceHash() => r'025acf7608b6672b703df5f252b41bcee9a3ff6a';
 
-/// Back-end housekeeping (§3.2, §5, §8): on launch and on every return to
-/// the foreground roll overdue subscriptions forward, purge old soft
-/// deletes and reschedule reminders. Read once from `main`.
+/// Back-end housekeeping (see [BackendLifecycle]); null on fake data.
+/// Read once from `main`.
 
 @ProviderFor(backendLifecycle)
 final backendLifecycleProvider = BackendLifecycleProvider._();
 
-/// Back-end housekeeping (§3.2, §5, §8): on launch and on every return to
-/// the foreground roll overdue subscriptions forward, purge old soft
-/// deletes and reschedule reminders. Read once from `main`.
+/// Back-end housekeeping (see [BackendLifecycle]); null on fake data.
+/// Read once from `main`.
 
 final class BackendLifecycleProvider
     extends
         $FunctionalProvider<
-          BackendLifecycle,
-          BackendLifecycle,
-          BackendLifecycle
+          BackendLifecycle?,
+          BackendLifecycle?,
+          BackendLifecycle?
         >
-    with $Provider<BackendLifecycle> {
-  /// Back-end housekeeping (§3.2, §5, §8): on launch and on every return to
-  /// the foreground roll overdue subscriptions forward, purge old soft
-  /// deletes and reschedule reminders. Read once from `main`.
+    with $Provider<BackendLifecycle?> {
+  /// Back-end housekeeping (see [BackendLifecycle]); null on fake data.
+  /// Read once from `main`.
   BackendLifecycleProvider._()
     : super(
         from: null,
@@ -587,21 +678,22 @@ final class BackendLifecycleProvider
 
   @$internal
   @override
-  $ProviderElement<BackendLifecycle> $createElement($ProviderPointer pointer) =>
-      $ProviderElement(pointer);
+  $ProviderElement<BackendLifecycle?> $createElement(
+    $ProviderPointer pointer,
+  ) => $ProviderElement(pointer);
 
   @override
-  BackendLifecycle create(Ref ref) {
+  BackendLifecycle? create(Ref ref) {
     return backendLifecycle(ref);
   }
 
   /// {@macro riverpod.override_with_value}
-  Override overrideWithValue(BackendLifecycle value) {
+  Override overrideWithValue(BackendLifecycle? value) {
     return $ProviderOverride(
       origin: this,
-      providerOverride: $SyncValueProvider<BackendLifecycle>(value),
+      providerOverride: $SyncValueProvider<BackendLifecycle?>(value),
     );
   }
 }
 
-String _$backendLifecycleHash() => r'4424a5d47b2a6db3a5aa7c2f23810abcf6b95b37';
+String _$backendLifecycleHash() => r'72f7dc93f518dbebaabd0e3cef8836be203328c4';

@@ -8,11 +8,25 @@ import 'app/di.dart';
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   // TODO(B3): initialise Supabase when AppEnv has config.
+  // Providers pick the in-memory fakes or the local database according to
+  // --dart-define=SUBTRACK_FAKE_DATA (see di.dart).
   final container = ProviderContainer();
-  await seedDemoData(container);
-  // Rolls overdue subscriptions forward and schedules reminders (B1/B4).
+  if (await _shouldSeed(container)) await seedDemoData(container);
+  // Database housekeeping and reminder scheduling; null (skipped) on fakes.
   container.read(backendLifecycleProvider);
   runApp(
     UncontrolledProviderScope(container: container, child: const SubTrackApp()),
   );
+}
+
+/// DEMO=rich adds sample rows through the repositories. On the persistent
+/// database that would add them again on every launch, so there it only
+/// seeds an empty database.
+Future<bool> _shouldSeed(ProviderContainer container) async {
+  if (demoMode != 'rich' || container.read(useFakeDataProvider)) return true;
+  final home = await container
+      .read(subscriptionRepositoryProvider)
+      .watchHome()
+      .first;
+  return home.isEmpty;
 }
