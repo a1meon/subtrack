@@ -8,24 +8,21 @@ part of 'appearance.dart';
 
 // GENERATED CODE - DO NOT MODIFY BY HAND
 // ignore_for_file: type=lint, type=warning
-/// Appearance setting (docs/design/04 §7 外观: 跟随系统 · 浅色 · 深色).
-///
-/// Kept in memory for now; persisting it needs local settings storage
-/// (B1), which is not available yet.
+/// Appearance setting (docs/design/04 §7 外观: 跟随系统 · 浅色 · 深色),
+/// saved per device in [DeviceSettingsStore] under `appearance` as
+/// `{"mode": "system" | "light" | "dark"}`.
 
 @ProviderFor(Appearance)
 final appearanceProvider = AppearanceProvider._();
 
-/// Appearance setting (docs/design/04 §7 外观: 跟随系统 · 浅色 · 深色).
-///
-/// Kept in memory for now; persisting it needs local settings storage
-/// (B1), which is not available yet.
+/// Appearance setting (docs/design/04 §7 外观: 跟随系统 · 浅色 · 深色),
+/// saved per device in [DeviceSettingsStore] under `appearance` as
+/// `{"mode": "system" | "light" | "dark"}`.
 final class AppearanceProvider
     extends $NotifierProvider<Appearance, ThemeMode> {
-  /// Appearance setting (docs/design/04 §7 外观: 跟随系统 · 浅色 · 深色).
-  ///
-  /// Kept in memory for now; persisting it needs local settings storage
-  /// (B1), which is not available yet.
+  /// Appearance setting (docs/design/04 §7 外观: 跟随系统 · 浅色 · 深色),
+  /// saved per device in [DeviceSettingsStore] under `appearance` as
+  /// `{"mode": "system" | "light" | "dark"}`.
   AppearanceProvider._()
     : super(
         from: null,
@@ -53,12 +50,11 @@ final class AppearanceProvider
   }
 }
 
-String _$appearanceHash() => r'9ff7bde19ce668d3d439c81fabd2519c1ccb54bf';
+String _$appearanceHash() => r'1fdb824d2ea596b8e3067f049fdca804db18a1a6';
 
-/// Appearance setting (docs/design/04 §7 外观: 跟随系统 · 浅色 · 深色).
-///
-/// Kept in memory for now; persisting it needs local settings storage
-/// (B1), which is not available yet.
+/// Appearance setting (docs/design/04 §7 外观: 跟随系统 · 浅色 · 深色),
+/// saved per device in [DeviceSettingsStore] under `appearance` as
+/// `{"mode": "system" | "light" | "dark"}`.
 
 abstract class _$Appearance extends $Notifier<ThemeMode> {
   ThemeMode build();

@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../app/di.dart';
 import '../../domain/entities/subscription_view.dart';
+import '../../domain/value_objects/local_date.dart';
 import '../../shared/a1_fallback.dart';
 import '../../shared/format.dart';
 import '../../shared/subscription_price.dart';
@@ -11,35 +12,30 @@ import '../../shared/widgets/confirm_dialog.dart';
 import '../../shared/widgets/toast.dart';
 
 /// "续费一期" (§3.2): pushes `nextDueDate` one period and records it in
-/// `manualFields`. Shows a toast with「撤销」for 5 seconds.
+/// `manualFields`; works for unknown prices too. Shows a toast with「撤销」
+/// for 5 seconds.
 Future<void> renewOnePeriod(
   BuildContext context,
   WidgetRef ref,
   SubscriptionView view,
 ) async {
   final s = view.subscription;
-  final draft = draftFromSubscription(s);
-  if (draft == null) {
-    showToast(context, '这个订阅的价格未知，请先编辑填写价格');
-    return;
-  }
   final repo = ref.read(subscriptionRepositoryProvider);
-  final next = uiAdvanceOnePeriod(s.anchorDate, s.cycle, s.nextDueDate);
+  final LocalDate previous;
   try {
-    await repo.upsert(
-      draft.copyWith(nextDueDate: next, editedFields: {'nextDueDate'}),
-    );
+    previous = await repo.renewOnePeriod(s.id);
   } on Object catch (_) {
     if (context.mounted) showToast(context, '续费失败，请重试');
     return;
   }
   if (!context.mounted) return;
   final today = ref.read(clockProvider).today();
+  final next = uiAdvanceOnePeriod(s.anchorDate, s.cycle, previous);
   showToast(
     context,
     '已续费一期 · 下次到期 ${formatMonthDay(next, today: today)}',
     actionLabel: '撤销',
-    onAction: () => repo.upsert(draft.copyWith(editedFields: {'nextDueDate'})),
+    onAction: () => repo.setNextDueDate(s.id, previous),
   );
 }
 

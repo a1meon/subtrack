@@ -14,8 +14,10 @@ import '../data/local/platform_catalog_loader.dart';
 import '../data/local/session_webview_cleaner.dart';
 import '../data/repositories/account_repository.dart';
 import '../data/repositories/cost_summary_service.dart';
+import '../data/repositories/device_settings_store.dart';
 import '../data/repositories/in_memory/in_memory_account_repository.dart';
 import '../data/repositories/in_memory/in_memory_cost_summary_service.dart';
+import '../data/repositories/in_memory/in_memory_device_settings_store.dart';
 import '../data/repositories/in_memory/in_memory_platform_repository.dart';
 import '../data/repositories/in_memory/in_memory_reader_service.dart';
 import '../data/repositories/in_memory/in_memory_reminder_service.dart';
@@ -115,8 +117,24 @@ CostSummaryService costSummaryService(Ref ref) => ref.watch(useFakeDataProvider)
 @Riverpod(keepAlive: true)
 SyncService syncService(Ref ref) => InMemorySyncService();
 
+/// `--dart-define=READ_DEMO=<FakeReadOutcome name>` picks what the fake
+/// reader returns (ok, partial, needsLogin, ruleError, unsupported,
+/// noSubscription, timeout), so every read-flow state can be shown.
+const _readDemo = String.fromEnvironment('READ_DEMO', defaultValue: 'ok');
+
 @Riverpod(keepAlive: true)
-ReaderService readerService(Ref ref) => InMemoryReaderService();
+ReaderService readerService(Ref ref) => InMemoryReaderService(
+  ref.watch(inMemoryStoreProvider),
+  outcome: FakeReadOutcome.values.asNameMap()[_readDemo] ?? FakeReadOutcome.ok,
+  latency: const Duration(milliseconds: 1500),
+);
+
+@Riverpod(keepAlive: true)
+DeviceSettingsStore deviceSettingsStore(Ref ref) {
+  final store = InMemoryDeviceSettingsStore();
+  ref.onDispose(store.dispose);
+  return store;
+}
 
 /// The device time zone reminders are placed in (IANA id from the OS).
 @Riverpod(keepAlive: true)

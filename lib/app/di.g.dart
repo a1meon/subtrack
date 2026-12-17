@@ -552,7 +552,55 @@ final class ReaderServiceProvider
   }
 }
 
-String _$readerServiceHash() => r'd9070aa844322b6c0d45d388b5248a6ac84deb0a';
+String _$readerServiceHash() => r'02e11514edb27df6c0e8d87ab565c34b791af1f5';
+
+@ProviderFor(deviceSettingsStore)
+final deviceSettingsStoreProvider = DeviceSettingsStoreProvider._();
+
+final class DeviceSettingsStoreProvider
+    extends
+        $FunctionalProvider<
+          DeviceSettingsStore,
+          DeviceSettingsStore,
+          DeviceSettingsStore
+        >
+    with $Provider<DeviceSettingsStore> {
+  DeviceSettingsStoreProvider._()
+    : super(
+        from: null,
+        argument: null,
+        retry: null,
+        name: r'deviceSettingsStoreProvider',
+        isAutoDispose: false,
+        dependencies: null,
+        $allTransitiveDependencies: null,
+      );
+
+  @override
+  String debugGetCreateSourceHash() => _$deviceSettingsStoreHash();
+
+  @$internal
+  @override
+  $ProviderElement<DeviceSettingsStore> $createElement(
+    $ProviderPointer pointer,
+  ) => $ProviderElement(pointer);
+
+  @override
+  DeviceSettingsStore create(Ref ref) {
+    return deviceSettingsStore(ref);
+  }
+
+  /// {@macro riverpod.override_with_value}
+  Override overrideWithValue(DeviceSettingsStore value) {
+    return $ProviderOverride(
+      origin: this,
+      providerOverride: $SyncValueProvider<DeviceSettingsStore>(value),
+    );
+  }
+}
+
+String _$deviceSettingsStoreHash() =>
+    r'be9174a4ded936712f151a4ae97e9080438a0322';
 
 /// The device time zone reminders are placed in (IANA id from the OS).
 
