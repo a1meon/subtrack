@@ -34,6 +34,10 @@ import '../data/repositories/subscription_repository.dart';
 import '../data/repositories/sync_service.dart';
 import '../data/sync/sync_engine.dart';
 import '../domain/services/clock.dart';
+import '../reader/rule_engine/step_executor.dart';
+import '../reader/rule_reader_service.dart';
+import '../reader/rule_store.dart';
+import '../reader/rule_verifier.dart';
 import '../reminders/device_clock.dart';
 import '../reminders/device_time_zone.dart';
 import '../reminders/local_notifications_gateway.dart';
@@ -44,10 +48,10 @@ import 'env.dart';
 part 'di.g.dart';
 
 // Dependency injection (docs/architecture.md §13). The UI depends only on
-// the interface-typed providers. Local data (B1), cloud sync (B2/B3), and
-// reminders (B4) use the real implementations unless
+// the interface-typed providers. Local data (B1), cloud sync (B2/B3),
+// reminders (B4) and the reader (B6) use the real implementations unless
 // `--dart-define=SUBTRACK_FAKE_DATA=true`; when Supabase is unconfigured,
-// sync falls back to LocalOnlySyncService; the reader (B6) is still InMemory*.
+// sync falls back to LocalOnlySyncService.
 
 @Riverpod(keepAlive: true)
 Clock clock(Ref ref) => DeviceClock(ref.watch(deviceTimeZoneProvider));
@@ -77,12 +81,15 @@ PlatformRepository platformRepository(Ref ref) {
   if (ref.watch(useFakeDataProvider)) {
     return InMemoryPlatformRepository(ref.watch(inMemoryStoreProvider));
   }
+  final rules = ref.watch(ruleStoreProvider);
   return DriftPlatformRepository(
     db: ref.watch(appDatabaseProvider),
-    loadBuiltIns: () async => [
-      for (final e in await const PlatformCatalogLoader().load(rootBundle))
-        e.toPlatform(),
-    ],
+    loadBuiltIns: () async {
+      final verified = await rules.loadVerifiedCatalog();
+      final catalog =
+          verified ?? await const PlatformCatalogLoader().load(rootBundle);
+      return [for (final e in catalog) e.toPlatform()];
+    },
     clock: ref.watch(clockProvider),
   );
 }
@@ -152,11 +159,36 @@ SyncService syncService(Ref ref) {
 const _readDemo = String.fromEnvironment('READ_DEMO', defaultValue: 'ok');
 
 @Riverpod(keepAlive: true)
-ReaderService readerService(Ref ref) => InMemoryReaderService(
-  ref.watch(inMemoryStoreProvider),
-  outcome: FakeReadOutcome.values.asNameMap()[_readDemo] ?? FakeReadOutcome.ok,
-  latency: const Duration(milliseconds: 1500),
+RuleVerifier ruleVerifier(Ref ref) => RuleVerifier();
+
+@Riverpod(keepAlive: true)
+RuleStore ruleStore(Ref ref) => RuleStore(
+  verifier: ref.watch(ruleVerifierProvider),
+  bundleLoader: AssetRuleBundleLoader(rootBundle),
+  cache: DeviceSettingsRuleCache(ref.watch(driftDeviceSettingsStoreProvider)),
+  remoteFetcher: AppEnv.hasSupabase
+      ? HttpRemoteRuleFetcher.supabaseBucket(AppEnv.supabaseUrl)
+      : null,
+  clock: ref.watch(clockProvider),
 );
+
+@Riverpod(keepAlive: true)
+ReaderService readerService(Ref ref) {
+  if (ref.watch(useFakeDataProvider)) {
+    return InMemoryReaderService(
+      ref.watch(inMemoryStoreProvider),
+      outcome:
+          FakeReadOutcome.values.asNameMap()[_readDemo] ?? FakeReadOutcome.ok,
+      latency: const Duration(milliseconds: 1500),
+    );
+  }
+  return RuleReaderService(
+    db: ref.watch(appDatabaseProvider),
+    ruleStore: ref.watch(ruleStoreProvider),
+    stepExecutor: const SessionWebViewStepExecutor(),
+    clock: ref.watch(clockProvider),
+  );
+}
 
 @Riverpod(keepAlive: true)
 DriftDeviceSettingsStore driftDeviceSettingsStore(Ref ref) =>

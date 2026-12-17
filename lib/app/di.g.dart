@@ -230,7 +230,7 @@ final class PlatformRepositoryProvider
 }
 
 String _$platformRepositoryHash() =>
-    r'd558ec7a1e8fda3f1f7672fc33c2da6edc327f9f';
+    r'b91fd34360441b486a9d6df0dc0352d3b2b66a7a';
 
 @ProviderFor(driftAccountRepository)
 final driftAccountRepositoryProvider = DriftAccountRepositoryProvider._();
@@ -554,6 +554,88 @@ final class SyncServiceProvider
 
 String _$syncServiceHash() => r'c1550249936bdde3875e228de54a267ace8f88c1';
 
+@ProviderFor(ruleVerifier)
+final ruleVerifierProvider = RuleVerifierProvider._();
+
+final class RuleVerifierProvider
+    extends $FunctionalProvider<RuleVerifier, RuleVerifier, RuleVerifier>
+    with $Provider<RuleVerifier> {
+  RuleVerifierProvider._()
+    : super(
+        from: null,
+        argument: null,
+        retry: null,
+        name: r'ruleVerifierProvider',
+        isAutoDispose: false,
+        dependencies: null,
+        $allTransitiveDependencies: null,
+      );
+
+  @override
+  String debugGetCreateSourceHash() => _$ruleVerifierHash();
+
+  @$internal
+  @override
+  $ProviderElement<RuleVerifier> $createElement($ProviderPointer pointer) =>
+      $ProviderElement(pointer);
+
+  @override
+  RuleVerifier create(Ref ref) {
+    return ruleVerifier(ref);
+  }
+
+  /// {@macro riverpod.override_with_value}
+  Override overrideWithValue(RuleVerifier value) {
+    return $ProviderOverride(
+      origin: this,
+      providerOverride: $SyncValueProvider<RuleVerifier>(value),
+    );
+  }
+}
+
+String _$ruleVerifierHash() => r'257a02ca60ba108f8a4450b8d1320e5acb0ff619';
+
+@ProviderFor(ruleStore)
+final ruleStoreProvider = RuleStoreProvider._();
+
+final class RuleStoreProvider
+    extends $FunctionalProvider<RuleStore, RuleStore, RuleStore>
+    with $Provider<RuleStore> {
+  RuleStoreProvider._()
+    : super(
+        from: null,
+        argument: null,
+        retry: null,
+        name: r'ruleStoreProvider',
+        isAutoDispose: false,
+        dependencies: null,
+        $allTransitiveDependencies: null,
+      );
+
+  @override
+  String debugGetCreateSourceHash() => _$ruleStoreHash();
+
+  @$internal
+  @override
+  $ProviderElement<RuleStore> $createElement($ProviderPointer pointer) =>
+      $ProviderElement(pointer);
+
+  @override
+  RuleStore create(Ref ref) {
+    return ruleStore(ref);
+  }
+
+  /// {@macro riverpod.override_with_value}
+  Override overrideWithValue(RuleStore value) {
+    return $ProviderOverride(
+      origin: this,
+      providerOverride: $SyncValueProvider<RuleStore>(value),
+    );
+  }
+}
+
+String _$ruleStoreHash() => r'9bf438b4bbc6c08b8fe7322cbe2bd86d30482fc9';
+
 @ProviderFor(readerService)
 final readerServiceProvider = ReaderServiceProvider._();
 
@@ -593,7 +675,7 @@ final class ReaderServiceProvider
   }
 }
 
-String _$readerServiceHash() => r'02e11514edb27df6c0e8d87ab565c34b791af1f5';
+String _$readerServiceHash() => r'f5558338d878b88d5a5c436d206f4ce4324bfd65';
 
 @ProviderFor(driftDeviceSettingsStore)
 final driftDeviceSettingsStoreProvider = DriftDeviceSettingsStoreProvider._();
