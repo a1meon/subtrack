@@ -47,7 +47,7 @@ final class ClockProvider extends $FunctionalProvider<Clock, Clock, Clock>
   }
 }
 
-String _$clockHash() => r'55214d6539f7396a3ae1aa23b06eea79fdac0ebe';
+String _$clockHash() => r'65bbf5b11d4d104a35ce0439525ea827058534d8';
 
 /// `--dart-define=SUBTRACK_FAKE_DATA=true` (see [AppEnv.useFakeData]);
 /// widget tests override it with `true`.
@@ -374,7 +374,7 @@ final class DriftSubscriptionRepositoryProvider
 }
 
 String _$driftSubscriptionRepositoryHash() =>
-    r'b26ffd564130d9310cf63f2a03580334f62278e9';
+    r'd800e378479529279f0c9d9f51d43dd4d013ef8a';
 
 @ProviderFor(subscriptionRepository)
 final subscriptionRepositoryProvider = SubscriptionRepositoryProvider._();
@@ -472,6 +472,47 @@ final class CostSummaryServiceProvider
 String _$costSummaryServiceHash() =>
     r'14ca49e86e27d03f802e367470e15d8736a39ef7';
 
+@ProviderFor(syncEngine)
+final syncEngineProvider = SyncEngineProvider._();
+
+final class SyncEngineProvider
+    extends $FunctionalProvider<SyncEngine?, SyncEngine?, SyncEngine?>
+    with $Provider<SyncEngine?> {
+  SyncEngineProvider._()
+    : super(
+        from: null,
+        argument: null,
+        retry: null,
+        name: r'syncEngineProvider',
+        isAutoDispose: false,
+        dependencies: null,
+        $allTransitiveDependencies: null,
+      );
+
+  @override
+  String debugGetCreateSourceHash() => _$syncEngineHash();
+
+  @$internal
+  @override
+  $ProviderElement<SyncEngine?> $createElement($ProviderPointer pointer) =>
+      $ProviderElement(pointer);
+
+  @override
+  SyncEngine? create(Ref ref) {
+    return syncEngine(ref);
+  }
+
+  /// {@macro riverpod.override_with_value}
+  Override overrideWithValue(SyncEngine? value) {
+    return $ProviderOverride(
+      origin: this,
+      providerOverride: $SyncValueProvider<SyncEngine?>(value),
+    );
+  }
+}
+
+String _$syncEngineHash() => r'a2e8466cb4e4231986b27886a179dd2373bcb502';
+
 @ProviderFor(syncService)
 final syncServiceProvider = SyncServiceProvider._();
 
@@ -511,7 +552,7 @@ final class SyncServiceProvider
   }
 }
 
-String _$syncServiceHash() => r'326c9a5479dd7b5b7f19f24c80d1789f4aad578b';
+String _$syncServiceHash() => r'c1550249936bdde3875e228de54a267ace8f88c1';
 
 @ProviderFor(readerService)
 final readerServiceProvider = ReaderServiceProvider._();
@@ -886,4 +927,4 @@ final class BackendLifecycleProvider
   }
 }
 
-String _$backendLifecycleHash() => r'9d459b236516d86ab495fa25d03d9d522a4fcf8f';
+String _$backendLifecycleHash() => r'78a928736e630a45fd6e073ef5ccfcd8ca1ae149';

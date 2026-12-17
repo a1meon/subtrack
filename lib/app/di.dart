@@ -13,6 +13,8 @@ import '../data/local/drift_subscription_repository.dart';
 import '../data/local/platform_catalog_loader.dart';
 import '../data/local/session_webview_cleaner.dart';
 import '../data/remote/local_only_sync_service.dart';
+import '../data/remote/supabase_client.dart';
+import '../data/remote/supabase_sync_gateway.dart';
 import '../data/repositories/account_repository.dart';
 import '../data/repositories/cost_summary_service.dart';
 import '../data/repositories/device_settings_store.dart';
@@ -30,6 +32,7 @@ import '../data/repositories/reader_service.dart';
 import '../data/repositories/reminder_service.dart';
 import '../data/repositories/subscription_repository.dart';
 import '../data/repositories/sync_service.dart';
+import '../data/sync/sync_engine.dart';
 import '../domain/services/clock.dart';
 import '../reminders/device_clock.dart';
 import '../reminders/device_time_zone.dart';
@@ -41,10 +44,10 @@ import 'env.dart';
 part 'di.g.dart';
 
 // Dependency injection (docs/architecture.md §13). The UI depends only on
-// the interface-typed providers. Local data (B1) and reminders (B4) use the
-// real implementations unless `--dart-define=SUBTRACK_FAKE_DATA=true`;
-// sync uses InMemorySyncService in fake-data mode and LocalOnlySyncService
-// until B3 lands; the reader (B6) is still the InMemory* fake.
+// the interface-typed providers. Local data (B1), cloud sync (B2/B3), and
+// reminders (B4) use the real implementations unless
+// `--dart-define=SUBTRACK_FAKE_DATA=true`; when Supabase is unconfigured,
+// sync falls back to LocalOnlySyncService; the reader (B6) is still InMemory*.
 
 @Riverpod(keepAlive: true)
 Clock clock(Ref ref) => DeviceClock(ref.watch(deviceTimeZoneProvider));
@@ -118,13 +121,29 @@ CostSummaryService costSummaryService(Ref ref) => ref.watch(useFakeDataProvider)
     : DriftCostSummaryService(ref.watch(driftSubscriptionRepositoryProvider));
 
 @Riverpod(keepAlive: true)
+SyncEngine? syncEngine(Ref ref) {
+  final client = SupabaseBootstrap.clientOrNull;
+  if (!AppEnv.hasSupabase || client == null) return null;
+  final gateway = SupabaseSyncGateway(client);
+  final engine = SyncEngine(
+    db: ref.watch(appDatabaseProvider),
+    auth: gateway,
+    remote: gateway,
+    clock: ref.watch(clockProvider),
+    sessionCleaner: const SessionWebViewCleaner(),
+  );
+  ref.onDispose(engine.dispose);
+  return engine;
+}
+
+@Riverpod(keepAlive: true)
 SyncService syncService(Ref ref) {
   if (ref.watch(useFakeDataProvider)) {
     final service = InMemorySyncService(clock: ref.watch(clockProvider));
     ref.onDispose(service.dispose);
     return service;
   }
-  return const LocalOnlySyncService();
+  return ref.watch(syncEngineProvider) ?? const LocalOnlySyncService();
 }
 
 /// `--dart-define=READ_DEMO=<FakeReadOutcome name>` picks what the fake
@@ -201,6 +220,7 @@ BackendLifecycle? backendLifecycle(Ref ref) {
   final subscriptions = ref.watch(driftSubscriptionRepositoryProvider);
   final reminders = ref.watch(reminderSchedulerProvider);
   final timeZone = ref.watch(deviceTimeZoneProvider);
+  final sync = ref.watch(syncEngineProvider);
   final lifecycle = BackendLifecycle(
     rollOverdue: () async {
       await subscriptions.rollOverdue();
@@ -211,6 +231,8 @@ BackendLifecycle? backendLifecycle(Ref ref) {
     refreshTimeZone: () async {
       await timeZone.refresh();
     },
+    startSync: sync?.start,
+    onSyncResume: sync?.onResumed,
     systemTimeChanges: const SystemTimeEvents().changes,
   );
   ref.onDispose(lifecycle.dispose);

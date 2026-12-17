@@ -141,4 +141,26 @@ void main() {
     expect(calls, isEmpty);
     lifecycle.dispose();
   });
+
+  testWidgets('launch starts sync and foreground resume notifies sync', (
+    tester,
+  ) async {
+    lifecycle = BackendLifecycle(
+      rollOverdue: () async => calls.add('roll'),
+      purgeDeleted: () async => calls.add('purge'),
+      startReminders: () async => calls.add('startReminders'),
+      rescheduleAll: () async => calls.add('reschedule'),
+      refreshTimeZone: () async => calls.add('zone'),
+      startSync: () async => calls.add('startSync'),
+      onSyncResume: () async => calls.add('syncResume'),
+    );
+    await lifecycle.start();
+    expect(calls, ['zone', 'roll', 'purge', 'startReminders', 'startSync']);
+    calls.clear();
+
+    await resume(tester);
+    await tester.pump(debounce);
+    expect(calls, contains('syncResume'));
+    lifecycle.dispose();
+  });
 }

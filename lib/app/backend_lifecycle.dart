@@ -24,10 +24,14 @@ class BackendLifecycle {
     required this._startReminders,
     required this._rescheduleAll,
     Future<void> Function()? refreshTimeZone,
+    Future<void> Function()? startSync,
+    Future<void> Function()? onSyncResume,
     Stream<Object?>? systemTimeChanges,
     TimeChangeWatcher Function(void Function() onChange)? watcher,
     this._debounce = const Duration(milliseconds: 300),
   }) : _refreshTimeZone = refreshTimeZone ?? (() async {}),
+       _startSync = startSync ?? (() async {}),
+       _onSyncResume = onSyncResume ?? (() async {}),
        _systemTimeChanges = systemTimeChanges ?? const Stream.empty(),
        _makeWatcher =
            watcher ?? ((onChange) => TimeChangeWatcher(onChange: onChange));
@@ -37,6 +41,8 @@ class BackendLifecycle {
   final Future<void> Function() _startReminders;
   final Future<void> Function() _rescheduleAll;
   final Future<void> Function() _refreshTimeZone;
+  final Future<void> Function() _startSync;
+  final Future<void> Function() _onSyncResume;
   final Stream<Object?> _systemTimeChanges;
   final TimeChangeWatcher Function(void Function() onChange) _makeWatcher;
   final Duration _debounce;
@@ -44,6 +50,7 @@ class BackendLifecycle {
   AppLifecycleListener? _listener;
   TimeChangeWatcher? _watcher;
   ReminderRefreshTriggers? _triggers;
+  bool _disposed = false;
 
   Future<void> start() async {
     _triggers = ReminderRefreshTriggers(
@@ -64,12 +71,17 @@ class BackendLifecycle {
       await _rollOverdue();
       await _purgeDeleted();
       await _startReminders();
+      await _startSync();
     });
   }
 
-  /// Back in the foreground: refresh (debounced with other triggers).
+  /// Back in the foreground: refresh reminders (debounced) and trigger sync.
   @visibleForTesting
-  void onResumed() => _triggers?.trigger('resume');
+  void onResumed() {
+    if (_disposed) return;
+    _triggers?.trigger('resume');
+    unawaited(_guard(_onSyncResume));
+  }
 
   /// Re-read the zone, roll overdue subscriptions forward and reschedule
   /// all reminders now (not debounced).
@@ -92,6 +104,7 @@ class BackendLifecycle {
   }
 
   void dispose() {
+    _disposed = true;
     _listener?.dispose();
     _watcher?.stop();
     unawaited(_triggers?.dispose());
