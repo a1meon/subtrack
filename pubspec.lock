@@ -885,6 +885,13 @@ packages:
       url: "https://pub.flutter-io.cn"
     source: hosted
     version: "4.0.10"
+  session_webview:
+    dependency: "direct main"
+    description:
+      path: "plugins/session_webview"
+      relative: true
+    source: path
+    version: "0.0.1"
   shared_preferences:
     dependency: transitive
     description:
