@@ -52,8 +52,11 @@ void main() {
     ..writeln("import 'package:flutter/painting.dart';")
     ..writeln()
     ..writeln("import 'app_colors.dart';")
+    ..writeln("import 'app_layout.dart';")
+    ..writeln("import 'app_motion.dart';")
     ..writeln("import 'app_radii.dart';")
     ..writeln("import 'app_spacing.dart';")
+    ..writeln("import 'app_type_scale.dart';")
     ..writeln();
 
   for (final mode in ['light', 'dark']) {
@@ -85,6 +88,54 @@ void main() {
     )
     ..writeln('  lg: ${radius['lg']}, full: ${radius['full']},')
     ..writeln('  iconRatio: ${radius['iconRatio']},')
+    ..writeln(');')
+    ..writeln();
+
+  final type = tokens['type']! as Map<String, Object?>;
+  for (final form in ['mobile', 'desktop']) {
+    final t = type[form]! as Map<String, Object?>;
+    out.writeln('/// `type.$form` tokens: [fontSize, lineHeight, fontWeight].');
+    out.writeln('const AppTypeScale ${form}TypeScale = AppTypeScale(');
+    for (final MapEntry(:key, :value) in t.entries) {
+      final v = (value! as List<Object?>).cast<num>();
+      out.writeln('  $key: TypeSpec(${v[0]}, ${v[1]}, ${v[2]}),');
+    }
+    out.writeln(');');
+    out.writeln();
+  }
+
+  final motion = tokens['motion']! as Map<String, Object?>;
+  final breakpoint = tokens['breakpoint']! as Map<String, Object?>;
+  final layout = tokens['layout']! as Map<String, Object?>;
+  final thresholds = tokens['status.thresholdDays']! as Map<String, Object?>;
+  List<num> pair(String k) => (layout[k]! as List<Object?>).cast<num>();
+  out
+    ..writeln('/// `motion` tokens (milliseconds).')
+    ..writeln('const AppMotion appMotion = AppMotion(')
+    ..writeln('  fast: Duration(milliseconds: ${motion['fast']}),')
+    ..writeln('  base: Duration(milliseconds: ${motion['base']}),')
+    ..writeln('  slow: Duration(milliseconds: ${motion['slow']}),')
+    ..writeln(');')
+    ..writeln()
+    ..writeln('/// `breakpoint`, `layout` and `status.thresholdDays` tokens.')
+    ..writeln('const AppLayout appLayout = AppLayout(')
+    ..writeln('  breakpointMedium: ${breakpoint['medium']},')
+    ..writeln('  breakpointExpanded: ${breakpoint['expanded']},')
+    ..writeln('  sidebar: ${layout['sidebar']},')
+    ..writeln('  listMin: ${layout['listMin']},')
+    ..writeln('  listMax: ${layout['listMax']},')
+    ..writeln('  contentMax: ${layout['contentMax']},')
+    ..writeln('  sheetDesktop: ${layout['sheetDesktop']},')
+    ..writeln(
+      '  macWindowMin: Size(${pair('macWindowMin')[0]}, '
+      '${pair('macWindowMin')[1]}),',
+    )
+    ..writeln(
+      '  macWindowDefault: Size(${pair('macWindowDefault')[0]}, '
+      '${pair('macWindowDefault')[1]}),',
+    )
+    ..writeln('  dangerDays: ${thresholds['danger']},')
+    ..writeln('  warningDays: ${thresholds['warning']},')
     ..writeln(');');
 
   File(_output).writeAsStringSync(out.toString());

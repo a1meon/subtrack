@@ -4,8 +4,11 @@
 import 'package:flutter/painting.dart';
 
 import 'app_colors.dart';
+import 'app_layout.dart';
+import 'app_motion.dart';
 import 'app_radii.dart';
 import 'app_spacing.dart';
+import 'app_type_scale.dart';
 
 /// `color.light` tokens.
 const AppColors lightColors = AppColors(
@@ -102,4 +105,54 @@ const AppRadii appRadii = AppRadii(
   lg: 20,
   full: 999,
   iconRatio: 0.225,
+);
+
+/// `type.mobile` tokens: [fontSize, lineHeight, fontWeight].
+const AppTypeScale mobileTypeScale = AppTypeScale(
+  display: TypeSpec(40, 44, 700),
+  largeTitle: TypeSpec(34, 41, 700),
+  title1: TypeSpec(28, 34, 700),
+  title2: TypeSpec(22, 28, 600),
+  headline: TypeSpec(17, 22, 600),
+  body: TypeSpec(17, 22, 400),
+  callout: TypeSpec(16, 21, 400),
+  subhead: TypeSpec(15, 20, 400),
+  footnote: TypeSpec(13, 18, 400),
+  caption: TypeSpec(12, 16, 500),
+);
+
+/// `type.desktop` tokens: [fontSize, lineHeight, fontWeight].
+const AppTypeScale desktopTypeScale = AppTypeScale(
+  display: TypeSpec(36, 40, 700),
+  largeTitle: TypeSpec(26, 32, 700),
+  title1: TypeSpec(22, 28, 700),
+  title2: TypeSpec(17, 22, 600),
+  headline: TypeSpec(13, 16, 600),
+  body: TypeSpec(13, 16, 400),
+  callout: TypeSpec(13, 16, 400),
+  subhead: TypeSpec(12, 15, 400),
+  footnote: TypeSpec(11, 14, 400),
+  caption: TypeSpec(10, 13, 500),
+);
+
+/// `motion` tokens (milliseconds).
+const AppMotion appMotion = AppMotion(
+  fast: Duration(milliseconds: 120),
+  base: Duration(milliseconds: 220),
+  slow: Duration(milliseconds: 320),
+);
+
+/// `breakpoint`, `layout` and `status.thresholdDays` tokens.
+const AppLayout appLayout = AppLayout(
+  breakpointMedium: 600,
+  breakpointExpanded: 1024,
+  sidebar: 220,
+  listMin: 360,
+  listMax: 420,
+  contentMax: 720,
+  sheetDesktop: 560,
+  macWindowMin: Size(760, 560),
+  macWindowDefault: Size(1180, 760),
+  dangerDays: 3,
+  warningDays: 7,
 );
