@@ -35,5 +35,8 @@ migrate_working_dir/
 app.*.symbols
 app.*.map.json
 
-# Local config (Supabase URL / anon key) — never commit
+# Local config (Supabase URL / publishable key) — never commit
+config/supabase.local.json
+.env*.local
+# Legacy A0 skeleton path — kept ignored during migration to config/supabase.local.json
 lib/env/env.local.json
