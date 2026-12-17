@@ -82,9 +82,14 @@ public class SystemTimeEventsPlugin: NSObject, FlutterPlugin, FlutterStreamHandl
     }
   }
 
+  deinit {
+    removeObservers()
+  }
+
   public func onListen(withArguments arguments: Any?, eventSink events: @escaping FlutterEventSink)
     -> FlutterError?
   {
+    removeObservers()
     sink = events
     #if os(iOS)
       let kinds = ["timeZone", "clock", "dayChanged", "significant"]
@@ -100,12 +105,16 @@ public class SystemTimeEventsPlugin: NSObject, FlutterPlugin, FlutterStreamHandl
   }
 
   public func onCancel(withArguments arguments: Any?) -> FlutterError? {
+    removeObservers()
+    sink = nil
+    return nil
+  }
+
+  private func removeObservers() {
     for (center, token) in observers {
       center.removeObserver(token)
     }
     observers.removeAll()
-    sink = nil
-    return nil
   }
 
   private func observe(_ center: NotificationCenter, _ name: Notification.Name, _ kind: String) {
