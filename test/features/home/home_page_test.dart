@@ -134,10 +134,7 @@ void main() {
   for (final scale in [1.35, 2.0]) {
     testWidgets('large text ×$scale does not overflow', (tester) async {
       await pumpApp(tester, textScale: scale);
-      final e = tester.takeException();
-      if (e != null)
-        debugPrint('OVERFLOW-DETAIL ${(e as FlutterError).toStringDeep()}');
-      expect(e, isNull);
+      expect(tester.takeException(), isNull);
       await tester.drag(find.byType(Scrollable).first, const Offset(0, -600));
       await tester.pumpAndSettle();
       expect(tester.takeException(), isNull);
