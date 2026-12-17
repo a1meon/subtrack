@@ -1,0 +1,94 @@
+import '../../../domain/entities/data_source.dart';
+import '../../../domain/entities/subscription.dart';
+import '../../../domain/entities/subscription_draft.dart';
+import '../../../domain/entities/subscription_view.dart';
+import '../subscription_repository.dart';
+import 'fake_rules.dart';
+import 'in_memory_store.dart';
+
+/// Fake [SubscriptionRepository] for front-end development.
+class InMemorySubscriptionRepository implements SubscriptionRepository {
+  InMemorySubscriptionRepository(this._store);
+
+  final InMemoryStore _store;
+
+  @override
+  Stream<List<SubscriptionView>> watchHome() => _store.watch(_homeViews);
+
+  @override
+  Stream<SubscriptionView?> watch(String id) => _store.watch(() {
+    for (final v in _homeViews()) {
+      if (v.subscription.id == id) return v;
+    }
+    return null;
+  });
+
+  @override
+  Future<Subscription> upsert(SubscriptionDraft draft) async {
+    final existing = draft.id == null
+        ? null
+        : _store.subscriptions.where((s) => s.id == draft.id).firstOrNull;
+    final subscription = Subscription(
+      id: draft.id ?? _store.uuid.v4(),
+      userId: InMemoryStore.localUserId,
+      accountId: draft.accountId,
+      planName: draft.planName,
+      priceMinor: draft.priceMinor,
+      currency: draft.currency,
+      cycle: draft.cycle,
+      anchorDate: draft.anchorDate,
+      // TODO(A1): derive with domain nextDue() when nextDueDate is null.
+      nextDueDate: draft.nextDueDate ?? draft.anchorDate,
+      autoRenew: draft.autoRenew,
+      status: draft.status,
+      source: existing?.source ?? DataSource.manual,
+      manualFields: {...?existing?.manualFields, ...draft.editedFields},
+      reminderOffsets: draft.reminderOffsets,
+      note: draft.note,
+      updatedAt: _store.clock.now(),
+    );
+    _store.subscriptions
+      ..removeWhere((s) => s.id == subscription.id)
+      ..add(subscription);
+    _store.notify();
+    return subscription;
+  }
+
+  @override
+  Future<void> delete(String id) async {
+    _store.subscriptions.removeWhere((s) => s.id == id);
+    _store.notify();
+  }
+
+  List<SubscriptionView> _homeViews() {
+    final today = _store.clock.today();
+    final views = <SubscriptionView>[];
+    for (final s in _store.subscriptions) {
+      if (s.deletedAt != null) continue;
+      final account = _store.accounts
+          .where((a) => a.id == s.accountId)
+          .firstOrNull;
+      if (account == null) continue;
+      final platform = _store.platforms
+          .where((p) => p.id == account.platformId)
+          .firstOrNull;
+      if (platform == null) continue;
+      final daysLeft = today.daysUntil(s.nextDueDate);
+      views.add(
+        SubscriptionView(
+          subscription: s,
+          platform: platform,
+          account: account,
+          daysLeft: daysLeft,
+          alertLevel: fakeAlertLevel(s, daysLeft),
+          monthlyCostMinor: fakeMonthlyCostMinor(s),
+        ),
+      );
+    }
+    views.sort(
+      (a, b) =>
+          a.subscription.nextDueDate.compareTo(b.subscription.nextDueDate),
+    );
+    return views;
+  }
+}
