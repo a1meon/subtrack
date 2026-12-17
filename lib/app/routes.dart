@@ -7,6 +7,20 @@ abstract final class Routes {
   static const settings = '/settings';
   static const reminderSettings = '/settings/reminders';
 
-  static String platform(String platformId) => '/platforms/$platformId';
+  /// Platform detail; [accountId] scrolls to and highlights that account.
+  static String platform(String platformId, {String? accountId}) => Uri(
+    path: '/platforms/$platformId',
+    queryParameters: accountId == null ? null : {'account': accountId},
+  ).toString();
+
   static String editSubscription(String id) => '/subscriptions/$id/edit';
+
+  /// Add form, optionally preselecting a platform and account.
+  static String newSubscription({String? platformId, String? accountId}) {
+    final query = {'platform': ?platformId, 'account': ?accountId};
+    return Uri(
+      path: subscriptionNew,
+      queryParameters: query.isEmpty ? null : query,
+    ).toString();
+  }
 }

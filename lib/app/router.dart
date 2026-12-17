@@ -1,4 +1,5 @@
 import 'package:go_router/go_router.dart';
+import 'package:material_ui/material_ui.dart';
 
 import '../features/accounts/view/platform_detail_page.dart';
 import '../features/home/view/home_page.dart';
@@ -7,23 +8,39 @@ import '../features/settings/view/settings_page.dart';
 import '../features/subscriptions/view/subscription_edit_page.dart';
 import 'routes.dart';
 
-/// App router. Wide-screen (Mac) multi-column layout is task F2/F3.
-final GoRouter appRouter = GoRouter(
+/// App router. Phones push pages; wide windows keep everything on the
+/// multi-pane home and open forms as panels (see HomeWide).
+final GoRouter appRouter = createAppRouter();
+
+/// Builds a fresh router (tests create one per test).
+GoRouter createAppRouter({String initialLocation = Routes.home}) => GoRouter(
+  initialLocation: initialLocation,
   routes: [
     GoRoute(path: Routes.home, builder: (context, state) => const HomePage()),
     GoRoute(
       path: Routes.platformDetail,
-      builder: (context, state) =>
-          PlatformDetailPage(platformId: state.pathParameters['platformId']!),
+      builder: (context, state) => PlatformDetailPage(
+        platformId: state.pathParameters['platformId']!,
+        highlightAccountId: state.uri.queryParameters['account'],
+      ),
     ),
     GoRoute(
       path: Routes.subscriptionNew,
-      builder: (context, state) => const SubscriptionEditPage(),
+      pageBuilder: (context, state) => MaterialPage(
+        fullscreenDialog: true,
+        child: SubscriptionEditPage(
+          platformId: state.uri.queryParameters['platform'],
+          accountId: state.uri.queryParameters['account'],
+        ),
+      ),
     ),
     GoRoute(
       path: Routes.subscriptionEdit,
-      builder: (context, state) => SubscriptionEditPage(
-        subscriptionId: state.pathParameters['subscriptionId'],
+      pageBuilder: (context, state) => MaterialPage(
+        fullscreenDialog: true,
+        child: SubscriptionEditPage(
+          subscriptionId: state.pathParameters['subscriptionId'],
+        ),
       ),
     ),
     GoRoute(
