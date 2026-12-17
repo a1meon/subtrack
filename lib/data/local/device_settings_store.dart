@@ -30,7 +30,8 @@ class DeviceSettingsStore {
           .map((row) {
             if (row == null) return null;
             try {
-              return jsonDecode(row.value) as Map<String, Object?>;
+              final decoded = jsonDecode(row.value);
+              return decoded is Map<String, Object?> ? decoded : null;
             } on FormatException {
               return null;
             }

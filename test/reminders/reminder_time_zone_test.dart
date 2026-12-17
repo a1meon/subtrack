@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:subtrack/data/local/device_settings_store.dart';
 import 'package:subtrack/domain/entities/reminder_settings.dart';
@@ -228,6 +230,15 @@ void main() {
       expect(await failing.refresh(), isFalse);
       await dtz.dispose();
       await failing.dispose();
+    });
+
+    test('refresh racing with dispose does not throw', () async {
+      final read = Completer<String?>();
+      final dtz = DeviceTimeZone(readIdentifier: () => read.future);
+      final refreshing = dtz.refresh();
+      await dtz.dispose();
+      read.complete('Asia/Shanghai');
+      expect(await refreshing, isFalse);
     });
   });
 

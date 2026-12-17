@@ -131,12 +131,15 @@ class ReminderScheduler implements ReminderService {
   }
 
   Future<void> _reschedule() async {
+    if (_disposed) return;
     final now = _clock.now();
     final views = await _subscriptions.watchHome().first;
+    if (_disposed) return;
     final settings = await _settings.reminderSettings();
     final snoozes = (await _loadSnoozes())
         .where((e) => e.fireAt.isAfter(now))
         .toList();
+    if (_disposed) return;
     _oneOffs.removeWhere((e) => !e.fireAt.isAfter(now));
 
     final planned = _planned(views, settings, now, maxScheduledNotifications);

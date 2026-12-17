@@ -43,6 +43,7 @@ class DeviceTimeZone {
   /// Re-reads the OS zone; returns true when it changed.
   Future<bool> refresh() async {
     final next = await _resolve();
+    if (_changes.isClosed) return false;
     if (next.name == _current.name &&
         next.runtimeType == _current.runtimeType) {
       return false;

@@ -89,6 +89,18 @@ void main() {
             ),
           );
       expect(await store.reminderSettings(), const ReminderSettings());
+      for (final nonMap in ['[1, 2, 3]', '"hello"', '42', 'null']) {
+        await env.db
+            .into(env.db.deviceSettings)
+            .insertOnConflictUpdate(
+              DeviceSettingsCompanion.insert(
+                key: 'reminder_settings',
+                value: nonMap,
+              ),
+            );
+        expect(await store.watchJson('reminder_settings').first, isNull);
+        expect(await store.reminderSettings(), const ReminderSettings());
+      }
     });
   });
 

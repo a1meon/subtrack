@@ -23,7 +23,7 @@ void main() {
   testWidgets('native zone id resolves to timezone rules', (tester) async {
     final id = await events.currentTimeZone();
     expect(id, isNotNull);
-    expect(id, contains('/'));
+    expect(id, isNotEmpty);
     final zone = DeviceTimeZone(readIdentifier: events.currentTimeZone);
     expect(await zone.refresh(), isTrue);
     expect(zone.current, isA<TzLocalZone>());

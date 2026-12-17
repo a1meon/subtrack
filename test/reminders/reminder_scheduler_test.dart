@@ -227,4 +227,12 @@ void main() {
     expect(gateway.cancelAllCalls, 5);
     expect(gateway.scheduled, hasLength(2));
   });
+
+  test('rescheduleAll after dispose is a no-op', () async {
+    await add('2026-12-25');
+    await scheduler.dispose();
+    await scheduler.rescheduleAll();
+    expect(gateway.cancelAllCalls, 0);
+    expect(gateway.scheduled, isEmpty);
+  });
 }
