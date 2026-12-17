@@ -1,6 +1,368 @@
-/// Schedules the plan from `planReminders` with flutter_local_notifications
-/// + timezone `zonedSchedule` (docs/architecture.md §8): cancel all, then
-/// schedule the first 60; notification actions "已续费" / "稍后提醒".
+import 'dart:async';
+import 'dart:convert';
+
+import 'package:flutter/foundation.dart';
+
+import '../data/local/device_settings_store.dart';
+import '../data/repositories/reminder_service.dart';
+import '../data/repositories/subscription_repository.dart';
+import '../domain/entities/planned_reminder.dart';
+import '../domain/entities/reminder_settings.dart';
+import '../domain/entities/subscription_view.dart';
+import '../domain/services/clock.dart';
+import '../shared/app_logger.dart';
+import '../shared/combine_latest.dart';
+import 'notification_gateway.dart';
+import 'reminder_planner.dart';
+import 'reminder_text.dart';
+
+/// [ReminderService] that schedules local notifications (§8).
 ///
-/// TODO(B4): implement and expose through `ReminderService`.
-class ReminderScheduler {}
+/// Every reschedule cancels everything, re-plans from the local data and
+/// schedules the earliest [maxScheduledNotifications] notifications (iOS
+/// allows 64 pending). Snoozed notifications ("稍后提醒") are persisted in
+/// the device settings so a reschedule keeps them; they count towards the
+/// 60.
+///
+/// Triggers: [start] (app launch), [rescheduleAll] (resume / background
+/// refresh, called by the app), and automatically after any subscription
+/// or reminder-settings change (debounced).
+class ReminderScheduler implements ReminderService {
+  ReminderScheduler({
+    required this._subscriptions,
+    required this._settings,
+    required this._gateway,
+    required this._clock,
+    required this._renew,
+    this._debounce = const Duration(milliseconds: 500),
+    this._debugBuild = kDebugMode,
+  });
+
+  final SubscriptionRepository _subscriptions;
+  final DeviceSettingsStore _settings;
+  final NotificationGateway _gateway;
+  final Clock _clock;
+
+  /// "续费一期" for one subscription (notification action 「已续费」).
+  final Future<void> Function(String subscriptionId) _renew;
+  final Duration _debounce;
+  final bool _debugBuild;
+
+  static const _snoozeKey = 'reminder_snoozes';
+  static const testNotificationId = 0x7fffffff;
+  static const debugNotificationId = 0x7ffffffe;
+
+  final _openRequests = StreamController<List<String>>.broadcast();
+  final List<_Entry> _oneOffs = [];
+  final List<StreamSubscription<Object?>> _listeners = [];
+  Timer? _debounceTimer;
+  Future<void> _queue = Future.value();
+  bool _started = false;
+
+  /// Subscription ids of tapped notifications; the app navigates to the
+  /// platform detail (one id) or home (several), docs/design/04 §5.
+  Stream<List<String>> get openRequests => _openRequests.stream;
+
+  /// Initialises notifications, schedules once and follows data changes.
+  Future<void> start() async {
+    if (_started) return;
+    _started = true;
+    await _gateway.initialize(
+      (event) => unawaited(
+        _onEvent(event).catchError((Object e) {
+          appLogger.e('Handling a notification response failed: $e');
+        }),
+      ),
+    );
+    _listeners
+      ..add(_subscriptions.watchHome().listen((_) => _scheduleSoon()))
+      ..add(_settings.watchReminderSettings().listen((_) => _scheduleSoon()));
+  }
+
+  Future<void> dispose() async {
+    _debounceTimer?.cancel();
+    for (final l in _listeners) {
+      await l.cancel();
+    }
+    await _openRequests.close();
+  }
+
+  void _scheduleSoon() {
+    _debounceTimer?.cancel();
+    _debounceTimer = Timer(_debounce, () => unawaited(rescheduleAll()));
+  }
+
+  @override
+  Future<bool> ensurePermission() => _gateway.requestPermission();
+
+  @override
+  Future<void> rescheduleAll() {
+    final run = _queue.then((_) => _reschedule());
+    // Keep the queue alive after a failure.
+    _queue = run.catchError((Object e) {
+      appLogger.e('Rescheduling reminders failed: $e');
+    });
+    return run;
+  }
+
+  Future<void> _reschedule() async {
+    final now = _clock.now();
+    final views = await _subscriptions.watchHome().first;
+    final settings = await _settings.reminderSettings();
+    final snoozes = (await _loadSnoozes())
+        .where((e) => e.fireAt.isAfter(now))
+        .toList();
+    _oneOffs.removeWhere((e) => !e.fireAt.isAfter(now));
+
+    final planned = _planned(views, settings, now, maxScheduledNotifications);
+    final all = [...planned, ...snoozes, ..._oneOffs]
+      ..sort((a, b) => a.fireAt.compareTo(b.fireAt));
+
+    await _gateway.cancelAll();
+    for (final e in all.take(maxScheduledNotifications)) {
+      await _gateway.schedule(
+        id: e.id,
+        fireAt: e.fireAt,
+        title: e.title,
+        body: e.body,
+        category: e.category,
+        payload: e.payload,
+      );
+    }
+    await _saveSnoozes(snoozes);
+  }
+
+  @override
+  Future<void> sendTestNotification() async {
+    final entry = _Entry(
+      id: testNotificationId,
+      fireAt: _clock.now().add(const Duration(seconds: 5)),
+      title: 'SubTrack 测试通知',
+      body: '提醒工作正常。订阅到期前会这样提醒你。',
+      category: NotificationCategory.plain,
+      ids: const [],
+    );
+    _oneOffs
+      ..removeWhere((e) => e.id == entry.id)
+      ..add(entry);
+    await _scheduleEntry(entry);
+  }
+
+  /// Debug builds only: fires the next planned reminder (or a sample) after
+  /// [d], for acceptance testing (§8 "把提醒时间改为 1 分钟后").
+  @override
+  Future<void> debugFireIn(Duration d) async {
+    if (!_debugBuild) return;
+    final now = _clock.now();
+    final views = await _subscriptions.watchHome().first;
+    final settings = await _settings.reminderSettings();
+    final next = _planned(views, settings, now, 1).firstOrNull;
+    final entry = _Entry(
+      id: debugNotificationId,
+      fireAt: now.add(d),
+      title: next?.title ?? 'SubTrack 调试提醒',
+      body: next?.body ?? '当前没有待发的提醒。',
+      category: next?.category ?? NotificationCategory.plain,
+      ids: next?.ids ?? const [],
+    );
+    _oneOffs
+      ..removeWhere((e) => e.id == entry.id)
+      ..add(entry);
+    await _scheduleEntry(entry);
+  }
+
+  @override
+  Stream<List<PlannedReminder>> watchUpcoming(Duration window) =>
+      combineLatest3(
+        _subscriptions.watchHome(),
+        _settings.watchReminderSettings(),
+        Stream.value(null),
+        (views, settings, _) {
+          final now = _clock.now();
+          final end = now.add(window);
+          return [
+            for (final n in planNotifications(
+              subscriptions: [for (final v in views) v.subscription],
+              settings: settings,
+              now: now,
+              limit: 1000,
+            ))
+              if (n.reminder.fireAt.isBefore(end)) n.reminder,
+          ];
+        },
+      );
+
+  @override
+  Stream<ReminderSettings> watchSettings() => _settings.watchReminderSettings();
+
+  @override
+  Future<void> updateSettings(ReminderSettings s) =>
+      _settings.saveReminderSettings(s);
+
+  Future<void> _onEvent(NotificationEvent event) async {
+    final entry = _Entry.fromPayload(event.payload);
+    if (entry == null) return;
+    switch (event.kind) {
+      case NotificationEventKind.tapped:
+        if (entry.ids.isNotEmpty) _openRequests.add(entry.ids);
+      case NotificationEventKind.renewed:
+        for (final id in entry.ids) {
+          await _renew(id);
+        }
+        await rescheduleAll();
+      case NotificationEventKind.snoozed:
+        await _snooze(entry);
+    }
+  }
+
+  /// 「稍后提醒」: the same notification again tomorrow at the current time.
+  Future<void> _snooze(_Entry original) async {
+    final now = _clock.now();
+    final fireAt = DateTime(
+      now.year,
+      now.month,
+      now.day + 1,
+      now.hour,
+      now.minute,
+    );
+    final snoozed = original.copyAt(
+      fireAt,
+      id: notificationIdFor(fireAt, ['snooze', ...original.ids]),
+    );
+    final snoozes = await _loadSnoozes()
+      ..add(snoozed);
+    await _saveSnoozes(snoozes);
+    await rescheduleAll();
+  }
+
+  /// Handles a notification response (exposed for tests).
+  @visibleForTesting
+  Future<void> handleEvent(NotificationEvent event) => _onEvent(event);
+
+  Future<void> _scheduleEntry(_Entry e) => _gateway.schedule(
+    id: e.id,
+    fireAt: e.fireAt,
+    title: e.title,
+    body: e.body,
+    category: e.category,
+    payload: e.payload,
+  );
+
+  List<_Entry> _planned(
+    List<SubscriptionView> views,
+    ReminderSettings settings,
+    DateTime now,
+    int limit,
+  ) {
+    final byId = {for (final v in views) v.subscription.id: v};
+    return [
+      for (final n in planNotifications(
+        subscriptions: [for (final v in views) v.subscription],
+        settings: settings,
+        now: now,
+        limit: limit,
+      ))
+        () {
+          final text = notificationText(n, byId);
+          return _Entry(
+            id: n.reminder.notificationId,
+            fireAt: n.reminder.fireAt,
+            title: text.title,
+            body: text.body,
+            category: n.items.length == 1
+                ? NotificationCategory.single
+                : NotificationCategory.merged,
+            ids: n.reminder.subscriptionIds,
+          );
+        }(),
+    ];
+  }
+
+  Future<List<_Entry>> _loadSnoozes() async {
+    final json = await _settings.watchJson(_snoozeKey).first;
+    final items = json?['items'];
+    if (items is! List<Object?>) return [];
+    return [
+      for (final i in items)
+        if (i is Map<String, Object?>) ?_Entry.fromJson(i),
+    ];
+  }
+
+  Future<void> _saveSnoozes(List<_Entry> snoozes) =>
+      _settings.putJson(_snoozeKey, {
+        'items': [for (final s in snoozes) s.toJson()],
+      });
+}
+
+/// One notification to schedule (planned, snoozed or one-off).
+class _Entry {
+  const _Entry({
+    required this.id,
+    required this.fireAt,
+    required this.title,
+    required this.body,
+    required this.category,
+    required this.ids,
+  });
+
+  final int id;
+  final DateTime fireAt;
+  final String title;
+  final String body;
+  final NotificationCategory category;
+  final List<String> ids;
+
+  _Entry copyAt(DateTime at, {required int id}) => _Entry(
+    id: id,
+    fireAt: at,
+    title: title,
+    body: body,
+    category: category,
+    ids: ids,
+  );
+
+  /// Payload carries only ids and display text, never credentials.
+  String get payload =>
+      jsonEncode({'ids': ids, 't': title, 'b': body, 'c': category.name});
+
+  Map<String, Object?> toJson() => {
+    'id': id,
+    'at': fireAt.toUtc().toIso8601String(),
+    'ids': ids,
+    't': title,
+    'b': body,
+    'c': category.name,
+  };
+
+  static _Entry? fromJson(Map<String, Object?> j) {
+    try {
+      return _Entry(
+        id: j['id']! as int,
+        fireAt: DateTime.parse(j['at']! as String).toLocal(),
+        title: j['t']! as String,
+        body: j['b']! as String,
+        category: NotificationCategory.values.byName(j['c']! as String),
+        ids: (j['ids']! as List<Object?>).cast<String>(),
+      );
+    } on Object {
+      return null;
+    }
+  }
+
+  static _Entry? fromPayload(String? payload) {
+    if (payload == null) return null;
+    try {
+      final j = jsonDecode(payload) as Map<String, Object?>;
+      return _Entry(
+        id: 0,
+        fireAt: DateTime.fromMillisecondsSinceEpoch(0),
+        title: j['t']! as String,
+        body: j['b']! as String,
+        category: NotificationCategory.values.byName(j['c']! as String),
+        ids: (j['ids']! as List<Object?>).cast<String>(),
+      );
+    } on Object {
+      return null;
+    }
+  }
+}
