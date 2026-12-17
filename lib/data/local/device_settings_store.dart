@@ -12,12 +12,11 @@ class DeviceSettingsStore {
 
   static const _reminderKey = 'reminder_settings';
 
+  /// Saved reminder settings; defaults (3 and 1 days before, 09:00, paused
+  /// subscriptions not reminded) when unset or unreadable. Fields missing
+  /// from an older saved value take their defaults.
   Stream<ReminderSettings> watchReminderSettings() =>
-      watchJson(_reminderKey).map(
-        (json) => json == null
-            ? const ReminderSettings()
-            : ReminderSettings.fromJson(json),
-      );
+      watchJson(_reminderKey).map(_decodeReminderSettings).distinct();
 
   Future<ReminderSettings> reminderSettings() => watchReminderSettings().first;
 
@@ -51,6 +50,15 @@ class DeviceSettingsStore {
         .insertOnConflictUpdate(
           DeviceSettingsCompanion.insert(key: key, value: jsonEncode(value)),
         );
+  }
+
+  static ReminderSettings _decodeReminderSettings(Map<String, Object?>? json) {
+    if (json == null) return const ReminderSettings();
+    try {
+      return ReminderSettings.fromJson(json);
+    } on Object {
+      return const ReminderSettings();
+    }
   }
 
   static bool _sameJson(Map<String, Object?>? a, Map<String, Object?>? b) =>

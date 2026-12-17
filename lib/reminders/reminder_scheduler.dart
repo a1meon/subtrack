@@ -10,6 +10,8 @@ import '../domain/entities/planned_reminder.dart';
 import '../domain/entities/reminder_settings.dart';
 import '../domain/entities/subscription_view.dart';
 import '../domain/services/clock.dart';
+import '../domain/services/reminder_settings_validation.dart';
+import '../domain/services/reminder_settings_validation_exception.dart';
 import '../shared/app_logger.dart';
 import '../shared/combine_latest.dart';
 import 'notification_gateway.dart';
@@ -195,9 +197,18 @@ class ReminderScheduler implements ReminderService {
   @override
   Stream<ReminderSettings> watchSettings() => _settings.watchReminderSettings();
 
+  /// Validates and saves the device settings, then reschedules (debounced,
+  /// together with the settings-stream listener). Throws
+  /// [ReminderSettingsValidationException] without saving when invalid.
   @override
-  Future<void> updateSettings(ReminderSettings s) =>
-      _settings.saveReminderSettings(s);
+  Future<void> updateSettings(ReminderSettings s) async {
+    final problems = validateReminderSettings(s);
+    if (problems.isNotEmpty) {
+      throw ReminderSettingsValidationException(problems);
+    }
+    await _settings.saveReminderSettings(normalizeReminderSettings(s));
+    _scheduleSoon();
+  }
 
   Future<void> _onEvent(NotificationEvent event) async {
     final entry = _Entry.fromPayload(event.payload);
