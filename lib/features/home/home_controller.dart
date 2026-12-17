@@ -1,8 +1,13 @@
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:riverpod_annotation/riverpod_annotation.dart';
 
 import '../../app/di.dart';
+import '../../data/repositories/sync_state.dart';
+import '../../domain/entities/read_result.dart';
+import '../../domain/entities/read_status.dart';
 import '../../domain/entities/subscription_view.dart';
 import '../../domain/value_objects/monthly_total.dart';
+import 'home_scope.dart';
 
 part 'home_controller.g.dart';
 
@@ -15,3 +20,81 @@ Stream<List<SubscriptionView>> homeSubscriptions(Ref ref) =>
 @riverpod
 Stream<List<MonthlyTotal>> homeMonthlyTotals(Ref ref) =>
     ref.watch(costSummaryServiceProvider).watchMonthlyTotals();
+
+/// Cloud sync state for the status line under the title.
+@riverpod
+Stream<SyncState> syncState(Ref ref) =>
+    ref.watch(syncServiceProvider).watchState();
+
+/// What the list shows: a filter segment, paused only, or one platform.
+@Riverpod(keepAlive: true)
+class HomeScopeState extends _$HomeScopeState {
+  @override
+  HomeScope build() => const HomeScope.filter(HomeFilterKind.all);
+
+  void set(HomeScope scope) => state = scope;
+}
+
+/// Summary card shows monthly (false) or yearly (true) amounts.
+@Riverpod(keepAlive: true)
+class ShowYearly extends _$ShowYearly {
+  @override
+  bool build() => false;
+
+  void toggle() => state = !state;
+}
+
+/// Search text (Mac sidebar, ⌘F).
+@Riverpod(keepAlive: true)
+class HomeSearch extends _$HomeSearch {
+  @override
+  String build() => '';
+
+  void set(String query) => state = query;
+}
+
+/// Whether the "已暂停" group is expanded (collapsed by default).
+@Riverpod(keepAlive: true)
+class PausedExpanded extends _$PausedExpanded {
+  @override
+  bool build() => false;
+
+  void toggle() => state = !state;
+}
+
+/// Selected subscription in the multi-pane layout.
+@Riverpod(keepAlive: true)
+class SelectedSubscription extends _$SelectedSubscription {
+  @override
+  String? build() => null;
+
+  void select(String? id) => state = id;
+}
+
+/// Pull-to-refresh / ⌘R (docs/design/04 §1): cloud sync plus a read of
+/// every connected account, at most 3 at a time. Returns the number of
+/// accounts read successfully.
+Future<int> refreshAll(WidgetRef ref) async {
+  final sync = ref.read(syncServiceProvider);
+  final reader = ref.read(readerServiceProvider);
+  final views = ref.read(homeSubscriptionsProvider).value ?? const [];
+  final connected = {
+    for (final v in views)
+      if (v.account.readStatus == ReadStatus.ok) v.account.id,
+  }.toList();
+  var ok = 0;
+  final syncing = sync.syncNow().catchError((Object _) {});
+  for (var i = 0; i < connected.length; i += 3) {
+    final batch = connected.skip(i).take(3);
+    final results = await Future.wait(
+      batch.map(
+        (id) => reader
+            .refresh(id)
+            .catchError((Object _) => const ReadResult.unsupported()),
+      ),
+    );
+    ok += results.whereType<ReadOk>().length;
+  }
+  await syncing;
+  return ok;
+}
