@@ -1,6 +1,5 @@
 import 'dart:convert';
 
-
 import '../../domain/entities/reminder_settings.dart';
 import 'app_database.dart';
 
