@@ -1,0 +1,72 @@
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:material_ui/material_ui.dart';
+
+import '../../../app/di.dart';
+import '../../../domain/entities/platform.dart';
+import '../../../shared/a1_fallback.dart';
+import '../../../shared/widgets/toast.dart';
+import '../../accounts/accounts_controller.dart';
+import '../../settings/reminder_controller.dart';
+import '../subscription_form_model.dart';
+
+/// Outcome of [saveSubscription].
+class SaveResult {
+  const SaveResult({this.saved = false, this.errors = const {}});
+
+  final bool saved;
+  final Map<FormFieldId, String> errors;
+}
+
+/// Validates [m], creates the account if needed, upserts the draft and
+/// shows「已保存」. The first subscription added asks for notification
+/// permission (§8).
+Future<SaveResult> saveSubscription(
+  BuildContext context,
+  WidgetRef ref,
+  SubscriptionFormModel m,
+  Platform platform,
+) async {
+  final today = ref.read(clockProvider).today();
+  final siblings =
+      ref.read(platformAccountsProvider(platform.id)).value ?? const [];
+  final errors = m.validate(siblingLabels: siblings.map((a) => a.label));
+  if (errors.isNotEmpty) return SaveResult(errors: errors);
+
+  final accounts = ref.read(accountRepositoryProvider);
+  final subscriptions = ref.read(subscriptionRepositoryProvider);
+  var accountId = m.accountId;
+  try {
+    if (m.newAccount) {
+      final created = await accounts.create(
+        platformId: platform.id,
+        label: m.newAccountLabel.trim(),
+      );
+      accountId = created.id;
+      m
+        ..newAccount = false
+        ..accountId = created.id;
+    }
+    final draft = m.toDraft(accountId: accountId!, today: today);
+    final problems = uiValidateDraft(draft);
+    if (problems.isNotEmpty) {
+      return SaveResult(errors: {FormFieldId.draft: problems.join('；')});
+    }
+    await subscriptions.upsert(draft);
+  } on ArgumentError catch (e) {
+    if (e.name == 'label') {
+      return const SaveResult(
+        errors: {FormFieldId.accountLabel: '这个平台已有同名账号，请换一个备注'},
+      );
+    }
+    if (context.mounted) showToast(context, '保存失败，请重试');
+    return const SaveResult();
+  } on Object catch (_) {
+    if (context.mounted) showToast(context, '保存失败，请重试');
+    return const SaveResult();
+  }
+  if (!m.isEdit && ref.read(notificationPermissionProvider) == null) {
+    await ref.read(notificationPermissionProvider.notifier).ensure();
+  }
+  if (context.mounted) showToast(context, '已保存');
+  return const SaveResult(saved: true);
+}

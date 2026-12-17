@@ -1,0 +1,263 @@
+import '../../domain/entities/subscription.dart';
+import '../../domain/entities/subscription_draft.dart';
+import '../../domain/entities/subscription_status.dart';
+import '../../domain/value_objects/alert_level.dart';
+import '../../domain/value_objects/billing_cycle.dart';
+import '../../domain/value_objects/cycle_unit.dart';
+import '../../domain/value_objects/local_date.dart';
+import '../../shared/a1_fallback.dart';
+import '../../shared/format.dart';
+
+// Pure state of the add/edit form (docs/design/04 §3): no Flutter, so the
+// due-date preview, validation and draft building are unit-tested.
+
+/// Cycle segments: 每周 / 每月 / 每季 / 每年 / 自定义.
+enum CyclePreset { week, month, quarter, year, custom }
+
+/// "我知道开始日期" / "我知道到期日" (default).
+enum DateMode { start, due }
+
+/// Form fields that can carry a validation error.
+enum FormFieldId { accountLabel, price, customCount, draft }
+
+/// Mutable form state; the editor widget owns one and calls setState.
+class SubscriptionFormModel {
+  SubscriptionFormModel({required LocalDate today, this.currency = 'USD'})
+    : startDate = today,
+      dueDate = today.addDays(30);
+
+  /// Prefills from an existing subscription (edit mode).
+  factory SubscriptionFormModel.fromSubscription(
+    Subscription s, {
+    required LocalDate today,
+  }) {
+    final price = s.price;
+    final m =
+        SubscriptionFormModel(today: today, currency: price?.currency ?? 'USD')
+          ..original = s
+          ..accountId = s.accountId
+          ..planName = s.planName
+          ..priceText = price == null
+              ? ''
+              : minorToInput(price.priceMinor, price.currency)
+          ..startDate = s.anchorDate
+          ..dueDate = s.nextDueDate
+          ..dateMode = DateMode.due
+          ..autoRenew = s.autoRenew
+          ..paused = s.status == SubscriptionStatus.paused
+          ..useGlobalReminders = s.reminderOffsets == null
+          ..offsets = {...?s.reminderOffsets}
+          ..note = s.note ?? '';
+    final c = s.cycle;
+    if (c.count == 1 && c.unit == CycleUnit.week) {
+      m.preset = CyclePreset.week;
+    } else if (c.count == 1 && c.unit == CycleUnit.month) {
+      m.preset = CyclePreset.month;
+    } else if (c.count == 3 && c.unit == CycleUnit.month) {
+      m.preset = CyclePreset.quarter;
+    } else if (c.count == 1 && c.unit == CycleUnit.year) {
+      m.preset = CyclePreset.year;
+    } else {
+      m
+        ..preset = CyclePreset.custom
+        ..customCount = c.count
+        ..customUnit = c.unit;
+    }
+    return m;
+  }
+
+  /// The subscription being edited; null when adding.
+  Subscription? original;
+
+  String? accountId;
+
+  /// Creating a new account; [newAccountLabel] is then required.
+  bool newAccount = false;
+  String newAccountLabel = '';
+
+  String planName = '';
+  String priceText = '';
+  String currency;
+  CyclePreset preset = CyclePreset.month;
+  int customCount = 1;
+
+  /// Custom cycles: every N days or N months (also weeks/years when an
+  /// existing subscription uses them).
+  CycleUnit customUnit = CycleUnit.month;
+  DateMode dateMode = DateMode.due;
+  LocalDate startDate;
+  LocalDate dueDate;
+  bool autoRenew = true;
+  bool paused = false;
+  bool useGlobalReminders = true;
+
+  /// Per-subscription offsets when [useGlobalReminders] is off.
+  Set<int> offsets = {3, 1};
+  String note = '';
+
+  bool get isEdit => original != null;
+
+  BillingCycle get cycle => switch (preset) {
+    CyclePreset.week => const BillingCycle(unit: CycleUnit.week),
+    CyclePreset.month => BillingCycle.monthly,
+    CyclePreset.quarter => BillingCycle.quarterly,
+    CyclePreset.year => BillingCycle.yearly,
+    CyclePreset.custom => BillingCycle(
+      unit: customUnit,
+      count: customCount.clamp(1, 120),
+    ),
+  };
+
+  int? get priceMinor => parseAmountToMinor(priceText, currency);
+
+  /// Required fields filled in: enables「保存」.
+  bool get canSave =>
+      priceText.trim().isNotEmpty &&
+      (accountId != null || newAccount) &&
+      (!newAccount || newAccountLabel.trim().isNotEmpty);
+
+  /// Anchor for due-date stepping: the start date, or the due date itself
+  /// (keeping the original anchor while the due date is unchanged, so
+  /// month-end clamping survives edits).
+  LocalDate get anchor {
+    if (dateMode == DateMode.start) return startDate;
+    final o = original;
+    if (o != null && o.nextDueDate == dueDate && o.cycle == cycle) {
+      return o.anchorDate;
+    }
+    return dueDate;
+  }
+
+  /// Computes the preview block shown under the date fields.
+  DuePreview preview(LocalDate today) {
+    final c = cycle;
+    final LocalDate next;
+    LocalDate? suggested;
+    if (dateMode == DateMode.start) {
+      next = uiNextDue(startDate, c, today);
+    } else {
+      next = dueDate;
+      if (dueDate.isBefore(today) && autoRenew) {
+        suggested = uiNextDue(dueDate, c, today);
+      }
+    }
+    final a = anchor;
+    final after1 = uiAdvanceOnePeriod(a, c, next);
+    final after2 = uiAdvanceOnePeriod(a, c, after1);
+    final days = today.daysUntil(next);
+    return DuePreview(
+      next: next,
+      daysLeft: days,
+      following: [after1, after2],
+      level: paused ? AlertLevel.muted : levelForDays(days),
+      suggested: suggested,
+    );
+  }
+
+  /// Applies the suggested date of a past due date.
+  void useSuggested(LocalDate today) {
+    final s = preview(today).suggested;
+    if (s != null) dueDate = s;
+  }
+
+  /// Field errors; empty map = valid. [siblingLabels] are the labels of
+  /// existing accounts on the platform (for uniqueness).
+  Map<FormFieldId, String> validate({
+    Iterable<String> siblingLabels = const [],
+  }) {
+    final errors = <FormFieldId, String>{};
+    if (newAccount) {
+      final label = newAccountLabel.trim();
+      if (label.isEmpty) {
+        errors[FormFieldId.accountLabel] = '请填写账号备注';
+      } else if (label.runes.length > 60) {
+        errors[FormFieldId.accountLabel] = '账号备注最多 60 个字';
+      } else if (siblingLabels.contains(label)) {
+        errors[FormFieldId.accountLabel] = '这个平台已有同名账号，请换一个备注';
+      }
+    }
+    if (priceText.trim().isEmpty) {
+      errors[FormFieldId.price] = '请填写价格';
+    } else if (priceMinor == null) {
+      errors[FormFieldId.price] = currencyDecimals(currency) == 0
+          ? '请输入整数金额'
+          : '请输入有效金额，最多两位小数';
+    }
+    if (preset == CyclePreset.custom &&
+        (customCount < 1 || customCount > 120)) {
+      errors[FormFieldId.customCount] = '周期需在 1–120 之间';
+    }
+    return errors;
+  }
+
+  /// Builds the draft for `SubscriptionRepository.upsert`. Call only when
+  /// [validate] is empty. [editedFields] lists what the user changed
+  /// (everything entered, for a new subscription).
+  SubscriptionDraft toDraft({
+    required String accountId,
+    required LocalDate today,
+  }) {
+    final next = preview(today).next;
+    final o = original;
+    final price = priceMinor!;
+    final reminder = useGlobalReminders
+        ? null
+        : (offsets.toList()..sort((a, b) => b - a));
+    final edited = <String>{
+      if (o == null || o.planName != planName.trim()) 'planName',
+      if (o == null || o.priceMinor != price) 'priceMinor',
+      if (o == null || o.currency != currency) 'currency',
+      if (o == null || o.cycle != cycle) 'cycle',
+      if (o == null || o.nextDueDate != next) 'nextDueDate',
+      if (o == null || o.autoRenew != autoRenew) 'autoRenew',
+    };
+    return SubscriptionDraft(
+      id: o?.id,
+      accountId: accountId,
+      planName: planName.trim(),
+      priceMinor: price,
+      currency: currency,
+      cycle: cycle,
+      anchorDate: anchor,
+      nextDueDate: next,
+      autoRenew: autoRenew,
+      status: paused
+          ? SubscriptionStatus.paused
+          : (o != null && o.status != SubscriptionStatus.paused
+                ? o.status
+                : SubscriptionStatus.active),
+      reminderOffsets: reminder,
+      note: note.trim().isEmpty ? null : note.trim(),
+      editedFields: edited,
+    );
+  }
+}
+
+/// Alert level for a day count with the default thresholds (§16.1), for
+/// the preview before the subscription exists.
+AlertLevel levelForDays(int days, {int danger = 3, int warning = 7}) {
+  if (days <= danger) return AlertLevel.danger;
+  if (days <= warning) return AlertLevel.warning;
+  return AlertLevel.ok;
+}
+
+/// Result of [SubscriptionFormModel.preview].
+class DuePreview {
+  const DuePreview({
+    required this.next,
+    required this.daysLeft,
+    required this.following,
+    required this.level,
+    this.suggested,
+  });
+
+  final LocalDate next;
+  final int daysLeft;
+
+  /// The two due dates after [next].
+  final List<LocalDate> following;
+  final AlertLevel level;
+
+  /// Set when a past due date with auto-renew should roll forward.
+  final LocalDate? suggested;
+}
