@@ -12,8 +12,10 @@ import '../domain/entities/subscription_view.dart';
 import '../domain/services/clock.dart';
 import '../domain/services/reminder_settings_validation.dart';
 import '../domain/services/reminder_settings_validation_exception.dart';
+import '../domain/value_objects/local_date.dart';
 import '../shared/app_logger.dart';
 import '../shared/combine_latest.dart';
+import 'device_time_zone.dart';
 import 'notification_gateway.dart';
 import 'reminder_planner.dart';
 import 'reminder_text.dart';
@@ -26,9 +28,15 @@ import 'reminder_text.dart';
 /// the device settings so a reschedule keeps them; they count towards the
 /// 60.
 ///
-/// Triggers: [start] (app launch), [rescheduleAll] (resume / background
-/// refresh, called by the app), and automatically after any subscription
-/// or reminder-settings change (debounced).
+/// Triggers: [start] (app launch), [rescheduleAll] (direct),
+/// [requestReschedule] (debounced: app resume, time zone / clock changes,
+/// see `ReminderRefreshTriggers`), and automatically after any
+/// subscription or reminder-settings change (debounced). Bursts of
+/// triggers within [_debounce] collapse into one reschedule.
+///
+/// Reminders are placed on the wall clock of [_timeZone]'s current zone,
+/// read at reschedule time, so a reschedule after a time zone change keeps
+/// each reminder at its local date and hour in the new zone.
 class ReminderScheduler implements ReminderService {
   ReminderScheduler({
     required this._subscriptions,
@@ -36,14 +44,16 @@ class ReminderScheduler implements ReminderService {
     required this._gateway,
     required this._clock,
     required this._renew,
+    DeviceTimeZone? timeZone,
     this._debounce = const Duration(milliseconds: 500),
     this._debugBuild = kDebugMode,
-  });
+  }) : _timeZone = timeZone ?? DeviceTimeZone.system();
 
   final SubscriptionRepository _subscriptions;
   final DeviceSettingsStore _settings;
   final NotificationGateway _gateway;
   final Clock _clock;
+  final DeviceTimeZone _timeZone;
 
   /// "续费一期" for one subscription (notification action 「已续费」).
   final Future<void> Function(String subscriptionId) _renew;
@@ -60,6 +70,7 @@ class ReminderScheduler implements ReminderService {
   Timer? _debounceTimer;
   Future<void> _queue = Future.value();
   bool _started = false;
+  bool _disposed = false;
 
   /// Subscription ids of tapped notifications; the app navigates to the
   /// platform detail (one id) or home (several), docs/design/04 §5.
@@ -82,6 +93,7 @@ class ReminderScheduler implements ReminderService {
   }
 
   Future<void> dispose() async {
+    _disposed = true;
     _debounceTimer?.cancel();
     for (final l in _listeners) {
       await l.cancel();
@@ -89,7 +101,11 @@ class ReminderScheduler implements ReminderService {
     await _openRequests.close();
   }
 
+  /// Debounced [rescheduleAll]; calls within the debounce window collapse.
+  void requestReschedule() => _scheduleSoon();
+
   void _scheduleSoon() {
+    if (_disposed) return;
     _debounceTimer?.cancel();
     _debounceTimer = Timer(_debounce, () => unawaited(rescheduleAll()));
   }
@@ -117,6 +133,9 @@ class ReminderScheduler implements ReminderService {
     _oneOffs.removeWhere((e) => !e.fireAt.isAfter(now));
 
     final planned = _planned(views, settings, now, maxScheduledNotifications);
+    appLogger.d(
+      'Rescheduling ${planned.length} reminders in ${_timeZone.current.name}',
+    );
     final all = [...planned, ...snoozes, ..._oneOffs]
       ..sort((a, b) => a.fireAt.compareTo(b.fireAt));
 
@@ -178,8 +197,8 @@ class ReminderScheduler implements ReminderService {
       combineLatest3(
         _subscriptions.watchHome(),
         _settings.watchReminderSettings(),
-        Stream.value(null),
-        (views, settings, _) {
+        _timeZone.watch(),
+        (views, settings, zone) {
           final now = _clock.now();
           final end = now.add(window);
           return [
@@ -188,6 +207,7 @@ class ReminderScheduler implements ReminderService {
               settings: settings,
               now: now,
               limit: 1000,
+              zone: zone,
             ))
               if (n.reminder.fireAt.isBefore(end)) n.reminder,
           ];
@@ -228,13 +248,12 @@ class ReminderScheduler implements ReminderService {
 
   /// 「稍后提醒」: the same notification again tomorrow at the current time.
   Future<void> _snooze(_Entry original) async {
-    final now = _clock.now();
-    final fireAt = DateTime(
-      now.year,
-      now.month,
-      now.day + 1,
-      now.hour,
-      now.minute,
+    final zone = _timeZone.current;
+    final wall = zone.wallClock(_clock.now());
+    final fireAt = zone.at(
+      LocalDate(wall.year, wall.month, wall.day).addDays(1),
+      wall.hour,
+      wall.minute,
     );
     final snoozed = original.copyAt(
       fireAt,
@@ -272,6 +291,7 @@ class ReminderScheduler implements ReminderService {
         settings: settings,
         now: now,
         limit: limit,
+        zone: _timeZone.current,
       ))
         () {
           final text = notificationText(n, byId);

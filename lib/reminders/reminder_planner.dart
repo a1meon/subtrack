@@ -6,8 +6,10 @@ import '../domain/services/due_date.dart';
 import '../domain/value_objects/local_date.dart';
 import '../domain/value_objects/money.dart';
 import '../shared/stable_hash.dart';
+import 'local_zone.dart';
 import 'planned_notification.dart';
 import 'reminder_item.dart';
+import 'system_local_zone.dart';
 
 /// iOS keeps at most 64 pending local notifications; we use 60 (§8).
 const int maxScheduledNotifications = 60;
@@ -22,12 +24,14 @@ List<PlannedReminder> planReminders({
   required ReminderSettings settings,
   required DateTime now,
   int limit = maxScheduledNotifications,
+  LocalZone zone = const SystemLocalZone(),
 }) => [
   for (final n in planNotifications(
     subscriptions: subscriptions,
     settings: settings,
     now: now,
     limit: limit,
+    zone: zone,
   ))
     n.reminder,
 ];
@@ -39,8 +43,11 @@ List<PlannedReminder> planReminders({
 ///   (§16.9); so are cancelled and expired ones whose dates are ahead.
 /// - Offsets: `subscription.reminderOffsets` if set, else `settings.offsets`;
 ///   duplicates and negative values ignored.
-/// - fireAt = (due − offset days) at `settings.hour:minute` local time.
-///   Items with fireAt ≤ [now] are dropped.
+/// - fireAt = (due − offset days) at `settings.hour:minute` on the wall
+///   clock of [zone] (the device's current time zone; DST gaps move forward,
+///   repeated times take the first occurrence). Items with fireAt ≤ [now]
+///   are dropped. After a time zone change the plan is recomputed with the
+///   new zone, so reminders keep their local date and time.
 /// - Auto-renewing active subscriptions are also planned for the following
 ///   periods (up to [planningHorizon]), so reminders keep coming even if
 ///   the app is not opened for a while.
@@ -51,6 +58,7 @@ List<PlannedNotification> planNotifications({
   required ReminderSettings settings,
   required DateTime now,
   int limit = maxScheduledNotifications,
+  LocalZone zone = const SystemLocalZone(),
 }) {
   if (limit <= 0) return const [];
   final horizon = now.add(planningHorizon);
@@ -74,7 +82,7 @@ List<PlannedNotification> planNotifications({
     // first `limit` notifications (each of its items has its own fireAt).
     while (produced < limit) {
       for (final offset in offsets) {
-        final fireAt = _fireAt(due, offset, settings);
+        final fireAt = _fireAt(due, offset, settings, zone);
         if (!fireAt.isAfter(now)) continue;
         if (fireAt.isAfter(horizon)) continue;
         byFireAt
@@ -91,7 +99,7 @@ List<PlannedNotification> planNotifications({
       }
       if (!repeats) break;
       due = advanceOnePeriod(s.anchorDate, s.cycle, due);
-      if (_fireAt(due, offsets.first, settings).isAfter(horizon)) break;
+      if (_fireAt(due, offsets.first, settings, zone).isAfter(horizon)) break;
     }
   }
 
@@ -110,10 +118,12 @@ int notificationIdFor(DateTime fireAt, List<String> sortedSubscriptionIds) {
   return fnv1a32(key) & 0x7fffffff;
 }
 
-DateTime _fireAt(LocalDate due, int offset, ReminderSettings settings) {
-  final day = due.addDays(-offset);
-  return DateTime(day.year, day.month, day.day, settings.hour, settings.minute);
-}
+DateTime _fireAt(
+  LocalDate due,
+  int offset,
+  ReminderSettings settings,
+  LocalZone zone,
+) => zone.at(due.addDays(-offset), settings.hour, settings.minute);
 
 PlannedNotification _merge(
   DateTime fireAt,
