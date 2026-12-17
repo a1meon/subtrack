@@ -54,10 +54,20 @@ class HomeBanners extends ConsumerWidget {
           actionLabel: '重试',
           onAction: () => ref.read(syncServiceProvider).syncNow(),
         ),
+      if (sync is SyncOffline)
+        AppBanner(
+          tone: BannerTone.neutral,
+          icon: Icons.wifi_off_rounded,
+          message: '离线 · 修改会在联网后同步',
+          actionLabel: '重试',
+          onAction: () => ref.read(syncServiceProvider).syncNow(),
+        ),
       if (sync is SyncCloudUnavailable)
-        const AppBanner(
+        AppBanner(
           tone: BannerTone.neutral,
           message: '云端暂时不可用 · 修改会在恢复后同步',
+          actionLabel: '重试',
+          onAction: () => ref.read(syncServiceProvider).syncNow(),
         ),
     ];
     if (banners.isEmpty) return const SizedBox.shrink();

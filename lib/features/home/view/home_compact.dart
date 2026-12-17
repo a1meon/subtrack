@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../../app/routes.dart';
 import '../../../app/theme/app_tokens.dart';
+import '../../../data/repositories/sync_state.dart';
 import '../../../shared/widgets/toast.dart';
 import '../../subscriptions/view/open_subscription_editor.dart';
 import '../home_controller.dart';
@@ -41,7 +42,17 @@ class _HomeCompactState extends ConsumerState<HomeCompact> {
   Future<void> _refresh() async {
     final read = await refreshAll(ref);
     if (!mounted) return;
-    showToast(context, read > 0 ? '已更新 $read 个账号' : '已同步');
+    final sync = ref.read(syncStateProvider).value;
+    final message = read > 0
+        ? '已更新 $read 个账号'
+        : switch (sync) {
+            SyncIdle() => '已同步',
+            SyncError() => '同步失败，请稍后重试',
+            SyncOffline() => '当前离线，联网后自动同步',
+            SyncCloudUnavailable() => '云端暂时不可用',
+            _ => '已刷新',
+          };
+    showToast(context, message);
   }
 
   @override
@@ -100,7 +111,9 @@ class _HomeCompactState extends ConsumerState<HomeCompact> {
                       child: Text('订阅', style: t.text.largeTitle),
                     ),
                     SizedBox(height: t.space.s1),
-                    const SyncStatusText(),
+                    SyncStatusText(
+                      onTap: () => context.push(Routes.syncSettings),
+                    ),
                   ],
                 ),
               ),

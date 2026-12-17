@@ -6,6 +6,7 @@ abstract final class Routes {
   static const subscriptionEdit = '/subscriptions/:subscriptionId/edit';
   static const settings = '/settings';
   static const reminderSettings = '/settings/reminders';
+  static const syncSettings = '/settings/sync';
   static const readFlow = '/read';
 
   /// Platform detail; [accountId] scrolls to and highlights that account.

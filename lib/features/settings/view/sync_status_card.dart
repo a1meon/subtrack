@@ -1,0 +1,116 @@
+import 'package:material_ui/material_ui.dart';
+
+import '../../../app/theme/app_tokens.dart';
+import '../../../shared/widgets/app_button.dart';
+import '../../../shared/widgets/app_card.dart';
+
+/// Visual tone for [SyncStatusCard].
+enum SyncCardTone { neutral, accent, ok, warning, danger }
+
+/// Summary card at the top of the Cloud Sync page (F6): icon/spinner + status
+/// title + description + optional primary/secondary action (e.g. "重试").
+class SyncStatusCard extends StatelessWidget {
+  const SyncStatusCard({
+    super.key,
+    required this.title,
+    required this.subtitle,
+    required this.tone,
+    required this.icon,
+    this.spinning = false,
+    this.actionLabel,
+    this.onAction,
+    this.actionLoading = false,
+  });
+
+  final String title;
+  final String subtitle;
+  final SyncCardTone tone;
+  final IconData icon;
+  final bool spinning;
+  final String? actionLabel;
+  final VoidCallback? onAction;
+  final bool actionLoading;
+
+  @override
+  Widget build(BuildContext context) {
+    final t = context.tokens;
+    final c = t.colors;
+    final (badgeBg, badgeFg) = switch (tone) {
+      SyncCardTone.neutral => (c.bgSubtle, c.textSecondary),
+      SyncCardTone.accent => (c.accentSoft, c.accent),
+      SyncCardTone.ok => (c.okBg, c.okFg),
+      SyncCardTone.warning => (c.warningBg, c.warningFg),
+      SyncCardTone.danger => (c.dangerBg, c.dangerFg),
+    };
+    final padding = t.isDesktop ? t.space.s5 : t.space.s4;
+
+    return Semantics(
+      liveRegion: true,
+      container: true,
+      child: AppCard(
+        padding: EdgeInsets.all(padding),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Container(
+                  width: t.isDesktop ? 36 : 42,
+                  height: t.isDesktop ? 36 : 42,
+                  decoration: BoxDecoration(
+                    color: badgeBg,
+                    borderRadius: BorderRadius.circular(t.radius.sm),
+                  ),
+                  alignment: Alignment.center,
+                  child: spinning
+                      ? SizedBox.square(
+                          dimension: 18,
+                          child: CircularProgressIndicator(
+                            strokeWidth: 2,
+                            color: badgeFg,
+                          ),
+                        )
+                      : ExcludeSemantics(
+                          child: Icon(icon, size: 20, color: badgeFg),
+                        ),
+                ),
+                SizedBox(width: t.space.s3),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(title, style: t.text.headline),
+                      SizedBox(height: t.space.s1),
+                      Text(
+                        subtitle,
+                        style: t.text.subhead.copyWith(color: c.textSecondary),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+            if (actionLabel != null) ...[
+              SizedBox(height: t.space.s4),
+              Align(
+                alignment: t.isDesktop
+                    ? AlignmentDirectional.centerEnd
+                    : AlignmentDirectional.center,
+                child: AppButton(
+                  label: actionLabel!,
+                  variant: tone == SyncCardTone.danger
+                      ? AppButtonVariant.destructive
+                      : AppButtonVariant.tinted,
+                  loading: actionLoading,
+                  expand: !t.isDesktop,
+                  onPressed: onAction,
+                ),
+              ),
+            ],
+          ],
+        ),
+      ),
+    );
+  }
+}

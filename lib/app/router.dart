@@ -9,6 +9,7 @@ import '../features/home/view/home_page.dart';
 import '../features/reader/view/read_flow_page.dart';
 import '../features/settings/view/reminder_settings_page.dart';
 import '../features/settings/view/settings_page.dart';
+import '../features/settings/view/sync_account_page.dart';
 import '../features/subscriptions/view/subscription_edit_page.dart';
 import 'routes.dart';
 
@@ -64,6 +65,10 @@ GoRouter createAppRouter({String initialLocation = Routes.home}) => GoRouter(
     GoRoute(
       path: Routes.reminderSettings,
       builder: (context, state) => const ReminderSettingsPage(),
+    ),
+    GoRoute(
+      path: Routes.syncSettings,
+      builder: (context, state) => const SyncAccountPage(),
     ),
   ],
 );

@@ -129,7 +129,9 @@ class HomeSidebar extends ConsumerWidget {
                 horizontal: t.space.s2,
                 vertical: t.space.s1,
               ),
-              child: const SyncStatusText(),
+              child: SyncStatusText(
+                onTap: () => context.push(Routes.syncSettings),
+              ),
             ),
           ],
         ),
