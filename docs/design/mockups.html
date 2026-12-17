@@ -1,0 +1,384 @@
+<!doctype html>
+<html lang="zh-CN" data-theme="light">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>SubTrack 示意稿 v1.0</title>
+<style>
+:root{
+  --canvas:#F5F6F8;--surface:#FFFFFF;--elevated:#FFFFFF;--sidebar:#EEF0F3;--subtle:#F0F1F4;
+  --border:#E3E5EA;--border-strong:#C9CDD5;--t1:#0F1115;--t2:#5C6370;--t3:#8A919C;
+  --accent:#4F46E5;--accent-soft:#EEF0FF;
+  --d-fg:#DC2626;--d-bg:#FEF2F2;--d-solid:#EF4444;
+  --w-fg:#B45309;--w-bg:#FFFBEB;--w-solid:#F59E0B;
+  --o-fg:#15803D;--o-bg:#F0FDF4;
+  --c1:#4F46E5;--c2:#0EA5E9;--c3:#14B8A6;--cx:#C9CDD5;
+  --gpt:#10A37F;--cla:#D97757;--rh:#2563EB;
+  --shadow:0 1px 2px rgba(15,17,21,.04),0 2px 8px rgba(15,17,21,.04);
+  --page:#E9EBEF;
+}
+[data-theme=dark]{
+  --canvas:#0B0C0F;--surface:#16181D;--elevated:#1F2228;--sidebar:#121418;--subtle:#22252C;
+  --border:#2A2E36;--border-strong:#3A3F49;--t1:#F2F3F5;--t2:#A3A9B5;--t3:#6E7480;
+  --accent:#8B8CF8;--accent-soft:rgba(139,140,248,.16);
+  --d-fg:#F87171;--d-bg:rgba(248,113,113,.14);--d-solid:#F87171;
+  --w-fg:#FBBF24;--w-bg:rgba(251,191,36,.14);--w-solid:#FBBF24;
+  --o-fg:#4ADE80;--o-bg:rgba(74,222,128,.12);
+  --c1:#8B8CF8;--c2:#38BDF8;--c3:#2DD4BF;--cx:#3A3F49;
+  --gpt:#0E8F70;--cla:#C4694B;--rh:#3B6FE0;
+  --shadow:none;--page:#050506;
+}
+*{box-sizing:border-box;margin:0;padding:0}
+body{font:15px/1.4 -apple-system,BlinkMacSystemFont,"SF Pro Text","PingFang SC","Helvetica Neue",sans-serif;background:var(--page);color:var(--t1);padding:32px 24px 64px;font-variant-numeric:tabular-nums;transition:background .2s}
+header.doc{max-width:1600px;margin:0 auto 24px;display:flex;align-items:center;gap:16px;flex-wrap:wrap}
+header.doc h1{font-size:22px}
+header.doc p{color:var(--t2);font-size:13px;flex:1}
+.toggle{border:1px solid var(--border-strong);background:var(--surface);color:var(--t1);border-radius:999px;padding:8px 16px;font:inherit;cursor:pointer}
+.row{max-width:1600px;margin:0 auto;display:flex;gap:32px;flex-wrap:wrap;justify-content:center}
+.label{font-size:13px;color:var(--t2);margin:0 0 10px 4px;font-weight:600}
+.phone{width:375px;height:780px;border-radius:44px;background:var(--canvas);border:10px solid #111;overflow:hidden;position:relative;box-shadow:0 20px 50px rgba(0,0,0,.18)}
+.status{height:44px;display:flex;justify-content:space-between;align-items:center;padding:0 24px;font-size:14px;font-weight:600}
+.scroll{height:calc(100% - 44px);overflow:auto;padding:0 16px 32px}
+.nav{display:flex;justify-content:space-between;align-items:center;height:40px}
+.iconbtn{width:36px;height:36px;border-radius:999px;display:grid;place-items:center;color:var(--accent);font-size:20px}
+.lt{font-size:34px;font-weight:700;line-height:41px}
+.sync{font-size:13px;color:var(--t3);margin-bottom:12px}
+.card{background:var(--surface);border-radius:14px;box-shadow:var(--shadow);border:1px solid var(--border)}
+[data-theme=light] .card{border-color:transparent}
+.sum{border-radius:20px;padding:16px;margin-bottom:16px}
+.sum .k{font-size:13px;color:var(--t2);display:flex;justify-content:space-between}
+.sum .v{font-size:40px;font-weight:700;line-height:44px;margin:4px 0;letter-spacing:-.5px}
+.sum .v small{font-size:22px;font-weight:600;margin-right:2px}
+.sum .v2{font-size:20px;font-weight:600;color:var(--t2);margin-bottom:4px}
+.sum .d{font-size:15px;color:var(--t2)}
+.bar{display:flex;height:6px;border-radius:999px;overflow:hidden;margin:12px 0 8px;gap:2px}
+.legend{display:flex;gap:12px;font-size:12px;color:var(--t2)}
+.legend i{display:inline-block;width:8px;height:8px;border-radius:9px;margin-right:4px}
+.next{margin:12px -16px -16px;padding:12px 16px;border-top:1px solid var(--border);display:flex;justify-content:space-between;font-size:15px;border-left:3px solid var(--d-solid);border-radius:0 0 20px 20px}
+.next b{color:var(--d-fg)}
+.seg{display:flex;background:var(--subtle);border-radius:10px;padding:2px;margin-bottom:16px}
+.seg span{flex:1;text-align:center;font-size:13px;padding:6px 0;border-radius:8px;color:var(--t2)}
+.seg span.on{background:var(--surface);color:var(--t1);font-weight:600;box-shadow:var(--shadow)}
+[data-theme=dark] .seg span.on{background:var(--border-strong)}
+.gh{font-size:13px;color:var(--t2);margin:0 4px 8px;display:flex;justify-content:space-between}
+.gh.red{color:var(--d-fg);font-weight:600}
+.group{margin-bottom:20px;overflow:hidden}
+.sr{display:flex;align-items:center;gap:12px;padding:12px 16px 12px 13px;min-height:68px;border-left:3px solid transparent;position:relative}
+.sr+.sr::before{content:"";position:absolute;top:0;left:68px;right:0;border-top:1px solid var(--border)}
+.sr.r{border-left-color:var(--d-solid)}.sr.y{border-left-color:var(--w-solid)}
+.av{width:40px;height:40px;border-radius:9px;display:grid;place-items:center;color:#fff;font-weight:600;font-size:16px;flex:none}
+.av.gpt{background:var(--gpt)}.av.cla{background:var(--cla)}.av.rh{background:var(--rh);font-size:14px}.av.mj{background:#8B5CF6}.av.nf{background:#E11D48}
+.mid{flex:1;min-width:0}
+.t{font-weight:600;font-size:16px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.t em{font-style:normal;color:var(--t2);font-weight:600}
+.s{font-size:13px;color:var(--t2)}
+.rt{text-align:right}
+.amt{font-weight:600;font-size:15px}
+.cv{font-size:12px;color:var(--t3)}
+.badge{display:inline-flex;align-items:center;gap:3px;height:22px;padding:0 8px;border-radius:6px;font-size:12px;font-weight:600;margin-top:3px}
+.badge.r{background:var(--d-bg);color:var(--d-fg)}.badge.y{background:var(--w-bg);color:var(--w-fg)}.badge.g{color:var(--t2);font-weight:500;padding:0}
+.foot{text-align:center;font-size:13px;color:var(--t3);margin-top:4px}
+/* detail */
+.back{color:var(--accent);font-size:17px}
+.dh{text-align:center;padding:8px 0 16px}
+.dh .av{width:64px;height:64px;border-radius:14px;font-size:24px;margin:0 auto 10px}
+.dh h2{font-size:28px}
+.lob{display:flex;gap:8px;align-items:center;font-size:13px;color:var(--t2);background:var(--accent-soft);border-radius:10px;padding:10px 12px;margin-bottom:16px}
+.ac{padding:16px;margin-bottom:12px}
+.ac .top{display:flex;justify-content:space-between;align-items:center}
+.chip{font-size:12px;font-weight:600;display:inline-flex;align-items:center;gap:5px;padding:3px 8px;border-radius:999px;background:var(--subtle);color:var(--t2)}
+.chip i{width:7px;height:7px;border-radius:9px;background:var(--o-fg)}
+.chip.y i{background:var(--w-solid)}
+.ac .b{font-size:16px;margin-top:6px}
+.ac .due{font-size:14px;color:var(--t2)}
+.ac .due b{color:var(--d-fg)}
+.ac hr{border:0;border-top:1px solid var(--border);margin:12px 0}
+.ac .meta{font-size:12px;color:var(--t3)}
+.btns{display:flex;gap:8px;margin-top:10px}
+.btn{height:36px;padding:0 14px;border-radius:10px;font-size:14px;font-weight:600;display:inline-flex;align-items:center;justify-content:center;background:var(--subtle);color:var(--t1)}
+.btn.p{background:var(--accent);color:#fff}
+.btn.tint{background:var(--accent-soft);color:var(--accent)}
+.btn.block{width:100%;height:50px;font-size:17px}
+.add{border:1.5px dashed var(--border-strong);border-radius:14px;padding:16px;text-align:center;color:var(--accent);font-weight:600}
+/* sheet */
+.dim{position:absolute;inset:0;background:rgba(0,0,0,.35)}
+.sheet{position:absolute;left:0;right:0;bottom:0;top:54px;background:var(--canvas);border-radius:20px 20px 0 0;padding:8px 16px 24px;overflow:auto}
+.grab{width:36px;height:5px;border-radius:9px;background:var(--border-strong);margin:0 auto 8px}
+.sbar{display:flex;justify-content:space-between;align-items:center;height:40px;margin-bottom:8px}
+.sbar b{font-size:17px}
+.sbar span{color:var(--accent);font-size:17px}
+.gt{font-size:13px;color:var(--t2);margin:0 4px 6px}
+.form{margin-bottom:18px}
+.fr{display:flex;justify-content:space-between;align-items:center;min-height:46px;padding:0 16px;font-size:16px;position:relative}
+.fr+.fr::before{content:"";position:absolute;top:0;left:16px;right:0;border-top:1px solid var(--border)}
+.fr .val{color:var(--t2)}
+.fr .val.acc{color:var(--accent)}
+.mini-seg{display:flex;background:var(--subtle);border-radius:8px;padding:2px;font-size:12px}
+.mini-seg span{padding:4px 8px;border-radius:6px;color:var(--t2)}
+.mini-seg span.on{background:var(--surface);color:var(--t1);font-weight:600}
+[data-theme=dark] .mini-seg span.on{background:var(--border-strong)}
+.calc{margin:-8px 0 18px;padding:12px 14px;border-radius:12px;background:var(--w-bg);color:var(--w-fg);font-size:14px}
+.calc b{font-size:15px}
+.calc div{color:var(--t2);font-size:12px;margin-top:2px}
+.sw{width:46px;height:28px;border-radius:999px;background:var(--o-fg);position:relative;flex:none}
+[data-theme=light] .sw{background:#34C759}
+.sw::after{content:"";position:absolute;right:2px;top:2px;width:24px;height:24px;border-radius:99px;background:#fff;box-shadow:0 1px 3px rgba(0,0,0,.2)}
+.sw.off{background:var(--border-strong)}.sw.off::after{right:auto;left:2px}
+/* login */
+.lg{text-align:center;padding:20px 8px 0}
+.lg .av{width:64px;height:64px;border-radius:14px;font-size:26px;margin:0 auto 14px}
+.lg h2{font-size:24px;margin-bottom:6px}
+.lg p{color:var(--t2);font-size:15px}
+.pts{margin:24px 0;text-align:left}
+.pt{display:flex;gap:12px;padding:12px 0}
+.pt .ic{width:32px;height:32px;border-radius:9px;background:var(--accent-soft);color:var(--accent);display:grid;place-items:center;flex:none}
+.pt b{display:block;font-size:15px}
+.pt span{font-size:13px;color:var(--t2)}
+.inp{background:var(--surface);border:1px solid var(--border);border-radius:10px;height:46px;display:flex;align-items:center;padding:0 14px;justify-content:space-between;margin-bottom:16px;font-size:16px}
+.inp small{color:var(--t3)}
+.webbar{display:flex;align-items:center;justify-content:space-between;height:44px;font-size:15px;border-bottom:1px solid var(--border);margin:0 -16px;padding:0 16px;background:var(--surface)}
+.webbar b{font-size:13px;color:var(--t1);background:var(--subtle);padding:4px 10px;border-radius:8px}
+.webnote{margin:0 -16px;padding:6px 16px;font-size:12px;color:var(--o-fg);background:var(--o-bg)}
+.result{padding:4px 0;margin-top:14px}
+.banner{display:flex;gap:10px;align-items:center;padding:12px 14px;border-radius:12px;background:var(--w-bg);color:var(--w-fg);font-size:14px;margin-bottom:16px}
+.banner b{margin-left:auto;white-space:nowrap}
+.up{font-size:14px}.up .fr{gap:8px}.up .val{white-space:nowrap;font-size:13px}
+/* mac */
+.mac{width:1180px;height:720px;border-radius:12px;overflow:hidden;background:var(--canvas);border:1px solid var(--border-strong);box-shadow:0 30px 70px rgba(0,0,0,.22);display:flex}
+.side{width:220px;background:var(--sidebar);border-right:1px solid var(--border);padding:12px 10px;display:flex;flex-direction:column;font-size:13px}
+.lights{display:flex;gap:8px;padding:4px 6px 16px}
+.lights i{width:12px;height:12px;border-radius:99px;background:#FF5F57}.lights i:nth-child(2){background:#FEBC2E}.lights i:nth-child(3){background:#28C840}
+.search{background:var(--subtle);border-radius:8px;padding:5px 8px;color:var(--t3);margin-bottom:12px}
+.si{display:flex;align-items:center;gap:8px;padding:6px 8px;border-radius:7px;color:var(--t1)}
+.si.on{background:var(--accent-soft);color:var(--accent);font-weight:600}
+.si em{margin-left:auto;font-style:normal;color:var(--t3);font-size:12px}
+.si .av{width:20px;height:20px;border-radius:5px;font-size:10px}
+.sh{font-size:11px;color:var(--t3);font-weight:600;padding:14px 8px 4px}
+.sidefoot{margin-top:auto;font-size:11px;color:var(--t3);padding:8px}
+.listcol{width:400px;border-right:1px solid var(--border);display:flex;flex-direction:column}
+.tb{height:52px;display:flex;align-items:center;justify-content:space-between;padding:0 16px;border-bottom:1px solid var(--border)}
+.tb b{font-size:15px}
+.tb .acts{display:flex;gap:6px}
+.tb .acts span{font-size:12px;padding:4px 10px;border-radius:7px;background:var(--subtle)}
+.tb .acts span.p{background:var(--accent);color:#fff}
+.lc{padding:16px;overflow:auto;flex:1}
+.mac .sum{padding:16px 18px}
+.mac .sum .v{font-size:32px;line-height:36px}
+.mac .sr{min-height:52px;padding:8px 12px 8px 9px;gap:10px}
+.mac .sr .av{width:30px;height:30px;font-size:12px;border-radius:7px}
+.mac .t{font-size:13px}.mac .s{font-size:11.5px}.mac .amt{font-size:13px}
+.mac .sr+.sr::before{left:50px}
+.mac .sr.sel{background:var(--accent-soft)}
+.mac .badge{height:19px;font-size:11px}
+.mac .gh{font-size:11px}
+.mac .seg span{font-size:12px;padding:4px 0}
+.detail{flex:1;overflow:auto}
+.dc{max-width:600px;margin:0 auto;padding:24px}
+.dc .dh{display:flex;align-items:center;gap:16px;text-align:left;padding:0 0 20px}
+.dc .dh .av{margin:0}
+.dc .dh h2{font-size:22px}
+.dc .ac{padding:16px 18px}
+.dc .b{font-size:14px}.dc .due{font-size:13px}
+.dc .btn{height:28px;font-size:12.5px;border-radius:7px}
+.notes{max-width:1180px;margin:20px auto 0;font-size:13px;color:var(--t2);line-height:1.7}
+</style>
+</head>
+<body>
+<header class="doc">
+  <h1>SubTrack 示意稿 v1.0</h1>
+  <p>手机五屏 + Mac 宽屏 · 规范见同目录 01–04 文档 · 数据为示例</p>
+  <button class="toggle" onclick="const h=document.documentElement;h.dataset.theme=h.dataset.theme==='dark'?'light':'dark'">切换浅色 / 深色</button>
+</header>
+
+<div class="row">
+<!-- 1 home -->
+<div><div class="label">① 首页：到期列表 + 预警 + 月度汇总</div>
+<div class="phone"><div class="status"><span>9:41</span><span>▮▮▮</span></div><div class="scroll">
+  <div class="nav"><span class="iconbtn">⚙︎</span><span class="iconbtn">＋</span></div>
+  <div class="lt">订阅</div><div class="sync">刚刚同步</div>
+  <div class="card sum">
+    <div class="k"><span>本月预计支出</span><span>6 项订阅</span></div>
+    <div class="v"><small>$</small>108.00</div>
+    <div class="v2">+ ¥52.17</div>
+    <div class="d">较上月 +$20.00 · 按币种分别汇总</div>
+    <div class="bar"><span style="flex:37;background:var(--c1)"></span><span style="flex:33;background:var(--c2)"></span><span style="flex:30;background:var(--cx)"></span></div>
+    <div class="legend"><span><i style="background:var(--c1)"></i>ChatGPT 37%</span><span><i style="background:var(--c2)"></i>Claude 33%</span><span><i style="background:var(--cx)"></i>其他 30%</span></div>
+    <div class="next"><span>⚠ 下一笔：Claude · 个人</span><span><b>明天</b> · $20.00</span></div>
+  </div>
+  <div class="seg"><span class="on">全部</span><span>即将到期</span><span>按平台</span></div>
+  <div class="gh red"><span>7 天内</span><span>3</span></div>
+  <div class="card group">
+    <div class="sr r"><div class="av cla">C</div><div class="mid"><div class="t">Claude <em>· 个人</em></div><div class="s">Pro · 每月 · 12月18日</div></div><div class="rt"><div class="amt">$20.00</div><span class="badge r">● 明天</span></div></div>
+    <div class="sr r"><div class="av gpt">G</div><div class="mid"><div class="t">ChatGPT <em>· 工作号</em></div><div class="s">Plus · 每月 · 12月20日</div></div><div class="rt"><div class="amt">$20.00</div><span class="badge r">● 3 天</span></div></div>
+    <div class="sr y"><div class="av rh">RH</div><div class="mid"><div class="t">RunningHub</div><div class="s">基础版 · 每月 · 12月23日</div></div><div class="rt"><div class="amt">¥39.00</div><span class="badge y">◷ 6 天</span></div></div>
+  </div>
+  <div class="gh"><span>本月</span><span>1</span></div>
+  <div class="card group">
+    <div class="sr"><div class="av gpt">G</div><div class="mid"><div class="t">ChatGPT <em>· 个人</em></div><div class="s">Plus · 每月 · 1月3日</div></div><div class="rt"><div class="amt">$20.00</div><span class="badge g">17 天</span></div></div>
+  </div>
+  <div class="gh"><span>之后</span><span>2</span></div>
+  <div class="card group">
+    <div class="sr"><div class="av mj">M</div><div class="mid"><div class="t">Midjourney</div><div class="s">Standard · 每年 · 3月2日</div></div><div class="rt"><div class="amt">$288.00</div><div class="cv">≈ $24/月</div></div></div>
+    <div class="sr"><div class="av nf">网</div><div class="mid"><div class="t">网易云音乐</div><div class="s">黑胶 · 每年 · 5月8日</div></div><div class="rt"><div class="amt">¥158.00</div><span class="badge g">5月8日</span></div></div>
+  </div>
+  <div class="foot">共 6 项 · 年度合计 ¥626 + $1,296</div>
+</div></div></div>
+
+<!-- 2 detail -->
+<div><div class="label">② 平台详情：多账号</div>
+<div class="phone"><div class="status"><span>9:41</span><span>▮▮▮</span></div><div class="scroll">
+  <div class="nav"><span class="back">‹ 订阅</span><span class="iconbtn">⋯</span></div>
+  <div class="dh"><div class="av gpt">G</div><h2>ChatGPT</h2><div class="s">2 个账号 · 每月 $40.00</div></div>
+  <div class="lob">🔒 登录信息仅存本机 · 可登录后自动读取套餐和到期日</div>
+  <div class="card ac">
+    <div class="top"><b>工作号</b><span class="chip"><i></i>已连接</span></div>
+    <div class="b">Plus · $20.00 / 月</div>
+    <div class="due">下次扣费 12月20日 · <b>3 天后</b></div>
+    <hr><div class="meta">🔗 App 内读取 · 上次读取 今天 09:12</div>
+    <div class="btns"><span class="btn tint">立即读取</span><span class="btn">编辑</span></div>
+  </div>
+  <div class="card ac">
+    <div class="top"><b>个人</b><span class="chip y"><i></i>需重新登录</span></div>
+    <div class="b">Plus · $20.00 / 月</div>
+    <div class="due">下次扣费 1月3日 · 17 天后</div>
+    <hr><div class="meta">🔗 App 内读取 · 上次读取 12月2日</div>
+    <div class="btns"><span class="btn p">重新登录</span><span class="btn">编辑</span></div>
+  </div>
+  <div class="add">＋ 添加账号</div>
+</div></div></div>
+
+<!-- 3 add/edit -->
+<div><div class="label">③ 添加 / 编辑订阅（自动推算到期日）</div>
+<div class="phone"><div class="status"><span>9:41</span><span>▮▮▮</span></div>
+  <div class="dim"></div>
+  <div class="sheet"><div class="grab"></div>
+    <div class="sbar"><span>取消</span><b>添加订阅</b><span style="font-weight:600">保存</span></div>
+    <div class="gt">账号</div>
+    <div class="card form"><div class="fr"><span>平台</span><span class="val">ⓒ Claude ›</span></div><div class="fr"><span>账号备注</span><span class="val">个人</span></div></div>
+    <div class="gt">套餐</div>
+    <div class="card form"><div class="fr"><span>套餐名称</span><span class="val">Pro</span></div><div class="fr"><span>价格</span><span class="val"><span class="val acc">USD ▾</span>&nbsp; 20.00</span></div>
+    <div class="fr"><span>周期</span><span class="mini-seg"><span>周</span><span class="on">月</span><span>季</span><span>年</span><span>自定义</span></span></div></div>
+    <div class="gt">日期</div>
+    <div class="card form"><div class="fr"><span class="mini-seg"><span class="on">我知道开始日期</span><span>我知道到期日</span></span></div><div class="fr"><span>开始日期</span><span class="val acc">2026年9月18日</span></div><div class="fr"><span>自动续费</span><span class="sw"></span></div></div>
+    <div class="calc"><b>下次到期：12月18日（周五）· 明天</b><div>之后：1月18日、2月18日 · 将显示为红色预警</div></div>
+    <div class="gt">提醒</div>
+    <div class="card form"><div class="fr"><span>使用全局提醒设置</span><span class="sw"></span></div></div>
+  </div>
+</div></div>
+
+<!-- 4 login -->
+<div><div class="label">④ 平台登录授权：说明 → 网页登录 → 确认</div>
+<div class="phone"><div class="status"><span>9:41</span><span>▮▮▮</span></div><div class="scroll">
+  <div class="nav"><span class="back">取消</span><span></span></div>
+  <div class="lg"><div class="av gpt">G</div><h2>连接 ChatGPT</h2><p>登录后，SubTrack 会读取你的套餐、价格和下次扣费日期。</p></div>
+  <div class="pts">
+    <div class="pt"><span class="ic">🔒</span><div><b>登录信息只保存在这台设备</b><span>保存在系统钥匙串和该账号独立的网页存储里，不上传云端，也不同步到其他设备。</span></div></div>
+    <div class="pt"><span class="ic">👁</span><div><b>只读取订阅信息</b><span>不读取聊天记录，不做任何修改或付款操作。</span></div></div>
+    <div class="pt"><span class="ic">↺</span><div><b>随时断开</b><span>退出后本机登录数据立即清除。</span></div></div>
+  </div>
+  <div class="gt">账号备注</div>
+  <div class="inp"><span>工作号</span><small>区分同平台多个账号</small></div>
+  <span class="btn p block">继续登录</span>
+</div></div></div>
+
+<div><div class="label">④-b 网页登录后 · 读取结果确认</div>
+<div class="phone"><div class="status"><span>9:41</span><span>▮▮▮</span></div><div class="scroll">
+  <div class="webbar"><span style="color:var(--accent)">取消</span><b>🔒 chatgpt.com</b><span style="color:var(--accent);font-weight:600">完成</span></div>
+  <div class="webnote">✓ 已登录，读取完成</div>
+  <div class="lg" style="padding-top:28px"><h2>读取到以下信息</h2><p>请确认后保存</p></div>
+  <div class="card form result">
+    <div class="fr"><span>套餐</span><span class="val">🔗 Plus</span></div>
+    <div class="fr"><span>价格</span><span class="val">🔗 $20.00 / 月</span></div>
+    <div class="fr"><span>下次扣费</span><span class="val">🔗 12月20日 · 3 天后</span></div>
+    <div class="fr"><span>账号备注</span><span class="val">工作号</span></div>
+  </div>
+  <span class="btn p block">保存</span>
+  <div style="height:10px"></div>
+  <span class="btn block" style="font-size:16px">修改后保存</span>
+  <p class="foot" style="margin-top:16px">读取失败时这里会显示原因，并始终提供「手动填写」</p>
+</div></div></div>
+
+<!-- 5 reminders -->
+<div><div class="label">⑤ 提醒设置</div>
+<div class="phone"><div class="status"><span>9:41</span><span>▮▮▮</span></div><div class="scroll">
+  <div class="nav"><span class="back">‹ 设置</span><span></span></div>
+  <div class="lt" style="font-size:30px;margin-bottom:12px">提醒</div>
+  <div class="banner">🔕 通知已关闭，将收不到到期提醒 <b>去开启 ›</b></div>
+  <div class="gt">提前提醒</div>
+  <div class="card form"><div class="fr"><span>提前 3 天</span><span class="sw"></span></div><div class="fr"><span>提前 1 天</span><span class="sw"></span></div><div class="fr"><span>到期当天</span><span class="sw off"></span></div><div class="fr"><span>提醒时间</span><span class="val acc">09:00</span></div></div>
+  <div class="gt" style="margin-bottom:18px">提醒设置只对这台设备生效。登录同一账号的每台设备都会提醒。</div>
+  <div class="card form"><div class="fr"><span style="color:var(--accent)">发送一条测试通知</span></div></div>
+  <div class="gt">接下来 14 天的提醒</div>
+  <div class="card form up">
+    <div class="fr"><span>今天 · Claude · 个人</span><span class="val">提前 1 天</span></div>
+    <div class="fr"><span>今天 · ChatGPT · 工作号</span><span class="val">提前 3 天</span></div>
+    <div class="fr"><span>12月19日 · ChatGPT · 工作号</span><span class="val">提前 1 天</span></div>
+    <div class="fr"><span>12月20日 · RunningHub</span><span class="val">提前 3 天</span></div>
+  </div>
+</div></div></div>
+</div>
+
+<div style="height:48px"></div>
+<div class="row"><div><div class="label">⑥ Mac 宽屏（≥1024）：侧栏 + 列表 + 详情</div>
+<div class="mac">
+  <div class="side">
+    <div class="lights"><i></i><i></i><i></i></div>
+    <div class="search">🔍 搜索 ⌘F</div>
+    <div class="si on">▣ 全部订阅<em>6</em></div>
+    <div class="si" style="color:var(--d-fg)">⚠ 即将到期<em>3</em></div>
+    <div class="si">⏸ 已暂停<em>0</em></div>
+    <div class="sh">平台</div>
+    <div class="si"><span class="av gpt">G</span>ChatGPT<em>2</em></div>
+    <div class="si"><span class="av cla">C</span>Claude<em>1</em></div>
+    <div class="si"><span class="av rh">RH</span>RunningHub<em>1</em></div>
+    <div class="si"><span class="av mj">M</span>Midjourney<em>1</em></div>
+    <div class="si"><span class="av nf">网</span>网易云音乐<em>1</em></div>
+    <div class="sidefoot">⚙ 设置 ⌘,<br>刚刚同步 ✓</div>
+  </div>
+  <div class="listcol">
+    <div class="tb"><b>全部订阅</b><div class="acts"><span>↻</span><span class="p">＋ 添加</span></div></div>
+    <div class="lc">
+      <div class="card sum">
+        <div class="k"><span>本月预计支出</span><span>6 项订阅</span></div>
+        <div class="v"><small>$</small>108.00</div><div class="v2">+ ¥52.17</div>
+        <div class="bar"><span style="flex:37;background:var(--c1)"></span><span style="flex:33;background:var(--c2)"></span><span style="flex:30;background:var(--cx)"></span></div>
+        <div class="legend"><span><i style="background:var(--c1)"></i>ChatGPT</span><span><i style="background:var(--c2)"></i>Claude</span><span><i style="background:var(--cx)"></i>其他</span></div>
+      </div>
+      <div class="seg"><span class="on">全部</span><span>即将到期</span><span>按平台</span></div>
+      <div class="gh red"><span>7 天内</span><span>3</span></div>
+      <div class="card group">
+        <div class="sr r"><div class="av cla">C</div><div class="mid"><div class="t">Claude <em>· 个人</em></div><div class="s">Pro · 每月 · 12月18日</div></div><div class="rt"><div class="amt">$20.00</div><span class="badge r">● 明天</span></div></div>
+        <div class="sr r sel"><div class="av gpt">G</div><div class="mid"><div class="t">ChatGPT <em>· 工作号</em></div><div class="s">Plus · 每月 · 12月20日</div></div><div class="rt"><div class="amt">$20.00</div><span class="badge r">● 3 天</span></div></div>
+        <div class="sr y"><div class="av rh">RH</div><div class="mid"><div class="t">RunningHub</div><div class="s">基础版 · 每月 · 12月23日</div></div><div class="rt"><div class="amt">¥39.00</div><span class="badge y">◷ 6 天</span></div></div>
+      </div>
+      <div class="gh"><span>本月</span><span>1</span></div>
+      <div class="card group">
+        <div class="sr"><div class="av gpt">G</div><div class="mid"><div class="t">ChatGPT <em>· 个人</em></div><div class="s">Plus · 每月 · 1月3日</div></div><div class="rt"><div class="amt">$20.00</div><span class="badge g">17 天</span></div></div>
+      </div>
+    </div>
+  </div>
+  <div class="detail">
+    <div class="tb"><b>ChatGPT</b><div class="acts"><span>立即读取</span><span>⋯</span></div></div>
+    <div class="dc">
+      <div class="dh"><div class="av gpt">G</div><div><h2>ChatGPT</h2><div class="s">2 个账号 · 每月 $40.00</div></div></div>
+      <div class="lob">🔒 登录信息仅存本机 · 可登录后自动读取套餐和到期日</div>
+      <div class="card ac" style="outline:2px solid var(--accent);outline-offset:-1px">
+        <div class="top"><b>工作号</b><span class="chip"><i></i>已连接</span></div>
+        <div class="b">Plus · $20.00 / 月</div>
+        <div class="due">下次扣费 12月20日 · <b>3 天后</b></div>
+        <hr><div class="meta">🔗 App 内读取 · 上次读取 今天 09:12</div>
+        <div class="btns"><span class="btn tint">立即读取</span><span class="btn">编辑</span><span class="btn">续费一期</span></div>
+      </div>
+      <div class="card ac">
+        <div class="top"><b>个人</b><span class="chip y"><i></i>需重新登录</span></div>
+        <div class="b">Plus · $20.00 / 月</div>
+        <div class="due">下次扣费 1月3日 · 17 天后</div>
+        <div class="btns"><span class="btn p">重新登录</span><span class="btn">编辑</span></div>
+      </div>
+      <div class="add">＋ 添加账号</div>
+    </div>
+  </div>
+</div></div></div>
+<p class="notes">示意稿只表达布局、层级和状态，不是像素级还原；字号、颜色以 01-foundations.md 和 tokens.json 为准。手机端 Flutter 用 Cupertino 风格控件（Switch.adaptive、CupertinoDatePicker），Mac 端用 macOS 习惯（侧栏、多栏、右键菜单、快捷键）。</p>
+</body>
+</html>
