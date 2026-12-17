@@ -9,8 +9,6 @@
 // (debug-only `debugPost`), so the observers, the event channel, the
 // debounce and the time zone lookup are exercised without changing the
 // system time zone (which needs admin rights).
-import 'dart:async';
-
 import 'package:flutter_test/flutter_test.dart';
 import 'package:integration_test/integration_test.dart';
 import 'package:subtrack/reminders/device_time_zone.dart';
@@ -62,9 +60,7 @@ void main() {
         return events.currentTimeZone();
       },
     );
-    final resumed = StreamController<void>.broadcast();
     final triggers = ReminderRefreshTriggers(
-      resumed: resumed.stream,
       timeChanges: events.changes,
       refreshTimeZone: zone.refresh,
       beforeReschedule: () async {},
@@ -75,7 +71,7 @@ void main() {
       await Future<void>.delayed(const Duration(milliseconds: 200));
       await events.debugPost(SystemTimeChangeKind.timeZone);
       await events.debugPost(SystemTimeChangeKind.clock);
-      resumed.add(null);
+      triggers.trigger('resume');
       await Future<void>.delayed(const Duration(seconds: 1));
       await triggers.idle;
     });
@@ -84,7 +80,6 @@ void main() {
     expect(zoneReads, 1);
     expect(zone.current, isA<TzLocalZone>());
     await triggers.dispose();
-    await resumed.close();
     await zone.dispose();
   });
 }
