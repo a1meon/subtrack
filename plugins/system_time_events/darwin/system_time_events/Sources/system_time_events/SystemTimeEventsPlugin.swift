@@ -46,6 +46,17 @@ public class SystemTimeEventsPlugin: NSObject, FlutterPlugin, FlutterStreamHandl
     switch call.method {
     case "currentTimeZone":
       result(Self.currentIdentifier())
+    #if DEBUG
+      case "debugPost":
+        // Debug builds only: posts the real system notification so tests
+        // and QA can exercise the observers without changing system time.
+        guard let kind = call.arguments as? String, let source = Self.source(of: kind) else {
+          result(FlutterError(code: "bad-kind", message: nil, details: nil))
+          return
+        }
+        source.0.post(name: source.1, object: nil)
+        result(nil)
+    #endif
     default:
       result(FlutterMethodNotImplemented)
     }
@@ -56,19 +67,35 @@ public class SystemTimeEventsPlugin: NSObject, FlutterPlugin, FlutterStreamHandl
     return TimeZone.current.identifier
   }
 
+  /// Notification center and name behind each event kind.
+  private static func source(of kind: String) -> (NotificationCenter, Notification.Name)? {
+    switch kind {
+    case "timeZone": return (.default, .NSSystemTimeZoneDidChange)
+    case "clock": return (.default, .NSSystemClockDidChange)
+    case "dayChanged": return (.default, .NSCalendarDayChanged)
+    #if os(iOS)
+      case "significant": return (.default, UIApplication.significantTimeChangeNotification)
+    #elseif os(macOS)
+      case "wake": return (NSWorkspace.shared.notificationCenter, NSWorkspace.didWakeNotification)
+    #endif
+    default: return nil
+    }
+  }
+
   public func onListen(withArguments arguments: Any?, eventSink events: @escaping FlutterEventSink)
     -> FlutterError?
   {
     sink = events
-    let center = NotificationCenter.default
-    observe(center, .NSSystemTimeZoneDidChange, "timeZone")
-    observe(center, .NSSystemClockDidChange, "clock")
-    observe(center, .NSCalendarDayChanged, "dayChanged")
     #if os(iOS)
-      observe(center, UIApplication.significantTimeChangeNotification, "significant")
-    #elseif os(macOS)
-      observe(NSWorkspace.shared.notificationCenter, NSWorkspace.didWakeNotification, "wake")
+      let kinds = ["timeZone", "clock", "dayChanged", "significant"]
+    #else
+      let kinds = ["timeZone", "clock", "dayChanged", "wake"]
     #endif
+    for kind in kinds {
+      if let source = Self.source(of: kind) {
+        observe(source.0, source.1, kind)
+      }
+    }
     return nil
   }
 

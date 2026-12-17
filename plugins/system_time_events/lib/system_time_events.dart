@@ -3,6 +3,7 @@ library;
 
 import 'dart:async';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 
 /// Why the system time changed.
@@ -43,10 +44,7 @@ class SystemTimeEvents {
   Stream<SystemTimeChange> get changes => _events
       .receiveBroadcastStream()
       .map(_decode)
-      .handleError(
-        (Object _) {},
-        test: (e) => e is MissingPluginException,
-      );
+      .handleError((Object _) {}, test: (e) => e is MissingPluginException);
 
   /// The system IANA time zone (e.g. `Asia/Shanghai`), null if unavailable.
   Future<String?> currentTimeZone() async {
@@ -56,6 +54,13 @@ class SystemTimeEvents {
       return null;
     }
   }
+
+  /// Debug builds only: makes the native side post the real system
+  /// notification for [kind] (iOS: not `wake`; macOS: not `significant`),
+  /// so the whole path can be exercised without changing system time.
+  @visibleForTesting
+  Future<void> debugPost(SystemTimeChangeKind kind) =>
+      _methods.invokeMethod<void>('debugPost', kind.name);
 
   static SystemTimeChange _decode(Object? event) {
     final map = event is Map ? event : const <Object?, Object?>{};
