@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:subtrack/data/repositories/in_memory/in_memory_device_settings_store.dart';
 import 'package:subtrack/data/repositories/in_memory/in_memory_reader_service.dart';
+import 'package:subtrack/data/repositories/in_memory/in_memory_reminder_service.dart';
 import 'package:subtrack/data/repositories/in_memory/in_memory_store.dart';
 import 'package:subtrack/data/repositories/in_memory/in_memory_subscription_repository.dart';
 import 'package:subtrack/domain/entities/data_source.dart';
@@ -191,6 +192,21 @@ void main() {
       );
       final s = store.subscriptions.firstWhere((s) => s.id == 'sub-3');
       expect((s.priceMinor, s.currency), (2000, 'USD'));
+    });
+  });
+
+  group('InMemoryReminderService', () {
+    test('checkPermissions reflects configured and updated state', () async {
+      final defaultService = InMemoryReminderService();
+      expect(await defaultService.checkPermissions(), isTrue);
+      defaultService.permissionGranted = false;
+      expect(await defaultService.checkPermissions(), isFalse);
+      expect(await defaultService.ensurePermission(), isFalse);
+
+      final deniedService = InMemoryReminderService(permissionGranted: false);
+      expect(await deniedService.checkPermissions(), isFalse);
+      deniedService.permissionGranted = true;
+      expect(await deniedService.checkPermissions(), isTrue);
     });
   });
 }

@@ -27,6 +27,10 @@ abstract interface class NotificationGateway {
   /// (including the one that launched the app, if any).
   Future<void> initialize(void Function(NotificationEvent event) onEvent);
 
+  /// Returns whether OS notification permission is currently enabled without
+  /// prompting the user.
+  Future<bool> checkPermissions();
+
   /// Asks for alert/sound/badge permission; true when granted.
   Future<bool> requestPermission();
 

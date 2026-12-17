@@ -13,15 +13,32 @@ class FakeGateway implements NotificationGateway {
         })
       >{};
   var cancelAllCalls = 0;
+  var checkPermissionsCalls = 0;
+  var requestPermissionCalls = 0;
+  NotificationEvent? launchEvent;
   void Function(NotificationEvent)? onEvent;
   bool permission = true;
 
   @override
-  Future<void> initialize(void Function(NotificationEvent) onEvent) async =>
-      this.onEvent = onEvent;
+  Future<void> initialize(void Function(NotificationEvent) onEvent) async {
+    this.onEvent = onEvent;
+    final launch = launchEvent;
+    if (launch != null) {
+      onEvent(launch);
+    }
+  }
 
   @override
-  Future<bool> requestPermission() async => permission;
+  Future<bool> checkPermissions() async {
+    checkPermissionsCalls++;
+    return permission;
+  }
+
+  @override
+  Future<bool> requestPermission() async {
+    requestPermissionCalls++;
+    return permission;
+  }
 
   @override
   Future<int> pendingCount() async => scheduled.length;

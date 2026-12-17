@@ -221,6 +221,82 @@ void main() {
     expect(await scheduler.ensurePermission(), isFalse);
   });
 
+  test(
+    'checkPermissions delegates without calling requestPermission',
+    () async {
+      gateway.permission = true;
+      expect(await scheduler.checkPermissions(), isTrue);
+      gateway.permission = false;
+      expect(await scheduler.checkPermissions(), isFalse);
+      expect(gateway.checkPermissionsCalls, 2);
+      expect(gateway.requestPermissionCalls, 0);
+    },
+  );
+
+  test('cold-start tap before subscribing is buffered once and not replayed', () async {
+    final id = await add('2026-12-25');
+    await scheduler.rescheduleAll();
+    final single = gateway.scheduled.values.firstWhere(
+      (e) => e.category == NotificationCategory.single,
+    );
+
+    // Simulate LocalNotificationsGateway.initialize delivering a cold-start
+    // launch tap before the UI has subscribed to openRequests.
+    gateway.launchEvent = (
+      kind: NotificationEventKind.tapped,
+      notificationId: 1,
+      payload: single.payload,
+    );
+    await scheduler.start();
+    await pumpEventQueue();
+
+    // First listener receives the buffered cold-start subscription id.
+    final firstSeen = <List<String>>[];
+    final sub1 = scheduler.openRequests.listen(firstSeen.add);
+    await pumpEventQueue();
+    expect(firstSeen, [
+      [id],
+    ]);
+    await sub1.cancel();
+
+    // Re-subscribing later must NOT replay the already-consumed cold-start id.
+    final secondSeen = <List<String>>[];
+    final sub2 = scheduler.openRequests.listen(secondSeen.add);
+    await pumpEventQueue();
+    expect(secondSeen, isEmpty);
+    await sub2.cancel();
+  });
+
+  test('live taps broadcast to active listeners immediately', () async {
+    final id = await add('2026-12-25');
+    await scheduler.start();
+    await scheduler.rescheduleAll();
+    final single = gateway.scheduled.values.firstWhere(
+      (e) => e.category == NotificationCategory.single,
+    );
+
+    final listenerA = <List<String>>[];
+    final listenerB = <List<String>>[];
+    final subA = scheduler.openRequests.listen(listenerA.add);
+    final subB = scheduler.openRequests.listen(listenerB.add);
+    addTearDown(subA.cancel);
+    addTearDown(subB.cancel);
+
+    gateway.onEvent!((
+      kind: NotificationEventKind.tapped,
+      notificationId: 1,
+      payload: single.payload,
+    ));
+    await pumpEventQueue();
+
+    expect(listenerA, [
+      [id],
+    ]);
+    expect(listenerB, [
+      [id],
+    ]);
+  });
+
   test('reschedules are serialized', () async {
     await add('2026-12-25');
     await Future.wait([for (var i = 0; i < 5; i++) scheduler.rescheduleAll()]);

@@ -3,6 +3,9 @@ import '../../domain/entities/reminder_settings.dart';
 
 /// docs/architecture.md §13.
 abstract interface class ReminderService {
+  /// Returns whether OS notification permission is currently enabled without
+  /// prompting the user.
+  Future<bool> checkPermissions();
   Future<bool> ensurePermission();
   Future<void> rescheduleAll();
   Future<void> sendTestNotification(); // 5 秒后

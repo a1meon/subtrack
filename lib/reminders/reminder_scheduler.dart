@@ -64,7 +64,11 @@ class ReminderScheduler implements ReminderService {
   static const testNotificationId = 0x7fffffff;
   static const debugNotificationId = 0x7ffffffe;
 
-  final _openRequests = StreamController<List<String>>.broadcast();
+  late final StreamController<List<String>> _openRequests =
+      StreamController<List<String>>.broadcast(
+        onListen: _flushPendingOpenRequests,
+      );
+  final List<List<String>> _pendingOpenRequests = [];
   final List<_Entry> _oneOffs = [];
   final List<StreamSubscription<Object?>> _listeners = [];
   Timer? _debounceTimer;
@@ -95,6 +99,7 @@ class ReminderScheduler implements ReminderService {
   Future<void> dispose() async {
     _disposed = true;
     _debounceTimer?.cancel();
+    _pendingOpenRequests.clear();
     for (final l in _listeners) {
       await l.cancel();
     }
@@ -109,6 +114,9 @@ class ReminderScheduler implements ReminderService {
     _debounceTimer?.cancel();
     _debounceTimer = Timer(_debounce, () => unawaited(rescheduleAll()));
   }
+
+  @override
+  Future<bool> checkPermissions() => _gateway.checkPermissions();
 
   @override
   Future<bool> ensurePermission() => _gateway.requestPermission();
@@ -245,7 +253,9 @@ class ReminderScheduler implements ReminderService {
     if (entry == null) return;
     switch (event.kind) {
       case NotificationEventKind.tapped:
-        if (entry.ids.isNotEmpty) _openRequests.add(entry.ids);
+        if (entry.ids.isNotEmpty) {
+          _emitOrBufferOpenRequest(entry.ids);
+        }
       case NotificationEventKind.renewed:
         for (final id in entry.ids) {
           await _renew(id);
@@ -278,6 +288,27 @@ class ReminderScheduler implements ReminderService {
   /// Handles a notification response (exposed for tests).
   @visibleForTesting
   Future<void> handleEvent(NotificationEvent event) => _onEvent(event);
+
+  void _emitOrBufferOpenRequest(List<String> ids) {
+    if (_disposed || _openRequests.isClosed) return;
+    final copy = List<String>.unmodifiable(ids);
+    if (_openRequests.hasListener) {
+      _openRequests.add(copy);
+    } else {
+      _pendingOpenRequests.add(copy);
+    }
+  }
+
+  void _flushPendingOpenRequests() {
+    if (_disposed || _openRequests.isClosed || _pendingOpenRequests.isEmpty) {
+      return;
+    }
+    final pending = List<List<String>>.of(_pendingOpenRequests);
+    _pendingOpenRequests.clear();
+    for (final ids in pending) {
+      _openRequests.add(ids);
+    }
+  }
 
   Future<void> _scheduleEntry(_Entry e) => _gateway.schedule(
     id: e.id,

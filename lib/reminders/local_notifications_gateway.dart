@@ -72,6 +72,27 @@ class LocalNotificationsGateway implements NotificationGateway {
   }
 
   @override
+  Future<bool> checkPermissions() async {
+    final ios = _plugin
+        .resolvePlatformSpecificImplementation<
+          IOSFlutterLocalNotificationsPlugin
+        >();
+    if (ios != null) {
+      final status = await ios.checkPermissions();
+      return status?.isEnabled ?? false;
+    }
+    final mac = _plugin
+        .resolvePlatformSpecificImplementation<
+          MacOSFlutterLocalNotificationsPlugin
+        >();
+    if (mac != null) {
+      final status = await mac.checkPermissions();
+      return status?.isEnabled ?? false;
+    }
+    return false;
+  }
+
+  @override
   Future<bool> requestPermission() async {
     final ios = _plugin
         .resolvePlatformSpecificImplementation<
