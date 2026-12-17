@@ -9,6 +9,6 @@ enum AlertLevel {
   /// More than [AlertThresholds.warningDays] days left.
   ok,
 
-  /// Paused (see the open question on cancelled subscriptions in §3.2).
+  /// Paused, or auto-renew off and overdue for more than 30 days (§3.2).
   muted,
 }
