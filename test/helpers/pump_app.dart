@@ -1,0 +1,57 @@
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:subtrack/app/di.dart';
+import 'package:subtrack/app/router.dart';
+import 'package:subtrack/app/theme/app_theme.dart';
+import 'package:subtrack/data/repositories/in_memory/in_memory_store.dart';
+import 'package:subtrack/domain/services/fixed_clock.dart';
+
+/// 2026-12-17 10:00, the "today" of every widget test.
+final testNow = DateTime(2026, 12, 17, 10);
+
+/// Pumps the full app (router included) at [size] with a fixed clock.
+Future<ProviderContainer> pumpApp(
+  WidgetTester tester, {
+  Size size = const Size(390, 844),
+  String location = '/',
+  bool seed = true,
+  Brightness brightness = Brightness.light,
+  TargetPlatform platform = TargetPlatform.iOS,
+  double textScale = 1,
+  List<Object> overrides = const [],
+}) async {
+  tester.view.physicalSize = size;
+  tester.view.devicePixelRatio = 1;
+  addTearDown(tester.view.reset);
+  tester.platformDispatcher.textScaleFactorTestValue = textScale;
+  addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+  final clock = FixedClock(testNow);
+  final container = ProviderContainer(
+    overrides: [
+      clockProvider.overrideWithValue(clock),
+      inMemoryStoreProvider.overrideWith((ref) {
+        final store = InMemoryStore(clock: clock, seed: seed);
+        ref.onDispose(store.dispose);
+        return store;
+      }),
+      ...overrides.cast(),
+    ],
+  );
+  addTearDown(container.dispose);
+  await tester.pumpWidget(
+    UncontrolledProviderScope(
+      container: container,
+      child: MaterialApp.router(
+        theme: buildAppTheme(Brightness.light, platform: platform),
+        darkTheme: buildAppTheme(Brightness.dark, platform: platform),
+        themeMode: brightness == Brightness.dark
+            ? ThemeMode.dark
+            : ThemeMode.light,
+        routerConfig: createAppRouter(initialLocation: location),
+      ),
+    ),
+  );
+  await tester.pumpAndSettle();
+  return container;
+}
