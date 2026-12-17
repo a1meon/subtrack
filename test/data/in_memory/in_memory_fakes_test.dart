@@ -12,6 +12,7 @@ import 'package:subtrack/domain/entities/read_status.dart';
 import 'package:subtrack/domain/entities/subscription_snapshot.dart';
 import 'package:subtrack/domain/services/fixed_clock.dart';
 import 'package:subtrack/domain/value_objects/local_date.dart';
+import 'package:subtrack/domain/value_objects/money.dart';
 
 void main() {
   late InMemoryStore store;
@@ -193,6 +194,40 @@ void main() {
       final s = store.subscriptions.firstWhere((s) => s.id == 'sub-3');
       expect((s.priceMinor, s.currency), (2000, 'USD'));
     });
+
+    test(
+      'priceMinor conflict exposes Money values and resolves cleanly',
+      () async {
+        final reader = InMemoryReaderService(store);
+        final i = store.subscriptions.indexWhere((s) => s.id == 'sub-3');
+        store.subscriptions[i] = store.subscriptions[i].copyWith(
+          priceMinor: 2500,
+          currency: 'CNY',
+          manualFields: const {'priceMinor', 'currency'},
+        );
+        final conflicts = await reader.applySnapshot(
+          'acc-claude',
+          const SubscriptionSnapshot(priceMinor: 2000, currency: 'USD'),
+        );
+        final priceConflict = conflicts.firstWhere(
+          (c) => c.field == 'priceMinor',
+        );
+        expect(
+          priceConflict.currentValue,
+          const Money(priceMinor: 2500, currency: 'CNY'),
+        );
+        expect(
+          priceConflict.readValue,
+          const Money(priceMinor: 2000, currency: 'USD'),
+        );
+
+        await reader.resolveConflict('sub-3', 'priceMinor', useRead: true);
+        await reader.resolveConflict('sub-3', 'currency', useRead: true);
+        final s = store.subscriptions.firstWhere((s) => s.id == 'sub-3');
+        expect((s.priceMinor, s.currency), (2000, 'USD'));
+        expect(s.manualFields, isEmpty);
+      },
+    );
   });
 
   group('InMemoryReminderService', () {

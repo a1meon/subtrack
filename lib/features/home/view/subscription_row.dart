@@ -53,7 +53,7 @@ class SubscriptionRow extends ConsumerWidget {
     final showMonthly =
         monthly != null &&
         !(s.cycle.unit == CycleUnit.month && s.cycle.count == 1);
-    final large = MediaQuery.textScalerOf(context).scale(10) > 13;
+    final large = MediaQuery.textScalerOf(context).scale(10) >= 13;
 
     final title = Text.rich(
       TextSpan(
@@ -110,48 +110,67 @@ class SubscriptionRow extends ConsumerWidget {
     );
     final badge = DaysBadge(level: view.alertLevel, label: badgeText);
 
-    final body = Padding(
-      padding: EdgeInsets.fromLTRB(
-        t.space.s4 - 3,
-        t.isDesktop ? t.space.s2 : t.space.s3,
-        t.space.s4,
-        t.isDesktop ? t.space.s2 : t.space.s3,
-      ),
-      child: Row(
-        crossAxisAlignment: large
-            ? CrossAxisAlignment.start
-            : CrossAxisAlignment.center,
-        children: [
-          PlatformAvatar(platform: view.platform, size: t.isDesktop ? 30 : 40),
-          SizedBox(width: t.space.s3),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                title,
-                const SizedBox(height: 2),
-                subtitle,
-                if (large) ...[
-                  SizedBox(height: t.space.s2),
-                  Wrap(
-                    spacing: t.space.s3,
-                    runSpacing: t.space.s1,
-                    crossAxisAlignment: WrapCrossAlignment.center,
-                    children: [amount, badge],
-                  ),
-                ],
-              ],
-            ),
+    final body = LayoutBuilder(
+      builder: (context, constraints) {
+        final compact = !t.isDesktop && constraints.maxWidth < 420;
+        return Padding(
+          padding: EdgeInsets.fromLTRB(
+            t.space.s4 - 3,
+            t.isDesktop ? t.space.s2 : t.space.s3,
+            t.space.s4,
+            t.isDesktop ? t.space.s2 : t.space.s3,
           ),
-          if (!large) ...[
-            SizedBox(width: t.space.s3),
-            amount,
-            SizedBox(width: t.space.s3),
-            badge,
-          ],
-        ],
-      ),
+          child: Row(
+            crossAxisAlignment: large
+                ? CrossAxisAlignment.start
+                : CrossAxisAlignment.center,
+            children: [
+              PlatformAvatar(
+                platform: view.platform,
+                size: t.isDesktop ? 30 : 40,
+              ),
+              SizedBox(width: t.space.s3),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    title,
+                    const SizedBox(height: 2),
+                    subtitle,
+                    if (large) ...[
+                      SizedBox(height: t.space.s2),
+                      Wrap(
+                        spacing: t.space.s3,
+                        runSpacing: t.space.s1,
+                        crossAxisAlignment: WrapCrossAlignment.center,
+                        children: [amount, badge],
+                      ),
+                    ],
+                  ],
+                ),
+              ),
+              if (!large && compact) ...[
+                SizedBox(width: t.space.s2),
+                Column(
+                  crossAxisAlignment: CrossAxisAlignment.end,
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    amount,
+                    SizedBox(height: t.space.s1),
+                    badge,
+                  ],
+                ),
+              ] else if (!large) ...[
+                SizedBox(width: t.space.s3),
+                amount,
+                SizedBox(width: t.space.s3),
+                badge,
+              ],
+            ],
+          ),
+        );
+      },
     );
 
     final row = ConstrainedBox(

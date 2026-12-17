@@ -187,7 +187,11 @@ String formatTimeOfDay(int hour, int minute) =>
     '${hour.toString().padLeft(2, '0')}:${minute.toString().padLeft(2, '0')}';
 
 /// "今天 09:12" / "12月2日 09:12" for timestamps like `lastReadAt`.
+///
+/// Converts [at] to local time before formatting so UTC timestamps from
+/// storage always display in the device's wall clock.
 String formatTimestamp(DateTime at, LocalDate today) {
-  final date = LocalDate.fromDateTime(at);
-  return '${formatRelativeDay(date, today)} ${formatTimeOfDay(at.hour, at.minute)}';
+  final local = at.toLocal();
+  final date = LocalDate.fromDateTime(local);
+  return '${formatRelativeDay(date, today)} ${formatTimeOfDay(local.hour, local.minute)}';
 }

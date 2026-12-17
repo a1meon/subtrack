@@ -149,9 +149,7 @@ class SystemProxyHttpOverrides extends HttpOverrides {
     if (normalizedHost.isEmpty) return true;
     if (_isLoopbackHost(normalizedHost)) return true;
 
-    if (settings.excludeSimpleHostnames &&
-        !normalizedHost.contains('.') &&
-        !normalizedHost.contains(':')) {
+    if (settings.excludeSimpleHostnames && _isSimpleHostname(normalizedHost)) {
       return true;
     }
 
@@ -162,6 +160,15 @@ class SystemProxyHttpOverrides extends HttpOverrides {
     }
     return false;
   }
+
+  /// Apple CFNetwork simple-hostname check: non-empty host without dots and
+  /// without IPv6 literal delimiters (`:`, `[`, `]`).
+  static bool _isSimpleHostname(String host) =>
+      host.isNotEmpty &&
+      !host.contains('.') &&
+      !host.contains(':') &&
+      !host.contains('[') &&
+      !host.contains(']');
 
   static String _normalizeHost(String host) {
     var result = host.trim().toLowerCase();
@@ -188,6 +195,7 @@ class SystemProxyHttpOverrides extends HttpOverrides {
     var pattern = rawPattern.trim().toLowerCase();
     if (pattern.isEmpty) return false;
     if (pattern == '*') return true;
+    if (pattern == '<local>') return _isSimpleHostname(host);
 
     // Extract optional :port suffix (handling bracketed [ipv6]:port as well).
     int? expectedPort;

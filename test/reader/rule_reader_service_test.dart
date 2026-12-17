@@ -9,6 +9,7 @@ import 'package:subtrack/domain/entities/subscription_draft.dart';
 import 'package:subtrack/domain/entities/subscription_snapshot.dart';
 import 'package:subtrack/domain/value_objects/billing_cycle.dart';
 import 'package:subtrack/domain/value_objects/local_date.dart';
+import 'package:subtrack/domain/value_objects/money.dart';
 import 'package:subtrack/reader/rule_reader_service.dart';
 import 'package:subtrack/reader/rule_store.dart';
 import 'package:subtrack/reader/rule_verifier.dart';
@@ -297,6 +298,108 @@ void main() {
       expect(current.planName, 'Pro');
       expect(current.nextDueDate, LocalDate(2027, 1, 20));
       expect(current.manualFields, {'nextDueDate'});
+    });
+
+    test('priceMinor conflicts carry Money with each side currency and resolve cleanly', () async {
+      final account = await env.accounts.create(
+        platformId: 'chatgpt',
+        label: 'Work',
+      );
+      await service.applySnapshot(
+        account.id,
+        SubscriptionSnapshot(
+          planName: 'Plus',
+          nextDueDate: LocalDate(2027, 1, 15),
+          autoRenew: true,
+          priceMinor: 2000,
+          currency: 'USD',
+        ),
+      );
+      final sub = (await env.subscriptions.watchActive().first).single;
+
+      // User manually changes price to ¥25.00 (different amount & currency).
+      await env.subscriptions.upsert(
+        SubscriptionDraft(
+          id: sub.id,
+          accountId: account.id,
+          planName: 'Plus',
+          priceMinor: 2500,
+          currency: 'CNY',
+          cycle: BillingCycle.monthly,
+          anchorDate: LocalDate(2027, 1, 15),
+          nextDueDate: LocalDate(2027, 1, 15),
+          autoRenew: true,
+          editedFields: const {'priceMinor', 'currency'},
+        ),
+      );
+
+      final conflicts = await service.applySnapshot(
+        account.id,
+        SubscriptionSnapshot(
+          planName: 'Plus',
+          nextDueDate: LocalDate(2027, 1, 15),
+          autoRenew: true,
+          priceMinor: 2000,
+          currency: 'USD',
+        ),
+      );
+      final priceConflict = conflicts.firstWhere(
+        (c) => c.field == 'priceMinor',
+      );
+      expect(
+        priceConflict.currentValue,
+        const Money(priceMinor: 2500, currency: 'CNY'),
+      );
+      expect(
+        priceConflict.readValue,
+        const Money(priceMinor: 2000, currency: 'USD'),
+      );
+
+      // Resolving priceMinor + currency applies raw minor units & currency.
+      await service.resolveConflict(sub.id, 'priceMinor', useRead: true);
+      await service.resolveConflict(sub.id, 'currency', useRead: true);
+      final after = (await env.subscriptions.watchActive().first).single;
+      expect(after.priceMinor, 2000);
+      expect(after.currency, 'USD');
+      expect(after.manualFields, isEmpty);
+    });
+
+    test('priceMinor conflict from unknown local price resolves both price and currency', () async {
+      final account = await env.accounts.create(
+        platformId: 'chatgpt',
+        label: 'UnknownPrice',
+      );
+      // Initial partial snapshot creates a subscription with unknown price.
+      await service.applySnapshot(
+        account.id,
+        SubscriptionSnapshot(
+          planName: 'Plus',
+          nextDueDate: LocalDate(2027, 1, 15),
+        ),
+      );
+      final sub = (await env.subscriptions.watchActive().first).single;
+      await env.db.customStatement(
+        'UPDATE subscriptions SET manual_fields = ? WHERE id = ?',
+        ['["priceMinor"]', sub.id],
+      );
+
+      final conflicts = await service.applySnapshot(
+        account.id,
+        const SubscriptionSnapshot(priceMinor: 2000, currency: 'USD'),
+      );
+      expect(conflicts, hasLength(1));
+      expect(conflicts.single.field, 'priceMinor');
+      expect(conflicts.single.currentValue, isNull);
+      expect(
+        conflicts.single.readValue,
+        const Money(priceMinor: 2000, currency: 'USD'),
+      );
+
+      await service.resolveConflict(sub.id, 'priceMinor', useRead: true);
+      final after = (await env.subscriptions.watchActive().first).single;
+      expect(after.priceMinor, 2000);
+      expect(after.currency, 'USD');
+      expect(after.manualFields, isEmpty);
     });
   });
 }

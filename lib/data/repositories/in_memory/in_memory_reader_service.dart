@@ -9,6 +9,7 @@ import '../../../domain/entities/read_status.dart';
 import '../../../domain/entities/subscription.dart';
 import '../../../domain/entities/subscription_snapshot.dart';
 import '../../../domain/value_objects/billing_cycle.dart';
+import '../../../domain/value_objects/money.dart';
 import '../reader_service.dart';
 import 'in_memory_store.dart';
 
@@ -128,12 +129,17 @@ class InMemoryReaderService implements ReaderService {
     SubscriptionSnapshot s,
   ) async {
     _account(accountId);
+    final hasValidPrice =
+        s.priceMinor != null &&
+        s.priceMinor! >= 0 &&
+        s.currency != null &&
+        s.currency!.length == 3;
     final read = <String, Object?>{
       'planName': ?s.planName,
       'nextDueDate': ?s.nextDueDate,
       'autoRenew': ?s.autoRenew,
-      'priceMinor': ?s.priceMinor,
-      'currency': ?s.currency,
+      if (hasValidPrice) 'priceMinor': s.priceMinor,
+      if (hasValidPrice) 'currency': s.currency,
     };
     final subs = _store.subscriptions
         .where((x) => x.accountId == accountId && x.deletedAt == null)
@@ -166,15 +172,19 @@ class InMemoryReaderService implements ReaderService {
       for (final MapEntry(key: field, value: value) in read.entries) {
         if (current[field] == value) continue;
         if (sub.manualFields.contains(field)) {
+          final isPrice = field == 'priceMinor';
+          final readValue = isPrice
+              ? Money(priceMinor: s.priceMinor!, currency: s.currency!)
+              : value;
           conflicts.add(
             FieldConflict(
               subscriptionId: sub.id,
               field: field,
-              currentValue: current[field],
-              readValue: value,
+              currentValue: isPrice ? sub.price : current[field],
+              readValue: readValue,
             ),
           );
-          (_pending[sub.id] ??= {})[field] = value;
+          (_pending[sub.id] ??= {})[field] = readValue;
         } else {
           updates[field] = value;
         }
@@ -192,15 +202,25 @@ class InMemoryReaderService implements ReaderService {
     required bool useRead,
   }) async {
     final value = _pending[subscriptionId]?.remove(field);
-    if (!useRead) return;
+    if (!useRead || value == null) return;
     final sub = _store.subscriptions
         .where((x) => x.id == subscriptionId)
         .firstOrNull;
     if (sub == null) return;
+    final updates = <String, Object?>{};
+    if (field == 'priceMinor' && value is Money) {
+      updates['priceMinor'] = value.priceMinor;
+      if (sub.currency == null) {
+        updates['currency'] = value.currency;
+      }
+    } else {
+      updates[field] = value;
+    }
     _replace(
-      _withFields(sub, {
-        field: value,
-      }).copyWith(manualFields: {...sub.manualFields}..remove(field)),
+      _withFields(
+        sub,
+        updates,
+      ).copyWith(manualFields: {...sub.manualFields}..remove(field)),
     );
     _store.notify();
   }

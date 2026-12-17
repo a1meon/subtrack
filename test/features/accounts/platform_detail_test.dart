@@ -7,6 +7,11 @@ import 'package:subtrack/domain/entities/account.dart';
 import 'package:subtrack/domain/entities/platform.dart';
 import 'package:subtrack/domain/entities/platform_category.dart';
 import 'package:subtrack/domain/entities/read_status.dart';
+import 'package:subtrack/domain/value_objects/local_date.dart';
+import 'package:subtrack/domain/value_objects/money.dart';
+import 'package:subtrack/features/accounts/account_reading.dart';
+import 'package:subtrack/features/accounts/view/account_card.dart';
+import 'package:subtrack/shared/widgets/platform_avatar.dart';
 
 import '../../helpers/pump_app.dart';
 
@@ -194,6 +199,132 @@ void main() {
     expect(find.text('清除本机登录'), findsNothing);
     expect(find.text('删除账号'), findsOneWidget);
   });
+
+  test('fieldValue formats Money, LocalDate, bool and null', () {
+    final today = LocalDate(2026, 12, 17);
+    expect(
+      fieldValue(const Money(priceMinor: 2500, currency: 'USD'), today),
+      r'$25.00',
+    );
+    expect(
+      fieldValue(const Money(priceMinor: 2500, currency: 'CNY'), today),
+      '¥25.00',
+    );
+    expect(
+      fieldValue(const Money(priceMinor: 1500, currency: 'JPY'), today),
+      'JP¥1,500',
+    );
+    expect(fieldValue(LocalDate(2026, 12, 20), today), '12月20日');
+    expect(fieldValue(true, today), '开');
+    expect(fieldValue(false, today), '关');
+    expect(fieldValue(null, today), '未读取到');
+  });
+
+  testWidgets(
+    'price conflict after manual edit displays formatted currencies and resolves',
+    (tester) async {
+      final c = await pumpApp(tester, location: '/platforms/claude');
+      final store = c.read(inMemoryStoreProvider);
+      final accIdx = store.accounts.indexWhere((a) => a.id == 'acc-claude');
+      store.accounts[accIdx] = store.accounts[accIdx].copyWith(
+        readStatus: ReadStatus.ok,
+        lastReadAt: DateTime(2026, 12, 17, 9, 12).toUtc(),
+      );
+      final subIdx = store.subscriptions.indexWhere((s) => s.id == 'sub-3');
+      store.subscriptions[subIdx] = store.subscriptions[subIdx].copyWith(
+        priceMinor: 2500,
+        currency: 'CNY',
+        manualFields: const {'priceMinor', 'currency'},
+      );
+      store.notify();
+      await tester.pumpAndSettle();
+
+      // AccountCard formats UTC lastReadAt in local time.
+      expect(find.textContaining('上次读取 今天 09:12'), findsOneWidget);
+
+      // FakeReadOutcome.ok reads $20.00 (2000 USD).
+      await tester.tap(find.text('立即读取'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('读取到的价格是 \$20.00，与你填写的 ¥25.00 不同'), findsOneWidget);
+      expect(find.textContaining('2500'), findsNothing);
+      expect(find.textContaining('2000'), findsNothing);
+
+      await tester.tap(find.text('用读取的').first);
+      await tester.pumpAndSettle();
+      final updated = store.subscriptions.firstWhere((s) => s.id == 'sub-3');
+      expect(updated.priceMinor, 2000);
+      expect(updated.manualFields, isNot(contains('priceMinor')));
+    },
+  );
+
+  testWidgets(
+    'deep-linking first account keeps 64px platform avatar visible at top',
+    (tester) async {
+      // acc-chatgpt-personal is the first account card (due in 2 days < 12 days).
+      await pumpApp(
+        tester,
+        location: '/platforms/chatgpt?account=acc-chatgpt-personal',
+      );
+      final scroll = tester.widget<SingleChildScrollView>(
+        find.byType(SingleChildScrollView),
+      );
+      expect(scroll.controller?.offset ?? 0, 0);
+
+      final scrollRect = tester.getRect(find.byType(SingleChildScrollView));
+      final avatarRect = tester.getRect(find.byType(PlatformAvatar).first);
+      expect(avatarRect.height, 64);
+      expect(avatarRect.top, greaterThanOrEqualTo(scrollRect.top));
+      expect(avatarRect.bottom, lessThanOrEqualTo(scrollRect.bottom));
+
+      final firstCard = tester.widget<AccountCard>(
+        find.byType(AccountCard).first,
+      );
+      expect(firstCard.account.id, 'acc-chatgpt-personal');
+      expect(firstCard.highlighted, isTrue);
+      await tester.pump(const Duration(seconds: 2));
+    },
+  );
+
+  testWidgets(
+    'deep-linking off-screen bottom account scrolls it into viewport',
+    (tester) async {
+      final c = await pumpApp(
+        tester,
+        location: '/platforms/chatgpt',
+        size: const Size(390, 640),
+      );
+      final store = c.read(inMemoryStoreProvider);
+      for (var i = 1; i <= 5; i++) {
+        store.accounts.add(
+          Account(
+            id: 'acc-chatgpt-extra-$i',
+            platformId: 'chatgpt',
+            label: '额外号 $i',
+            sessionKey: 'sess-extra-$i',
+            localUpdatedAt: testNow,
+          ),
+        );
+      }
+      store.notify();
+      await tester.pumpAndSettle();
+
+      final context = tester.element(find.byType(Scaffold).first);
+      GoRouter.of(context).go('/platforms/chatgpt?account=acc-chatgpt-extra-5');
+      await tester.pumpAndSettle();
+
+      final scroll = tester.widget<SingleChildScrollView>(
+        find.byType(SingleChildScrollView),
+      );
+      expect(scroll.controller!.offset, greaterThan(0));
+
+      final scrollRect = tester.getRect(find.byType(SingleChildScrollView));
+      final targetRect = tester.getRect(find.text('额外号 5'));
+      expect(targetRect.top, greaterThanOrEqualTo(scrollRect.top));
+      expect(targetRect.bottom, lessThanOrEqualTo(scrollRect.bottom));
+      await tester.pump(const Duration(seconds: 2));
+    },
+  );
 }
 
 class _TrackingReaderService extends InMemoryReaderService {

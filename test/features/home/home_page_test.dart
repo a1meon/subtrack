@@ -2,12 +2,15 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:subtrack/app/di.dart';
 import 'package:subtrack/data/repositories/subscription_repository.dart';
+import 'package:subtrack/domain/entities/read_status.dart';
 import 'package:subtrack/domain/entities/subscription.dart';
 import 'package:subtrack/domain/entities/subscription_draft.dart';
+import 'package:subtrack/domain/entities/subscription_status.dart';
 import 'package:subtrack/domain/entities/subscription_view.dart';
 import 'package:subtrack/domain/value_objects/local_date.dart';
 import 'package:subtrack/features/home/view/home_compact.dart';
 import 'package:subtrack/features/home/view/home_wide.dart';
+import 'package:subtrack/features/home/view/share_bar.dart';
 
 import '../../helpers/pump_app.dart';
 
@@ -150,5 +153,135 @@ void main() {
     await pumpApp(tester, brightness: Brightness.dark);
     expect(tester.takeException(), isNull);
     expect(find.text('本月预计支出'), findsOneWidget);
+  });
+
+  testWidgets(
+    'summary card excludes expired, paused and unknown-price items from count and share bar',
+    (tester) async {
+      final c = await pumpApp(tester);
+      final store = c.read(inMemoryStoreProvider);
+      // Sample data has 4 active subscriptions:
+      // sub-1 (ChatGPT $200), sub-2 (ChatGPT $20), sub-3 (Claude $20), sub-4 (RunningHub ¥399/yr).
+      // Mark sub-3 expired and sub-2 unknown price -> only sub-1 (USD) and sub-4 (CNY) count.
+      final idx2 = store.subscriptions.indexWhere((s) => s.id == 'sub-2');
+      store.subscriptions[idx2] = store.subscriptions[idx2].copyWith(
+        priceMinor: null,
+        currency: null,
+      );
+      final idx3 = store.subscriptions.indexWhere((s) => s.id == 'sub-3');
+      store.subscriptions[idx3] = store.subscriptions[idx3].copyWith(
+        status: SubscriptionStatus.expired,
+      );
+      store.notify();
+      await tester.pumpAndSettle();
+
+      expect(find.text('2 项订阅'), findsOneWidget);
+      expect(find.byType(ShareBar), findsOneWidget);
+      // Share bar reflects primary currency only and omits expired Claude.
+      expect(find.textContaining('Claude 100%'), findsNothing);
+    },
+  );
+
+  testWidgets(
+    'summary card renders empty dash and zero count when all prices are unknown',
+    (tester) async {
+      final c = await pumpApp(tester);
+      final store = c.read(inMemoryStoreProvider);
+      for (var i = 0; i < store.subscriptions.length; i++) {
+        store.subscriptions[i] = store.subscriptions[i].copyWith(
+          priceMinor: null,
+          currency: null,
+        );
+      }
+      store.notify();
+      await tester.pumpAndSettle();
+
+      expect(find.text('0 项订阅'), findsOneWidget);
+      expect(find.text('—'), findsOneWidget);
+      expect(find.byType(ShareBar), findsNothing);
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets(
+    '393pt narrow screen stacks price and long overdue badge without overflow',
+    (tester) async {
+      final c = await pumpApp(tester, size: const Size(393, 844));
+      final store = c.read(inMemoryStoreProvider);
+      final idx = store.subscriptions.indexWhere((s) => s.id == 'sub-1');
+      store.subscriptions[idx] = store.subscriptions[idx].copyWith(
+        nextDueDate: LocalDate(2026, 12, 15), // 已过期 2 天
+      );
+      store.notify();
+      await tester.pumpAndSettle();
+
+      expect(tester.takeException(), isNull);
+      expect(find.text('已过期 2 天'), findsOneWidget);
+
+      final rowFinder = find.byKey(const ValueKey('sub-1'));
+      expect(rowFinder, findsOneWidget);
+      final priceRect = tester.getRect(
+        find.descendant(of: rowFinder, matching: find.text(r'$200.00')),
+      );
+      final badgeRect = tester.getRect(
+        find.descendant(of: rowFinder, matching: find.text('已过期 2 天')),
+      );
+      // Compact trailing column stacks price above the long status badge.
+      expect(priceRect.bottom, lessThanOrEqualTo(badgeRect.top));
+
+      // Title keeps generous width instead of being crushed below ~100pt.
+      final titleRect = tester.getRect(
+        find.descendant(
+          of: rowFinder,
+          matching: find.textContaining('ChatGPT'),
+        ),
+      );
+      expect(titleRect.width, greaterThanOrEqualTo(140));
+    },
+  );
+
+  for (final scale in [1.3, 1.5]) {
+    testWidgets(
+      '393pt narrow screen with long overdue badge at ×$scale does not overflow',
+      (tester) async {
+        final c = await pumpApp(
+          tester,
+          size: const Size(393, 844),
+          textScale: scale,
+        );
+        final store = c.read(inMemoryStoreProvider);
+        final idx = store.subscriptions.indexWhere((s) => s.id == 'sub-1');
+        store.subscriptions[idx] = store.subscriptions[idx].copyWith(
+          nextDueDate: LocalDate(2026, 12, 15),
+        );
+        store.notify();
+        await tester.pumpAndSettle();
+
+        expect(find.text('已过期 2 天'), findsOneWidget);
+        expect(tester.takeException(), isNull);
+      },
+    );
+  }
+
+  testWidgets('SubscriptionRow tooltip formats UTC lastReadAt in local time', (
+    tester,
+  ) async {
+    final c = await pumpApp(tester);
+    final store = c.read(inMemoryStoreProvider);
+    final idx = store.accounts.indexWhere(
+      (a) => a.id == 'acc-chatgpt-personal',
+    );
+    store.accounts[idx] = store.accounts[idx].copyWith(
+      readStatus: ReadStatus.ok,
+      lastReadAt: DateTime(2026, 12, 17, 9, 12).toUtc(),
+    );
+    store.notify();
+    await tester.pumpAndSettle();
+
+    final rowFinder = find.byKey(const ValueKey('sub-2'));
+    final tooltip = tester.widget<Tooltip>(
+      find.descendant(of: rowFinder, matching: find.byType(Tooltip)),
+    );
+    expect(tooltip.message, contains('上次读取：今天 09:12'));
   });
 }

@@ -161,6 +161,65 @@ void main() {
       },
     );
 
+    test(
+      'bypasses simple hostnames for Apple CFNetwork <local> exception entry',
+      () {
+        for (final entry in ['<local>', '<LOCAL>', '  <Local>  ']) {
+          final overrides = SystemProxyHttpOverrides(
+            initialSettings: SystemProxySettings(
+              httpProxy: const SystemProxyEndpoint(
+                host: '127.0.0.1',
+                port: 7890,
+              ),
+              httpsProxy: const SystemProxyEndpoint(
+                host: 'proxy.corp.example',
+                port: 8443,
+              ),
+              exceptions: [entry],
+              excludeSimpleHostnames: false,
+            ),
+          );
+
+          // Simple hostnames bypass the proxy.
+          expect(
+            overrides.findProxy(Uri.parse('http://localhost:3000')),
+            'DIRECT',
+          );
+          expect(
+            overrides.findProxy(Uri.parse('http://intranet-box/docs')),
+            'DIRECT',
+          );
+          expect(
+            overrides.findProxy(Uri.parse('https://printer/status')),
+            'DIRECT',
+          );
+
+          // Multi-level domains, public IPv4, and public IPv6 still use proxy.
+          expect(
+            overrides.findProxy(Uri.parse('https://abc.supabase.co/rest/v1')),
+            'PROXY proxy.corp.example:8443; DIRECT',
+          );
+          expect(
+            overrides.findProxy(Uri.parse('https://example.com/path')),
+            'PROXY proxy.corp.example:8443; DIRECT',
+          );
+          expect(
+            overrides.findProxy(Uri.parse('https://1.1.1.1/dns-query')),
+            'PROXY proxy.corp.example:8443; DIRECT',
+          );
+          expect(
+            overrides.findProxy(Uri.parse('https://[2001:db8::1]/status')),
+            'PROXY proxy.corp.example:8443; DIRECT',
+          );
+          // Loopback IPv6 still bypasses via loopback rule.
+          expect(
+            overrides.findProxy(Uri.parse('https://[::1]/status')),
+            'DIRECT',
+          );
+        }
+      },
+    );
+
     test('falls back to findProxyFromEnvironment when OS proxy is absent', () {
       final envCalls = <Uri>[];
       String fakeEnv(Uri uri, {Map<String, String>? environment}) {

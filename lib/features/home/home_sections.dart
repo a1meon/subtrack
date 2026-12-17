@@ -1,6 +1,7 @@
 import '../../domain/entities/platform.dart';
 import '../../domain/entities/subscription_status.dart';
 import '../../domain/entities/subscription_view.dart';
+import '../../domain/services/cost_summary.dart';
 import '../../domain/value_objects/alert_level.dart';
 import '../../domain/value_objects/money.dart';
 import '../../domain/value_objects/monthly_total.dart';
@@ -130,14 +131,19 @@ List<PlatformRollup> rollupByPlatform(Iterable<SubscriptionView> views) {
   return rollups;
 }
 
-/// Monthly cost per currency over [views]; paused and unknown prices are
-/// left out. Currencies are ordered by subscription count, then amount.
+/// Monthly cost per currency over [views]; only subscriptions accepted by
+/// [countsTowardsMonthlyTotal] are included. Currencies are ordered by
+/// subscription count, then amount.
 List<Money> sumMonthlyByCurrency(Iterable<SubscriptionView> views) {
   final sums = <String, (int, int)>{};
   for (final v in views) {
     final minor = v.monthlyCostMinor;
     final currency = v.subscription.currency;
-    if (isPaused(v) || minor == null || currency == null) continue;
+    if (!countsTowardsMonthlyTotal(v.subscription) ||
+        minor == null ||
+        currency == null) {
+      continue;
+    }
     final (amount, count) = sums[currency] ?? (0, 0);
     sums[currency] = (amount + minor, count + 1);
   }
@@ -178,7 +184,8 @@ class SpendSummary {
   /// Per-currency totals; the currency with the most subscriptions first.
   final List<Money> totals;
 
-  /// Non-paused subscriptions.
+  /// Subscriptions counted towards [totals] (matching
+  /// [countsTowardsMonthlyTotal]).
   final int activeCount;
 
   /// Platform shares of the first currency; ≤ [maxSlices] + "其他".
@@ -203,20 +210,26 @@ SpendSummary buildSpendSummary(
   final ordered = [...totals]
     ..sort((a, b) {
       final byCount = b.subscriptionCount.compareTo(a.subscriptionCount);
-      return byCount != 0
-          ? byCount
-          : b.total.priceMinor.compareTo(a.total.priceMinor);
+      if (byCount != 0) return byCount;
+      final byAmount = b.total.priceMinor.compareTo(a.total.priceMinor);
+      return byAmount != 0
+          ? byAmount
+          : a.total.currency.compareTo(b.total.currency);
     });
   final primary = ordered.firstOrNull?.total.currency;
   final perPlatform = <String, int>{};
   var sum = 0;
-  for (final v in views) {
-    final minor = v.monthlyCostMinor;
-    if (isPaused(v) || minor == null || v.subscription.currency != primary) {
-      continue;
+  if (primary != null) {
+    for (final v in views) {
+      if (!countsTowardsMonthlyTotal(v.subscription)) continue;
+      final minor = v.monthlyCostMinor;
+      if (minor == null || minor <= 0 || v.subscription.currency != primary) {
+        continue;
+      }
+      perPlatform[v.platform.name] =
+          (perPlatform[v.platform.name] ?? 0) + minor;
+      sum += minor;
     }
-    perPlatform[v.platform.name] = (perPlatform[v.platform.name] ?? 0) + minor;
-    sum += minor;
   }
   final sorted = perPlatform.entries.toList()
     ..sort((a, b) => b.value.compareTo(a.value));
@@ -237,9 +250,13 @@ SpendSummary buildSpendSummary(
     }
   }
   final sortedViews = [...views]..sort(compareForList);
+  final countedCount = ordered.fold<int>(
+    0,
+    (count, t) => count + t.subscriptionCount,
+  );
   return SpendSummary(
     totals: [for (final t in ordered) t.total],
-    activeCount: views.where((v) => !isPaused(v)).length,
+    activeCount: countedCount,
     slices: slices,
     next: sortedViews
         .where((v) => v.alertLevel != AlertLevel.muted)

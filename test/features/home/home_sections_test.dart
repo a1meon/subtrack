@@ -1,5 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:subtrack/domain/entities/subscription_status.dart';
+import 'package:subtrack/domain/services/cost_summary.dart';
 import 'package:subtrack/domain/value_objects/money.dart';
 import 'package:subtrack/domain/value_objects/monthly_total.dart';
 import 'package:subtrack/features/home/home_sections.dart';
@@ -61,19 +62,24 @@ void main() {
     );
   });
 
-  test('sumMonthlyByCurrency skips paused and unknown prices', () {
-    final sums = sumMonthlyByCurrency([
-      view('a', days: 1, price: 2000),
-      view('b', days: 1, price: 3000, currency: 'CNY'),
-      view('c', days: 1, price: 1000, currency: 'CNY'),
-      view('d', days: 1, price: null),
-      view('e', days: 1, price: 5000, status: SubscriptionStatus.paused),
-    ]);
-    expect(sums, const [
-      Money(priceMinor: 4000, currency: 'CNY'),
-      Money(priceMinor: 2000, currency: 'USD'),
-    ]);
-  });
+  test(
+    'sumMonthlyByCurrency skips paused, expired, cancelled and unknown prices',
+    () {
+      final sums = sumMonthlyByCurrency([
+        view('a', days: 1, price: 2000),
+        view('b', days: 1, price: 3000, currency: 'CNY'),
+        view('c', days: 1, price: 1000, currency: 'CNY'),
+        view('d', days: 1, price: null),
+        view('e', days: 1, price: 5000, status: SubscriptionStatus.paused),
+        view('f', days: -2, price: 8000, status: SubscriptionStatus.expired),
+        view('g', days: 3, price: 9000, status: SubscriptionStatus.cancelled),
+      ]);
+      expect(sums, const [
+        Money(priceMinor: 4000, currency: 'CNY'),
+        Money(priceMinor: 2000, currency: 'USD'),
+      ]);
+    },
+  );
 
   test('summary: primary currency has the most subscriptions', () {
     final s = buildSpendSummary(
@@ -119,6 +125,80 @@ void main() {
     expect(legend.last.label, '其他');
     final total = s.slices.fold<double>(0, (a, e) => a + e.fraction);
     expect(total, closeTo(1, 1e-9));
+  });
+
+  test('summary aligns share bar and count with countsTowardsMonthlyTotal', () {
+    final views = [
+      view('active-usd-1', days: 5, platformId: 'chatgpt', price: 3000),
+      view('active-usd-2', days: 2, platformId: 'claude', price: 1000),
+      view(
+        'active-cny',
+        days: 9,
+        platformId: 'runninghub',
+        price: 3325,
+        currency: 'CNY',
+      ),
+      view(
+        'expired-usd',
+        days: -3,
+        platformId: 'expired_plat',
+        price: 9000,
+        status: SubscriptionStatus.expired,
+      ),
+      view(
+        'cancelled-usd',
+        days: 4,
+        platformId: 'cancelled_plat',
+        price: 8000,
+        status: SubscriptionStatus.cancelled,
+      ),
+      view(
+        'paused-usd',
+        days: 4,
+        platformId: 'paused_plat',
+        price: 7000,
+        status: SubscriptionStatus.paused,
+      ),
+      view('unknown-price', days: 6, platformId: 'unknown_plat', price: null),
+    ];
+    final totals = summarizeMonthly(views.map((v) => v.subscription));
+    final s = buildSpendSummary(totals, views);
+
+    expect(s.primary, const Money(priceMinor: 4000, currency: 'USD'));
+    expect(s.others, const [Money(priceMinor: 3325, currency: 'CNY')]);
+    // Only the 3 counted subscriptions (2 USD + 1 CNY).
+    expect(s.activeCount, 3);
+    // Share bar only includes active, priced primary-currency platforms.
+    expect(s.slices.map((e) => e.label), ['CHATGPT', 'CLAUDE']);
+    expect(s.slices[0].fraction, closeTo(0.75, 1e-9));
+    expect(s.slices[1].fraction, closeTo(0.25, 1e-9));
+  });
+
+  test('summary with only unknown-price or non-active items has zero count and no slices', () {
+    final views = [
+      view('unknown', days: 3, platformId: 'a', price: null),
+      view(
+        'expired',
+        days: -2,
+        platformId: 'b',
+        price: 2000,
+        status: SubscriptionStatus.expired,
+      ),
+      view(
+        'paused',
+        days: 5,
+        platformId: 'c',
+        price: 1500,
+        status: SubscriptionStatus.paused,
+      ),
+    ];
+    final totals = summarizeMonthly(views.map((v) => v.subscription));
+    final s = buildSpendSummary(totals, views);
+
+    expect(s.primary, isNull);
+    expect(s.others, isEmpty);
+    expect(s.slices, isEmpty);
+    expect(s.activeCount, 0);
   });
 
   test('rollup counts distinct accounts', () {

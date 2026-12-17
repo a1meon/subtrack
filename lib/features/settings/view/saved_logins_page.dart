@@ -218,7 +218,7 @@ class _SavedLoginRow extends StatelessWidget {
   String _subtitle() {
     final readAt = account.lastReadAt == null
         ? null
-        : formatTimestamp(account.lastReadAt!.toLocal(), today);
+        : formatTimestamp(account.lastReadAt!, today);
     return switch (account.readStatus) {
       ReadStatus.never => '未连接自动读取',
       ReadStatus.ok => readAt == null ? '已连接' : '上次读取 $readAt',

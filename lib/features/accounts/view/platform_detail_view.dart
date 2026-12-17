@@ -41,15 +41,50 @@ class PlatformDetailView extends ConsumerStatefulWidget {
 
 class _PlatformDetailViewState extends ConsumerState<PlatformDetailView> {
   final _highlightKey = GlobalKey();
+  final _scrollController = ScrollController();
   String? _scrolledTo;
 
-  void _scrollToHighlight() {
+  @override
+  void didUpdateWidget(covariant PlatformDetailView oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.platformId != widget.platformId) {
+      _scrolledTo = null;
+    }
+  }
+
+  @override
+  void dispose() {
+    _scrollController.dispose();
+    super.dispose();
+  }
+
+  void _scrollToHighlight(List<Account> ordered) {
     final id = widget.highlightAccountId;
     if (id == null || id == _scrolledTo) return;
+    final isFirst = ordered.isNotEmpty && ordered.first.id == id;
     WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      if (isFirst) {
+        _scrolledTo = id;
+        // Keep the 64px platform avatar & header visible at the top instead
+        // of pushing the first account card to 20% of the viewport.
+        if (_scrollController.hasClients && _scrollController.offset > 0) {
+          if (reduceMotionOf(context)) {
+            _scrollController.jumpTo(0);
+          } else {
+            _scrollController.animateTo(
+              0,
+              duration: context.tokens.motion.base,
+              curve: Curves.easeOut,
+            );
+          }
+        }
+        return;
+      }
       final ctx = _highlightKey.currentContext;
       if (ctx == null) return;
       _scrolledTo = id;
+      if (_isFullyVisible(ctx)) return;
       Scrollable.ensureVisible(
         ctx,
         duration: reduceMotionOf(context)
@@ -58,6 +93,22 @@ class _PlatformDetailViewState extends ConsumerState<PlatformDetailView> {
         alignment: 0.2,
       );
     });
+  }
+
+  bool _isFullyVisible(BuildContext ctx) {
+    final target = ctx.findRenderObject();
+    final scrollable = Scrollable.maybeOf(ctx);
+    if (target is! RenderBox || !target.hasSize || scrollable == null) {
+      return false;
+    }
+    final viewport = scrollable.context.findRenderObject();
+    if (viewport is! RenderBox || !viewport.hasSize) return false;
+    final topLeft = target.localToGlobal(Offset.zero, ancestor: viewport);
+    final bottomRight = target.localToGlobal(
+      target.size.bottomRight(Offset.zero),
+      ancestor: viewport,
+    );
+    return topLeft.dy >= 0 && bottomRight.dy <= viewport.size.height;
   }
 
   @override
@@ -100,9 +151,10 @@ class _PlatformDetailViewState extends ConsumerState<PlatformDetailView> {
     final mine = v.where((x) => x.platform.id == platform.id).toList()
       ..sort(compareForList);
     final ordered = _orderAccounts(a, mine);
-    _scrollToHighlight();
+    _scrollToHighlight(ordered);
     final pad = t.isDesktop ? t.space.s6 : t.space.s4;
     return SingleChildScrollView(
+      controller: _scrollController,
       padding: EdgeInsets.fromLTRB(pad, widget.embedded ? pad : 0, pad, pad),
       child: ContentWidth(
         child: Column(

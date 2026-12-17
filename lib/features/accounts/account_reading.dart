@@ -8,6 +8,7 @@ import '../../domain/entities/platform.dart';
 import '../../domain/entities/read_result.dart';
 import '../../domain/entities/read_status.dart';
 import '../../domain/value_objects/local_date.dart';
+import '../../domain/value_objects/money.dart';
 import '../../shared/format.dart';
 import '../../shared/widgets/toast.dart';
 import '../reader/open_read_flow.dart';
@@ -84,6 +85,7 @@ String fieldName(String field) => switch (field) {
 /// Display value of a conflict side.
 String fieldValue(Object? value, LocalDate today) => switch (value) {
   null => '未读取到',
+  Money m => formatMoney(m),
   LocalDate d => formatMonthDay(d, today: today),
   bool b => b ? '开' : '关',
   _ => '$value',

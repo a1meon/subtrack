@@ -90,5 +90,26 @@ void main() {
       );
       expect(formatPerCycle(BillingCycle.monthly), '/ 月');
     });
+
+    test('formatTimestamp converts UTC instants to local time', () {
+      final localSameDay = DateTime(2026, 12, 17, 9, 12);
+      expect(formatTimestamp(localSameDay, today), '今天 09:12');
+      expect(formatTimestamp(localSameDay.toUtc(), today), '今天 09:12');
+
+      final localYesterday = DateTime(2026, 12, 16, 23, 45);
+      expect(formatTimestamp(localYesterday.toUtc(), today), '昨天 23:45');
+
+      final localEarlier = DateTime(2026, 12, 2, 8, 5);
+      expect(formatTimestamp(localEarlier.toUtc(), today), '12月2日 08:05');
+
+      final utcInstant = DateTime.utc(2026, 12, 17, 1, 5);
+      final expectedLocal = utcInstant.toLocal();
+      final expectedDate = LocalDate.fromDateTime(expectedLocal);
+      expect(
+        formatTimestamp(utcInstant, today),
+        '${formatRelativeDay(expectedDate, today)} '
+        '${formatTimeOfDay(expectedLocal.hour, expectedLocal.minute)}',
+      );
+    });
   });
 }

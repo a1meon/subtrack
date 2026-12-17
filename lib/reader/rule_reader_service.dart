@@ -16,6 +16,7 @@ import '../domain/entities/subscription_status.dart';
 import '../domain/services/clock.dart';
 import '../domain/value_objects/billing_cycle.dart';
 import '../domain/value_objects/local_date.dart';
+import '../domain/value_objects/money.dart';
 import '../shared/app_logger.dart';
 import 'reader_adapter.dart';
 import 'rule_engine/rule_based_reader_adapter.dart';
@@ -164,6 +165,8 @@ class RuleReaderService implements ReaderService {
         required T? readValue,
         required T? currentValue,
         required Subscription Function(Subscription sub, T val) apply,
+        Object? conflictCurrentValue,
+        Object? conflictReadValue,
         int? pairedPriceMinor,
         String? pairedCurrency,
       }) {
@@ -172,8 +175,8 @@ class RuleReaderService implements ReaderService {
           final conflict = FieldConflict(
             subscriptionId: existing.id,
             field: name,
-            currentValue: currentValue,
-            readValue: readValue,
+            currentValue: conflictCurrentValue ?? currentValue,
+            readValue: conflictReadValue ?? readValue,
           );
           conflicts.add(conflict);
           _pendingConflicts[(existing.id, name)] = _PendingConflict(
@@ -207,6 +210,7 @@ class RuleReaderService implements ReaderService {
       );
 
       if (readPrice != null && readCurrency != null) {
+        final readMoney = Money(priceMinor: readPrice, currency: readCurrency);
         if (existing.priceMinor == null || existing.currency == null) {
           // Existing price is unknown: both priceMinor and currency must be
           // set together so the DB CHECK constraint always holds.
@@ -224,6 +228,8 @@ class RuleReaderService implements ReaderService {
                 name: 'priceMinor',
                 readValue: readPrice,
                 currentValue: existing.priceMinor,
+                conflictCurrentValue: existing.price,
+                conflictReadValue: readMoney,
                 apply: (sub, val) =>
                     sub.copyWith(priceMinor: val, currency: readCurrency),
                 pairedCurrency: readCurrency,
@@ -245,6 +251,8 @@ class RuleReaderService implements ReaderService {
             name: 'priceMinor',
             readValue: readPrice,
             currentValue: existing.priceMinor,
+            conflictCurrentValue: existing.price,
+            conflictReadValue: readMoney,
             apply: (sub, val) => sub.copyWith(priceMinor: val),
           );
           mergeField<String>(
@@ -305,10 +313,21 @@ class RuleReaderService implements ReaderService {
             updated = sub.copyWith(autoRenew: readValue);
           }
         case 'priceMinor':
-          if (readValue is int && readValue >= 0) {
-            final currency = sub.currency ?? pending.pairedCurrency;
+          final priceMinor = switch (readValue) {
+            int v => v,
+            Money m => m.priceMinor,
+            _ => null,
+          };
+          if (priceMinor != null && priceMinor >= 0) {
+            final currency =
+                sub.currency ??
+                (readValue is Money ? readValue.currency : null) ??
+                pending.pairedCurrency;
             if (currency != null && currency.length == 3) {
-              updated = sub.copyWith(priceMinor: readValue, currency: currency);
+              updated = sub.copyWith(
+                priceMinor: priceMinor,
+                currency: currency,
+              );
             }
           }
         case 'currency':

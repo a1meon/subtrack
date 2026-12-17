@@ -102,7 +102,7 @@ class NextPaymentStrip extends ConsumerWidget {
             icon,
             SizedBox(width: t.space.s2),
             Expanded(
-              child: MediaQuery.textScalerOf(context).scale(10) > 13
+              child: MediaQuery.textScalerOf(context).scale(10) >= 13
                   ? Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
