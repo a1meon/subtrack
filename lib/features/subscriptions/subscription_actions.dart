@@ -4,8 +4,8 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../app/di.dart';
 import '../../domain/entities/subscription_view.dart';
+import '../../domain/services/due_date.dart';
 import '../../domain/value_objects/local_date.dart';
-import '../../shared/a1_fallback.dart';
 import '../../shared/format.dart';
 import '../../shared/subscription_price.dart';
 import '../../shared/widgets/confirm_dialog.dart';
@@ -30,7 +30,7 @@ Future<void> renewOnePeriod(
   }
   if (!context.mounted) return;
   final today = ref.read(clockProvider).today();
-  final next = uiAdvanceOnePeriod(s.anchorDate, s.cycle, previous);
+  final next = advanceOnePeriod(s.anchorDate, s.cycle, previous);
   showToast(
     context,
     '已续费一期 · 下次到期 ${formatMonthDay(next, today: today)}',

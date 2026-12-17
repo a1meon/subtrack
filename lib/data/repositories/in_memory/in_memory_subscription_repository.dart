@@ -2,8 +2,8 @@ import '../../../domain/entities/data_source.dart';
 import '../../../domain/entities/subscription.dart';
 import '../../../domain/entities/subscription_draft.dart';
 import '../../../domain/entities/subscription_view.dart';
+import '../../../domain/services/due_date.dart';
 import '../../../domain/value_objects/local_date.dart';
-import '../../../shared/a1_fallback.dart';
 import '../subscription_repository.dart';
 import 'fake_rules.dart';
 import 'in_memory_store.dart';
@@ -39,8 +39,9 @@ class InMemorySubscriptionRepository implements SubscriptionRepository {
       currency: draft.currency,
       cycle: draft.cycle,
       anchorDate: draft.anchorDate,
-      // TODO(A1): derive with domain nextDue() when nextDueDate is null.
-      nextDueDate: draft.nextDueDate ?? draft.anchorDate,
+      nextDueDate:
+          draft.nextDueDate ??
+          nextDue(draft.anchorDate, draft.cycle, _store.clock.today()),
       autoRenew: draft.autoRenew,
       status: draft.status,
       source: existing?.source ?? DataSource.manual,
@@ -68,7 +69,7 @@ class InMemorySubscriptionRepository implements SubscriptionRepository {
     final s = _find(id);
     _replace(
       s.copyWith(
-        nextDueDate: uiAdvanceOnePeriod(s.anchorDate, s.cycle, s.nextDueDate),
+        nextDueDate: advanceOnePeriod(s.anchorDate, s.cycle, s.nextDueDate),
         manualFields: {...s.manualFields, 'nextDueDate'},
         localUpdatedAt: _store.clock.now(),
       ),

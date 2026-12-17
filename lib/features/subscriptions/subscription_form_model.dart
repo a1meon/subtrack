@@ -1,11 +1,11 @@
 import '../../domain/entities/subscription.dart';
 import '../../domain/entities/subscription_draft.dart';
 import '../../domain/entities/subscription_status.dart';
+import '../../domain/services/due_date.dart';
 import '../../domain/value_objects/alert_level.dart';
 import '../../domain/value_objects/billing_cycle.dart';
 import '../../domain/value_objects/cycle_unit.dart';
 import '../../domain/value_objects/local_date.dart';
-import '../../shared/a1_fallback.dart';
 import '../../shared/format.dart';
 
 // Pure state of the add/edit form (docs/design/04 §3): no Flutter, so the
@@ -134,16 +134,16 @@ class SubscriptionFormModel {
     final LocalDate next;
     LocalDate? suggested;
     if (dateMode == DateMode.start) {
-      next = uiNextDue(startDate, c, today);
+      next = nextDue(startDate, c, today);
     } else {
       next = dueDate;
       if (dueDate.isBefore(today) && autoRenew) {
-        suggested = uiNextDue(dueDate, c, today);
+        suggested = nextDue(dueDate, c, today);
       }
     }
     final a = anchor;
-    final after1 = uiAdvanceOnePeriod(a, c, next);
-    final after2 = uiAdvanceOnePeriod(a, c, after1);
+    final after1 = advanceOnePeriod(a, c, next);
+    final after2 = advanceOnePeriod(a, c, after1);
     final days = today.daysUntil(next);
     return DuePreview(
       next: next,

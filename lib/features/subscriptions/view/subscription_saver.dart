@@ -3,7 +3,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../../app/di.dart';
 import '../../../domain/entities/platform.dart';
-import '../../../shared/a1_fallback.dart';
+import '../../../domain/services/draft_validation.dart';
 import '../../../shared/widgets/toast.dart';
 import '../../accounts/accounts_controller.dart';
 import '../../settings/reminder_controller.dart';
@@ -47,7 +47,7 @@ Future<SaveResult> saveSubscription(
         ..accountId = created.id;
     }
     final draft = m.toDraft(accountId: accountId!, today: today);
-    final problems = uiValidateDraft(draft);
+    final problems = validateDraft(draft);
     if (problems.isNotEmpty) {
       return SaveResult(errors: {FormFieldId.draft: problems.join('；')});
     }
