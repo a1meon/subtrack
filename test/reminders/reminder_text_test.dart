@@ -40,17 +40,17 @@ void main() {
   test('3 days before, auto-renew on', () {
     final t = textFor([sub(nextDueDate: d('2027-01-03'))], [3]);
     expect(t.title, 'ChatGPT · 工作号 3 天后续费');
-    expect(t.body, 'Plus 套餐 USD 20.00，1月3日扣费。');
+    expect(t.body, 'Plus 套餐 \$20.00，1月3日扣费。');
   });
 
   test('1 day before and due day', () {
     expect(textFor([sub(nextDueDate: d('2027-01-03'))], [1]), (
       title: 'ChatGPT · 工作号 明天续费',
-      body: 'Plus 套餐 USD 20.00，记得确认是否继续。',
+      body: 'Plus 套餐 \$20.00，记得确认是否继续。',
     ));
     expect(textFor([sub(nextDueDate: d('2027-01-03'))], [0]), (
       title: 'ChatGPT · 工作号 今天到期',
-      body: 'Plus 套餐 USD 20.00。',
+      body: 'Plus 套餐 \$20.00。',
     ));
   });
 
@@ -78,6 +78,6 @@ void main() {
       [0],
     );
     expect(t.title, '今天有 2 个订阅即将到期');
-    expect(t.body, '共 USD 60.00：ChatGPT · 工作号、ChatGPT · 工作号');
+    expect(t.body, '共 \$60.00：ChatGPT · 工作号、ChatGPT · 工作号');
   });
 }
