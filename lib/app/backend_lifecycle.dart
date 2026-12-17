@@ -36,7 +36,7 @@ class BackendLifecycle {
        _startSync = startSync ?? (() async {}),
        _onSyncResume = onSyncResume ?? (() async {}),
        _refreshSystemProxy = refreshSystemProxy ?? (() async {}),
-       _checkRuleUpdates = checkRuleUpdates,
+       _checkRuleUpdates = checkRuleUpdates ?? (() async {}),
        _systemTimeChanges = systemTimeChanges ?? const Stream.empty(),
        _makeWatcher =
            watcher ?? ((onChange) => TimeChangeWatcher(onChange: onChange));
@@ -49,7 +49,7 @@ class BackendLifecycle {
   final Future<void> Function() _startSync;
   final Future<void> Function() _onSyncResume;
   final Future<void> Function() _refreshSystemProxy;
-  final Future<void> Function()? _checkRuleUpdates;
+  final Future<void> Function() _checkRuleUpdates;
   final Stream<Object?> _systemTimeChanges;
   final TimeChangeWatcher Function(void Function() onChange) _makeWatcher;
   final Duration _debounce;
@@ -101,12 +101,11 @@ class BackendLifecycle {
   }
 
   void _triggerRuleUpdates() {
-    final check = _checkRuleUpdates;
-    if (_disposed || check == null || _ruleCheckInFlight) return;
+    if (_disposed || _ruleCheckInFlight) return;
     _ruleCheckInFlight = true;
     unawaited(() async {
       try {
-        await check();
+        await _checkRuleUpdates();
       } on Object catch (e) {
         appLogger.w('Rule update check failed: ${LogRedactor.redact('$e')}');
       } finally {

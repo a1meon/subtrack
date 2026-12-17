@@ -6,22 +6,19 @@ import '../reminder_service.dart';
 
 /// Fake [ReminderService]: keeps settings in memory, schedules nothing.
 class InMemoryReminderService implements ReminderService {
-  InMemoryReminderService({bool permissionGranted = true})
-    : _permissionGranted = permissionGranted;
+  InMemoryReminderService({this.permissionGranted = true});
 
-  bool _permissionGranted;
+  /// Simulated OS notification permission state (mutable for tests).
+  bool permissionGranted;
   ReminderSettings _settings = const ReminderSettings();
   final StreamController<ReminderSettings> _changes =
       StreamController<ReminderSettings>.broadcast();
 
-  /// Updates the simulated notification permission state (for tests).
-  set permissionGranted(bool value) => _permissionGranted = value;
+  @override
+  Future<bool> checkPermissions() async => permissionGranted;
 
   @override
-  Future<bool> checkPermissions() async => _permissionGranted;
-
-  @override
-  Future<bool> ensurePermission() async => _permissionGranted;
+  Future<bool> ensurePermission() async => permissionGranted;
 
   @override
   Future<void> rescheduleAll() async {}

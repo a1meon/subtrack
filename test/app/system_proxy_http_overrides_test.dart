@@ -194,8 +194,7 @@ void main() {
     });
 
     test('rejects injected illegal host or port directives defensively', () {
-      final envFallback = (Uri _, {Map<String, String>? environment}) =>
-          'DIRECT';
+      String envFallback(Uri _, {Map<String, String>? environment}) => 'DIRECT';
       final malicious = SystemProxyHttpOverrides(
         initialSettings: SystemProxySettings(
           httpProxy: const SystemProxyEndpoint(
