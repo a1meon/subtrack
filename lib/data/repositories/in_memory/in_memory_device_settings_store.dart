@@ -12,11 +12,24 @@ class InMemoryDeviceSettingsStore implements DeviceSettingsStore {
   final StreamController<String> _changes = StreamController.broadcast();
 
   @override
-  Stream<Map<String, Object?>?> watchJson(String key) async* {
-    yield _copy(_values[key]);
-    await for (final changed in _changes.stream) {
-      if (changed == key) yield _copy(_values[key]);
-    }
+  Stream<Map<String, Object?>?> watchJson(String key) {
+    late final StreamController<Map<String, Object?>?> controller;
+    StreamSubscription<String>? sub;
+    controller = StreamController<Map<String, Object?>?>(
+      onListen: () {
+        controller.add(_copy(_values[key]));
+        sub = _changes.stream
+            .where((changed) => changed == key)
+            .listen((_) => controller.add(_copy(_values[key])));
+      },
+      // Return void rather than forwarding sub.cancel() (Future._nullFuture,
+      // bound to Zone.root), which breaks FakeAsync microtask flushing in
+      // widget tests.
+      onCancel: () {
+        unawaited(sub?.cancel());
+      },
+    );
+    return controller.stream;
   }
 
   @override
