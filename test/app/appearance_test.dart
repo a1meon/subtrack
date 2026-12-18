@@ -25,16 +25,26 @@ void main() {
 
     final first = launch();
     await first.read(appearanceProvider.notifier).load();
-    expect(first.read(appearanceProvider), ThemeMode.system);
-    await first.read(appearanceProvider.notifier).set(ThemeMode.dark);
+    expect(first.read(appearanceProvider), ThemeMode.dark);
+    await first.read(appearanceProvider.notifier).set(ThemeMode.light);
     expect(await store.watchJson(appearanceSettingsKey).first, {
-      'mode': 'dark',
+      'mode': 'light',
     });
     first.dispose();
 
     final second = launch();
     await second.read(appearanceProvider.notifier).load();
-    expect(second.read(appearanceProvider), ThemeMode.dark);
+    expect(second.read(appearanceProvider), ThemeMode.light);
+
+    await second.read(appearanceProvider.notifier).set(ThemeMode.system);
+    expect(await store.watchJson(appearanceSettingsKey).first, {
+      'mode': 'system',
+    });
+    second.dispose();
+
+    final third = launch();
+    await third.read(appearanceProvider.notifier).load();
+    expect(third.read(appearanceProvider), ThemeMode.system);
   });
 
   test('a later change in the store is picked up', () async {
@@ -45,6 +55,7 @@ void main() {
     addTearDown(c.dispose);
     final sub = c.listen(appearanceProvider, (_, _) {});
     addTearDown(sub.close);
+    expect(c.read(appearanceProvider), ThemeMode.dark);
     await store.putJson(appearanceSettingsKey, {'mode': 'light'});
     await pumpEventQueue();
     expect(c.read(appearanceProvider), ThemeMode.light);
@@ -56,6 +67,7 @@ void main() {
 
   test('themeModeFromName', () {
     expect(themeModeFromName('dark'), ThemeMode.dark);
+    expect(themeModeFromName('light'), ThemeMode.light);
     expect(themeModeFromName('system'), ThemeMode.system);
     expect(themeModeFromName(null), isNull);
     expect(themeModeFromName(3), isNull);
@@ -65,12 +77,20 @@ void main() {
     tester,
   ) async {
     final c = await pumpApp(tester, location: '/settings');
-    await tester.tap(find.text('深色'));
-    await tester.pumpAndSettle();
     expect(c.read(appearanceProvider), ThemeMode.dark);
+    await tester.tap(find.text('浅色'));
+    await tester.pumpAndSettle();
+    expect(c.read(appearanceProvider), ThemeMode.light);
     expect(
       await c.read(deviceSettingsStoreProvider).watchJson('appearance').first,
-      {'mode': 'dark'},
+      {'mode': 'light'},
+    );
+    await tester.tap(find.text('跟随系统'));
+    await tester.pumpAndSettle();
+    expect(c.read(appearanceProvider), ThemeMode.system);
+    expect(
+      await c.read(deviceSettingsStoreProvider).watchJson('appearance').first,
+      {'mode': 'system'},
     );
   });
 
@@ -85,16 +105,24 @@ void main() {
         overrides: [deviceSettingsStoreProvider.overrideWithValue(store)],
       );
       await first.read(appearanceProvider.notifier).load();
-      expect(first.read(appearanceProvider), ThemeMode.system);
-      await first.read(appearanceProvider.notifier).set(ThemeMode.dark);
+      expect(first.read(appearanceProvider), ThemeMode.dark);
+      await first.read(appearanceProvider.notifier).set(ThemeMode.light);
       first.dispose();
 
       final second = ProviderContainer(
         overrides: [deviceSettingsStoreProvider.overrideWithValue(store)],
       );
-      addTearDown(second.dispose);
       await second.read(appearanceProvider.notifier).load();
-      expect(second.read(appearanceProvider), ThemeMode.dark);
+      expect(second.read(appearanceProvider), ThemeMode.light);
+      await second.read(appearanceProvider.notifier).set(ThemeMode.system);
+      second.dispose();
+
+      final third = ProviderContainer(
+        overrides: [deviceSettingsStoreProvider.overrideWithValue(store)],
+      );
+      addTearDown(third.dispose);
+      await third.read(appearanceProvider.notifier).load();
+      expect(third.read(appearanceProvider), ThemeMode.system);
     },
   );
 

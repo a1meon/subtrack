@@ -5,7 +5,7 @@
 > **安全原则**
 > - **绝不提交任何真实密钥或项目配置到 Git**：`config/supabase.local.json` 和 `.env*.local` 均已加入 `.gitignore`，禁止把 `SUPABASE_URL`、`SUPABASE_PUBLISHABLE_KEY` 硬编码到 Dart、Swift、`Info.plist` 或 `xcconfig` 中。
 > - **团队永不索取也不需要 Secret Key（`sb_secret_...` / `service_role`）或数据库密码**：所有数据库 DDL/RLS 均由项目所有者本人在 **Supabase Dashboard → SQL Editor** 中粘贴执行。
-> - **云端只存订阅记录元数据**：平台登录凭据、密码、Cookie、WebView 会话（`session_key`）及平台 Token 均严格留在本机，严禁进入任何 Supabase 表。
+> - **云端只存订阅记录元数据**：平台登录凭据、密码、Cookie、WebView 会话（`session_key`）、VPN 订阅链接（`sub_url`）、API Key（如 DeepSeek API Key）及平台 Token 均严格留在本机（OS 钥匙串 `ThisDeviceOnly` / 独立 WebView 数据存储），严禁进入任何 Supabase 表。`public.custom_platforms.read_channel` 仅存通道类型枚举，绝不存任何密钥或链接。
 
 ---
 
@@ -119,16 +119,38 @@ flutter build macos --debug \
 - 在 Dashboard → **Authentication → Providers → Email** 中确认启用 Email 认证（使用 6 位一次性验证码 OTP，不依赖魔法链接深链，无需接入第三方 OAuth）。
 - 未登录用户完全在本地运行；登录时 `backfillLocalUserId` 将本机 `user_id IS NULL` 的行回填为当前 `auth.uid()` 后再上传。
 
+### 2.4 执行 V2 增量迁移（0002）与只读校验
+
+> 前提：已按 §2.1 执行 `0001_initial_sync_schema.sql` 且 §2.2 校验全部 `PASS`。同样无需 Supabase CLI、无需 Secret Key 或数据库密码。
+
+1. **执行 V2 增量迁移**：
+   - 在 **SQL Editor** 中新建查询（**New query**）。
+   - 完整复制 [`supabase/migrations/0002_v2_categories_quota_and_bundles.sql`](../supabase/migrations/0002_v2_categories_quota_and_bundles.sql) 并点击 **Run**。
+   - 脚本包裹在单事务（`begin; ... commit;`）内且完全幂等（`add column if not exists` + `drop constraint if exists` + 重建约束 + 重申 `0001` 最小权限基线），可安全重复执行。
+   - 变更内容摘要：
+     - `public.custom_platforms`：新增 `category`（默认 `'other'`，限定 `ai_tools | video | music | vpn | other`）与 `read_channel`（限定 `null | sub_url | tpl_v2board | tpl_sspanel | api_key`，**仅存通道枚举，严禁存链接或密钥**）。
+     - `public.subscriptions`：更新 `subscriptions_source_chk` 加入 `subUrl` 与 `apiKey`；新增 `is_bundled`、`bundled_with`（≤ 100 字）、`no_expiry`，以及整数用量四元组 `quota_unit`、`quota_used`、`quota_total`、`quota_currency` 与两条基于 `coalesce` 的空值安全跨列不变量约束。
+     - 重申 `0001` 权限基线：`anon`/`public` 零权限；`authenticated` 对三张同步表仅有 `SELECT/INSERT/UPDATE`（**无硬 `DELETE`**），对 `devices` 有 `SELECT/INSERT/UPDATE/DELETE`。
+2. **执行 V2 只读校验**：
+   - 在 **SQL Editor** 中新建查询（**New query**）。
+   - 完整复制 [`supabase/migrations/0002_verify_v2_schema.sql`](../supabase/migrations/0002_verify_v2_schema.sql) 并运行。
+   - 该脚本是 **100% 纯只读单条 `WITH ... SELECT` 查询**（零 DDL/DML），输出 13 项检查（`V2-01`–`V2-13`），列为 `check_id, check_name, status, expected, actual`。
+   - 确认全部 13 行的 `status` 均为 **`PASS`**：
+     - `V2-01` / `V2-02`：`custom_platforms` 与 `subscriptions` 全部 9 个 V2 新增列的数据类型、可空性与默认值符合规范。
+     - `V2-03`–`V2-06`：全部 10 条 V2 CHECK 约束存在且已验证（包含 `subscriptions_source_chk` 含 `subUrl`/`apiKey`、`custom_platforms` 枚举约束、以及使用 `coalesce` 的跨列用量约束）。
+     - `V2-07`：整个 `public` schema 下零禁止敏感列与本机专用列（`session_key`、`password`、`passwd`、`cookie`、`cookies`、`token`、`access_token`、`refresh_token`、`secret`、`sub_url`、`subscribe_url`、`subscription_url`、`api_key`、`local_icon_path`、`local_updated_at`、`dirty`、`synced_at` 等）。
+     - `V2-08`–`V2-13`：`0001` 基线回归确认——4 表启用 RLS 且零 `anon`/`public` 策略、`anon` 零表权限、`authenticated` 对三张同步表仅有 `SIU`（无 `DELETE`/`TRUNCATE`）且对 `devices` 有 `SIUD`（无 `TRUNCATE`）、4 个审计触发器启用、`supabase_realtime` 包含三张同步表且不含 `devices`。
+
 ---
 
-## 3. 同步字段与表结构速查（B2 / B3 / F6 对齐）
+## 3. 同步字段与表结构速查（B2 / B3 / F6 / V2 对齐）
 
-| 云端表 | 用途 | 删除策略 | 服务端时间列 → 本机 Drift 列 | 排除的本机专用列 |
-| --- | --- | --- | --- | --- |
-| `public.custom_platforms` | 用户自建平台 | 软删除（`deleted_at`，禁止客户端硬删） | `updated_at` → `server_updated_at` | `local_icon_path`, `local_updated_at`, `dirty`, `synced_at` |
-| `public.accounts` | 平台账号（同平台 `label` 活跃唯一） | 软删除（`deleted_at`，禁止客户端硬删） | `updated_at` → `server_updated_at` | `session_key`, `last_read_at`, `read_status`, `local_updated_at`, `dirty`, `synced_at` |
-| `public.subscriptions` | 订阅记录（含单订阅 `reminder_offsets`） | 软删除（`deleted_at`，禁止客户端硬删） | `updated_at` → `server_updated_at` | `local_updated_at`, `dirty`, `synced_at` |
-| `public.devices` | 第二阶段 FCM 预留（第一阶段不使用） | 允许客户端 `DELETE` 注销设备 | `updated_at` | — |
+| 云端表 | 用途 | 删除策略 | 服务端时间列 → 本机 Drift 列 | V2 增量同步列 | 排除的本机专用列 / 钥匙串项 |
+| --- | --- | --- | --- | --- | --- |
+| `public.custom_platforms` | 用户自建平台 | 软删除（`deleted_at`，禁止客户端硬删） | `updated_at` → `server_updated_at` | `category`, `read_channel`（仅枚举） | `local_icon_path`, `local_updated_at`, `dirty`, `synced_at`；L1 `sub_url` / `api_key` 仅存本机钥匙串 |
+| `public.accounts` | 平台账号（同平台 `label` 活跃唯一） | 软删除（`deleted_at`，禁止客户端硬删） | `updated_at` → `server_updated_at` | — | `session_key`, `last_read_at`, `read_status`, `local_updated_at`, `dirty`, `synced_at`；自动填入凭据仅存本机钥匙串 |
+| `public.subscriptions` | 订阅记录（含单订阅 `reminder_offsets`） | 软删除（`deleted_at`，禁止客户端硬删） | `updated_at` → `server_updated_at` | `source`（增 `subUrl`/`apiKey`）, `is_bundled`, `bundled_with`, `no_expiry`, `quota_unit`, `quota_used`, `quota_total`, `quota_currency` | `local_updated_at`, `dirty`, `synced_at` |
+| `public.devices` | 第二阶段 FCM 预留（第一阶段不使用） | 允许客户端 `DELETE` 注销设备 | `updated_at` | — | — |
 
-- 全局设备级设置（提醒默认提前天数、每天几点、暂停不提醒、深浅外观）仅存本机 `device_settings` 表，**不建云端表**。
-- 内置平台目录随 App `assets/platforms.json` 与签名规则包下发，**不建云端 `platforms` 表**。
+- 全局设备级设置（提醒默认提前天数、每天几点、暂停不提醒、外观 4 模式及定时切换时段）仅存本机 `device_settings` 表，**不建云端表**。
+- 内置平台目录（含 `planPresets`）随 App `assets/platforms.json` 与签名 OTA 规则包（`a1meon/subtrack-releases`）下发，**不建云端 `platforms` 表**。

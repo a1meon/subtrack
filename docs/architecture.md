@@ -1,8 +1,8 @@
-# SubTrack 技术架构（第一阶段）
+# SubTrack 技术架构（第一阶段 & V2 演进规范）
 
-- 版本：v0.1（2026-12-17，研发·架构师）
-- 状态：第 16 节决定已确认，待技术评审
-- 依据：研发团队PM 事项「个人应用订阅管理工具：需求澄清与方案」「订阅管理 App 第一阶段：可用的 iOS 和 macOS 版」
+- 版本：v0.2（2026-12-17，研发·架构师；基于 v0.1 第一阶段架构增补 V2 完整规范与接口冻结）
+- 状态：第一阶段 & V2 第 16 节决定已确认，供 W1–W4 并行开发
+- 依据：研发团队PM 事项「个人应用订阅管理工具：需求澄清与方案」「订阅管理 App 第一阶段：可用的 iOS 和 macOS 版」「SubTrack V2 架构与多源发布方案」
 
 ---
 
@@ -10,12 +10,12 @@
 
 | 类别 | 内容 |
 |---|---|
-| 端 | Flutter；第一阶段 iOS（模拟器）+ macOS；后续 Android、Windows，不重写 |
-| 云 | Supabase 免费版（Postgres + Auth + Realtime）；**只同步订阅记录**；一周无访问项目会暂停 |
-| 隐私 | 平台登录信息（Cookie、Token、密码）**只在本机**：钥匙串 + 按账号隔离的 WebView 数据存储。任何代码路径都不得把它们写入 Supabase、日志或崩溃报告 |
-| 提醒 | 本地通知：默认到期前 3 天、前 1 天各一次（可加"当天"）；每台设备各自提醒；FCM 第一阶段不接（见 §9） |
-| 数据来源 | ① App 内 WebView 登录后按读取规则读取 ② 邮箱账单解析（第二阶段） ③ 手动录入兜底 |
-| 分发 | 第一阶段不签名，本机运行；TestFlight 需要用户注册 Apple 开发者账号后再做 |
+| 端 | Flutter；iOS（17+）+ macOS（14+）；默认深色专业主题（`ThemeMode.dark`，V2 扩展 4 模式含定时切换）；后续 Android、Windows，不重写 |
+| 云 | Supabase 免费版（Postgres + Auth + Realtime）；**只同步订阅记录与分类/额度元数据**；一周无访问项目会暂停 |
+| 隐私 | 平台登录信息（Cookie、Token、密码）、L1 直连密钥（VPN 订阅链接、DeepSeek API Key）及自动填入凭据**只在本机**：OS 钥匙串（`ThisDeviceOnly`，零云同步、零明文降级）+ 按账号隔离的 WebView 数据存储。任何代码路径都不得把它们写入 Supabase、日志或崩溃报告 |
+| 提醒 | 本地通知：默认到期前 3 天、前 1 天各一次（可加"当天"）；每台设备各自提醒；赠送/打包订阅照常提醒；FCM 第一阶段不接（见 §9） |
+| 数据来源 | V2 三层通道：**L1** 本机密钥直连（VPN `Subscription-Userinfo` / DeepSeek API 余额） · **L2** App 内 `SessionWebView` 声明式规则（9 个内置平台 + 参数化 `tpl_v2board`） · **L3** 主流平台目录 `assets/platforms.json` + OTA `rules/index.json`（`schema: 2`）与手动录入兜底 · 邮箱账单解析（第二阶段） |
+| 分发 | 双仓库三源更新（`cnb.cool → Gitee → GitHub`）：源码仓 `a1meon/subtrack` 全私有，产物发布仓 `a1meon/subtrack-releases` 公开且零源码，Release 资产配合 Ed25519 + SHA-256 验签；macOS 挂载 `.dmg` 安装，iOS 只读沙盒合规跳转 TestFlight / App Store |
 | 成本 | 只用免费服务；任何付费、注册外部账号、发布动作先报告研发团队PM |
 
 非功能目标：离线可用（本地为准、联网再同步）；冷启动 < 1.5s；首页 200 条订阅滚动流畅；可观测（本地结构化日志，脱敏）；读取规则可在线更新且防篡改。
@@ -53,21 +53,22 @@
 
 | 模块 | 职责 | 归属 |
 |---|---|---|
-| `app` | 启动、依赖注入、路由（go_router）、主题（浅色/深色）、国际化 | 前端 |
-| `features/home` | 首页列表：按到期排序、红黄绿预警、每月费用汇总 | 前端 |
-| `features/subscriptions` | 订阅新增/编辑/删除，周期与到期日推算 | 前端（领域逻辑在 `domain`，双方共用） |
-| `features/accounts` | 平台、账号管理（同一平台多账号），进入登录 WebView | 前端 |
-| `features/reader` | 触发读取、显示读取结果与失败原因、确认后写入订阅 | 前端 |
-| `features/settings` | 云同步登录、提醒设置、外观、关于 | 前端 |
-| `domain` | 纯 Dart 实体、值对象、到期日推算、预警等级、费用汇总；无 Flutter 依赖，100% 单元测试 | 共用（架构师把关） |
-| `data/local` | drift 数据库、DAO、迁移 | 后端 |
-| `data/remote` | Supabase 客户端、DTO、远端仓储 | 后端 |
+| `app` | 启动、依赖注入、路由（go_router）、主题（默认深色 + V2 4 模式含定时切换）、环境配置（`AppEnv`）、国际化 | 前端 |
+| `features/home` | 首页列表：按到期排序、分类筛选、红黄绿预警、用量/余额进度、每月费用汇总 | 前端 |
+| `features/subscriptions` | 订阅新增/编辑/删除，周期与到期日推算，打包/赠送与无固定到期标记 | 前端（领域逻辑在 `domain`，双方共用） |
+| `features/accounts` | 平台、账号管理（同一平台多账号），进入登录 WebView 或 L1 直连配置 | 前端 |
+| `features/reader` | 触发 L1/L2 读取、显示读取结果与失败原因、OAuth 引导条、确认后写入订阅 | 前端 |
+| `features/settings` | 云同步登录、提醒设置、外观（4 模式）、已保存的登录/自动填入管理、多源应用与规则更新 | 前端 |
+| `domain` | 纯 Dart 实体、值对象、到期日推算、预警等级、费用汇总（排除 `isBundled`）、用量四元组校验；无 Flutter 依赖，100% 单元测试 | 共用（架构师把关） |
+| `data/local` | drift 数据库、DAO、迁移（含 V2 分类/打包/无到期/用量字段） | 后端 |
+| `data/remote` | Supabase 客户端、DTO（白名单序列化）、远端仓储 | 后端 |
 | `data/sync` | SyncEngine：变更队列、增量拉取、Realtime 订阅、冲突处理 | 后端 |
+| `data/repositories` | 仓储与安全存储接口（含 `CredentialVault`、`DirectSecretVault`、`MultiSourceUpdater`） | 后端 |
 | `reminders` | 本地通知调度（flutter_local_notifications + timezone） | 后端 |
-| `reader` | RuleEngine、规则下载与验签、适配器接口 | 后端 |
-| `plugins/session_webview` | 原生插件（Swift，iOS/macOS 共用）：按账号隔离的 WKWebView | 后端（原生） |
-| `supabase/` | SQL 迁移、RLS、RLS 测试、后续 Edge Functions | 后端 |
-| `rules/` | 读取规则 JSON 源文件 + 签名脚本 | 后端 |
+| `reader` | L1 直连读取器（VPN `Subscription-Userinfo` / DeepSeek API）、L2 `RuleEngine`、规则下载与验签、适配器接口 | 后端 |
+| `plugins/session_webview` | 原生插件（Swift，iOS/macOS 共用，Pigeon 强类型接口）：按账号隔离的 WKWebView、交互/弹窗修复与本机钥匙串自动填入 | 后端（原生） |
+| `supabase/` | SQL 迁移（`0001`、`0002`）、只读校验脚本、RLS、RLS 测试、后续 Edge Functions | 后端 |
+| `rules/` | 读取规则 JSON 源文件（`schema: 2`）、平台目录与签名脚本 | 后端 |
 
 ---
 
@@ -76,9 +77,9 @@
 ### 3.1 实体
 
 ```dart
-// domain/entities.dart（示意，实际用 freezed）
-class Platform {            // 平台目录：ChatGPT、Claude、RunningHub...
-  String id;                // 稳定 slug，如 "chatgpt"
+// domain/entities.dart（示意，实际用 freezed；含 V2 字段）
+class Platform {            // 平台目录：ChatGPT、Claude、RunningHub、Cursor、Netflix...
+  String id;                // 稳定 slug，如 "chatgpt"；自建平台为 uuid v4
   String name;
   String monogram;          // 字母图标文字，如 "RH"（第一阶段只用字母图标，见 docs/design/03）
   String colorLight;        // 字母图标底色 #RRGGBB（浅/深色）
@@ -87,8 +88,10 @@ class Platform {            // 平台目录：ChatGPT、Claude、RunningHub...
   String? iconEmoji;        // 用户自选 emoji（随自建平台同步）
   String? localIconPath;    // 用户自选图片，仅本机，不同步
   String? homepageUrl;
-  String category;          // ai | video | music | storage | other
-  bool supportsWebReader;   // 是否有读取规则
+  PlatformCategory category;// V2: ai_tools | video | music | vpn | other（旧值 ai -> ai_tools，storage -> other）
+  ReadChannel? readChannel; // V2 自建平台可选通道枚举: sub_url | tpl_v2board | tpl_sspanel | api_key（仅存枚举，严禁存链接/密钥/密码）
+  List<PlanPreset> planPresets; // V2 内置目录/OTA 套餐预设（仅来自目录，不入云端 custom_platforms）
+  bool supportsWebReader;   // 是否有 L2 WebView 读取规则
   bool isCustom;            // 用户自建平台
 }
 
@@ -115,7 +118,14 @@ class Subscription {
   LocalDate nextDueDate;    // 下次到期日
   bool autoRenew;
   SubscriptionStatus status;// active | cancelled | expired | paused
-  DataSource source;        // manual | webReader | email
+  DataSource source;        // V2: manual | webReader | subUrl | apiKey | email
+  bool isBundled;           // V2: 是否为打包/赠送会员（如 88VIP 附赠）；true 时不计入月费汇总，但照常到期提醒
+  String? bundledWith;      // V2: 归属权益包名称（最多 100 字，如 "88VIP" / "Apple One"）
+  bool noExpiry;            // V2: 是否无固定到期日（如 VPN expire=0 不限时流量包、DeepSeek 预付余额）
+  QuotaUnit? quotaUnit;     // V2: bytes | balanceMinor (DB: balance_minor) | credits；null 时 quotaUsed/quotaTotal 必为 null
+  int? quotaUsed;           // V2: 已用额度（非负整数）
+  int? quotaTotal;          // V2: 总额度/可用余额（非负整数；与 quotaUnit 配套）
+  String? quotaCurrency;    // V2: ISO 4217 三位大写字母；当且仅当 quotaUnit == balanceMinor 时非空
   Set<String> manualFields; // 用户手动改过的字段（planName/priceMinor/nextDueDate...），读取结果不静默覆盖
   List<int>? reminderOffsets; // null = 用全局设置；否则本订阅单独设置，如 [3,1,0]（0 = 当天）
   String? note;             // 订阅备注
@@ -127,14 +137,19 @@ class Subscription {
 class BillingCycle { CycleUnit unit; int count; } // unit: day | week | month | year；季度 = month×3；自定义 = 每 N 天/月
 ```
 
-仅本机、不同步的字段：`Account.sessionKey`、`lastReadAt`、`readStatus`、`Platform.localIconPath`；以及设备级提醒设置（提醒时间点、每天几点、免打扰开关），每台设备各自设置。
+仅本机、不同步的字段与存储：`Account.sessionKey`、`lastReadAt`、`readStatus`、`Platform.localIconPath`；设备级设置（提醒时间点、每天几点、免打扰开关、外观模式及定时切换时段）；以及本机钥匙串（`ThisDeviceOnly`）中的 L1 直连密钥（`DirectSecretVault`）与自动填入账号密码（`CredentialVault`）。
 
 ### 3.2 领域规则（`domain`，必须有单元测试）
 
 - **到期日推算**：`nextDue(anchor, cycle, today)` = 从 anchor 起按周期累加，取第一个 ≥ today 的日期。按月/年累加时**以锚点日为准并做月末钳制**：锚点 1/31 → 2/28(29) → 3/31，而不是 3/28。
-- **自动滚动**：`autoRenew=true` 且 `nextDueDate < today` 时，打开 App 或后台刷新时自动推到下一周期；`autoRenew=false` 则标记 `expired`。
+- **自动滚动**：`noExpiry=false` 时，`autoRenew=true` 且 `nextDueDate < today` 在打开 App 或后台刷新时自动推到下一周期，`autoRenew=false` 则标记 `expired`；**`noExpiry=true`（如 VPN `expire=0` 或按量余额）不参与到期自动滚动和过期判定**。
 - **预警等级**（默认值，可在设置里调）：红 = 已过期或剩余 ≤ 3 天；黄 = 4–7 天；绿 = > 7 天。
-- **每月费用汇总**：每条订阅折算到月：`price × 30.4375 / 周期天数`（年 = 价格/12，周 = 价格×52/12）。**按币种分别汇总**；第一阶段不做汇率换算（换算要接外部汇率源，留到后续，界面上按币种分行显示）。
+- **每月费用汇总（`countsTowardsMonthlyTotal`）**：每条订阅折算到月：`price × 30.4375 / 周期天数`（年 = 价格/12，周 = 价格×52/12）。**按币种分别汇总**，不做汇率换算。计入条件：未软删除、`status == active`、价格非空、且 **`isBundled == false`**（打包/赠送会员不重复计入月费，但**保留到期提醒**）。
+- **用量四元组不变量**：
+  - `quotaUsed` 与 `quotaTotal` 均须 `>= 0`（可为空）；
+  - 当 `quotaUnit == null` 时，`quotaUsed`、`quotaTotal`、`quotaCurrency` 必须全为 `null`；
+  - `quotaCurrency != null` 当且仅当 `quotaUnit == balanceMinor`（且匹配 `^[A-Z]{3}$`）。
+- **分类迁移兼容（V2）**：四大主分类为 `ai_tools`（AI 工具）、`video`（影音视频）、`music`（音乐音频）、`vpn`（网络代理），加兜底 `other`。读取旧版局部/历史数据时自动归一化：`'ai' -> 'ai_tools'`、`'storage' -> 'other'`；上传 Supabase 前必须为规范枚举值。
 - **剩余天数**按本地日历日差计算，不按 24 小时。
 - **灰色（muted，只管显示颜色）**：已暂停，或已关闭自动续费且过期超过 30 天。是否发提醒另见 §8：只有已暂停的订阅默认不提醒。
 - **续费一期**（左滑/通知按钮）：`nextDueDate` 按周期推一期，并把 `nextDueDate` 记入 `manualFields`。
@@ -200,20 +215,39 @@ class BillingCycle { CycleUnit unit; int count; } // unit: day | week | month | 
 | `domText` | 用 CSS 选择器读文本，可带 `regex` 取分组 |
 | `extract` | JSONPath（`$.a.b[0]`）或上一步结果的字段引用 |
 
-安全约束：
+安全约束与 V2 通道扩展：
 - 所有 URL 的 host 必须在 `allowedHosts` 内，引擎强制校验，包括重定向。
 - `sensitive` 标记的值只在内存中传递，不落库、不写日志、不进入 `output`。
 - 规则包由维护者用 Ed25519 私钥签名，App 内置公钥验签；验签失败的规则直接丢弃并回退到本地内置版本。私钥不进仓库。
-- 规则包存放在 Supabase Storage 公共只读桶 `reader-rules/`，`index.json` 列出各平台最新版本；App 每天检查一次，带 ETag。
-- **内置平台目录也随规则包下发**（不建远端 platforms 表）：App 自带一份 `assets/platforms.json`，`index.json`（同样签名）里每个平台带展示信息，新增平台不用发版：
+- V2 规则包与内置平台目录通过 `MultiSourceUpdater`（见 §11.2）从 `a1meon/subtrack-releases` 三源 Release 资产拉取（`rules-latest.json` / `rules/index.json`，`schema: 2`），App 内置一份 `assets/platforms.json` 作为离线基线，并携带 `planPresets` 与 `readChannel` 声明，新增平台与套餐预设不用发版。
 
-规则包字段名与 Dart 实体不同（displayName→name、supportsInAppRead→supportsWebReader、color.light/dark→colorLight/colorDark），由 `PlatformCatalogEntry` DTO 转换。自建平台没有品牌色，按名称哈希取色，本地推算不同步。
+规则包字段名与 Dart 实体不同（`displayName`→`name`、`supportsInAppRead`→`supportsWebReader`、`color.light/dark`→`colorLight/colorDark`），由 `PlatformCatalogEntry` DTO 转换。自建平台没有品牌色，按名称哈希取色，本地推算不同步。
 
 ```json
-{ "platformId": "runninghub", "displayName": "RunningHub", "monogram": "RH",
-  "color": { "light": "#2563EB", "dark": "#3B6FE0" }, "category": "ai",
-  "homepageUrl": "https://…", "supportsInAppRead": true, "ruleVersion": 1 }
+{
+  "schema": 2,
+  "platformId": "runninghub",
+  "displayName": "RunningHub",
+  "monogram": "RH",
+  "color": { "light": "#2563EB", "dark": "#3B6FE0" },
+  "category": "ai_tools",
+  "homepageUrl": "https://www.runninghub.cn",
+  "supportsInAppRead": true,
+  "readChannel": null,
+  "ruleVersion": 2,
+  "planPresets": [
+    { "planName": "基础会员", "priceMinor": 3990, "currency": "CNY", "cycleUnit": "month", "cycleCount": 1 }
+  ]
+}
 ```
+
+#### 三层读取通道（V2：L1 / L2 / L3）
+
+| 通道 | 适用对象 | 实现方式与数据映射 | 安全边界 |
+|---|---|---|---|
+| **L1 直连密钥通道**（`DirectSecretVault`） | 通用 VPN 机场（`sub_url`）、DeepSeek API（`api_key`） | ① **VPN `Subscription-Userinfo` 响应头读取器**：优先发 `HEAD`，若服务端不支持则发 `GET` 并在读到响应头或 4KB 后立刻中止（不拉取完整节点列表）；解析 `upload`、`download`、`total`、`expire`；`expire=0` 时置 `noExpiry=true`；写入 `source=subUrl`、`quotaUnit=bytes`、`quotaUsed=upload+download`、`quotaTotal=total`。<br>② **DeepSeek API 余额读取器**：`GET https://api.deepseek.com/user/balance`（Bearer Token 来自本机钥匙串），写入 `source=apiKey`、`quotaUnit=balanceMinor`、`quotaCurrency`、`quotaTotal`、`noExpiry=true`。 | 订阅链接与 API Key 仅存本机 OS 钥匙串（`ThisDeviceOnly`，零明文降级），**绝不同步云端**；`custom_platforms.read_channel` 只同步通道枚举类型。 |
+| **L2 声明式规则 + `SessionWebView`**（`RuleReaderService`） | 9 个内置平台 + 参数化模板 `tpl_v2board` | ① **9 个内置平台**：`chatgpt`、`claude`、`runninghub`、`cursor`、`midjourney`、`perplexity`、`netflix`、`bilibili`、`spotify`。<br>② **参数化 `tpl_v2board` 模板**：统一调用 `/api/v1/user/getSubscribe`，运行时**仅将用户配置的精确 `https://host` 注入 `allowedHosts`**（强制 HTTPS，禁止通配符）。（`tpl_sspanel` 预留在 schema 枚举中供后续扩展。） | 声明式步骤 + 严格 `allowedHosts` + Ed25519 验签 + 每账号独立 `WKWebsiteDataStore`。 |
+| **L3 目录预设 + 手动兜底** | 全量主流订阅目录（AI 工具 / 影音 / 音乐 / VPN / 其他） | `assets/platforms.json` + OTA `rules/index.json`（`schema: 2`）提供全量主流平台及 `planPresets`（套餐/周期/常见价位），配合 `isBundled`/`bundledWith`、`noExpiry`、用量四元组完成一键录入与追踪。 | 目录与规则索引均经 Ed25519 验签；不产生任何网络登录态。 |
 
 ---
 
@@ -222,23 +256,29 @@ class BillingCycle { CycleUnit unit; int count; } // unit: day | week | month | 
 本地与远端字段一致，但**远端没有 `session_key`、没有任何凭据字段**；服务端 `updated_at` 映射到本地 Drift 的 `server_updated_at`（`local_updated_at`、`dirty`、`synced_at` 仅留本机）。
 
 完整可直接在 **Supabase Dashboard → SQL Editor** 执行的迁移与只读校验脚本见：
-- 迁移脚本：[`supabase/migrations/0001_initial_sync_schema.sql`](../supabase/migrations/0001_initial_sync_schema.sql)
-- 只读校验脚本：[`supabase/migrations/0001_verify_schema_rls.sql`](../supabase/migrations/0001_verify_schema_rls.sql)
+- V1 初始化迁移：[`supabase/migrations/0001_initial_sync_schema.sql`](../supabase/migrations/0001_initial_sync_schema.sql)（只读校验：[`0001_verify_schema_rls.sql`](../supabase/migrations/0001_verify_schema_rls.sql)）
+- V2 增量迁移（分类、读取通道枚举、打包会员、无固定到期、用量四元组）：[`supabase/migrations/0002_v2_categories_quota_and_bundles.sql`](../supabase/migrations/0002_v2_categories_quota_and_bundles.sql)（只读校验：[`0002_verify_v2_schema.sql`](../supabase/migrations/0002_verify_v2_schema.sql)）
 - 客户端配置（`--dart-define-from-file=config/supabase.local.json` 与 `SUPABASE_PUBLISHABLE_KEY`）及手工执行步骤见：[`docs/supabase-setup.md`](supabase-setup.md)
 
 核心设计摘要：
 - 4 张 `public` 表：`custom_platforms`、`accounts`、`subscriptions`（三张同步表，均含 `created_at`/`updated_at`/`deleted_at`）、`devices`（第二阶段 FCM 预留，第一阶段不使用）。
-- 完整性约束：
+- V2 增量列与完整性约束（`0002`）：
+  - `custom_platforms`：新增 `category text not null default 'other'`（CHECK `ai_tools | video | music | vpn | other`）与 `read_channel text`（CHECK `null` 或 `sub_url | tpl_v2board | tpl_sspanel | api_key`，**仅存通道类型枚举，绝不存任何订阅链接、API Key 或密码**）。
+  - `subscriptions`：扩展 `subscriptions_source_chk` 为 `('manual', 'webReader', 'subUrl', 'apiKey', 'email')`；新增 `is_bundled boolean not null default false`、`bundled_with text`（≤ 100 字）、`no_expiry boolean not null default false`、以及整数用量四元组 `quota_unit`（`bytes | balance_minor | credits`）、`quota_used`（`bigint >= 0`）、`quota_total`（`bigint >= 0`）、`quota_currency`（`^[A-Z]{3}$`）。
+  - 空值安全跨列不变量（使用 `coalesce` 规避 SQL 三值 NULL 陷阱）：
+    - `subscriptions_quota_currency_pair_chk`：`check ((coalesce(quota_unit, '') = 'balance_minor') = (quota_currency is not null))`
+    - `subscriptions_quota_values_require_unit_chk`：`check (quota_unit is not null or (quota_used is null and quota_total is null))`
+- V1 基线完整性约束（`0001` 延续）：
   - `accounts`：`(id, user_id)` 唯一键 + 活跃行部分唯一索引 `accounts_label_unique (user_id, platform_id, label) where deleted_at is null`；`label` 非空且 1–60 字。
   - `subscriptions`：价格与币种配对约束 `(price_minor is null) = (currency is null)`、`currency ~ '^[A-Z]{3}$'`、`reminder_offsets`（Scheme A 单订阅覆写，允许 `null` 或 `0..365` 数组）、以及同用户复合外键 `(account_id, user_id) references public.accounts (id, user_id) on delete cascade`。
 - 服务端权威时间戳与不可变审计列：`BEFORE INSERT OR UPDATE` 触发器函数 `public.enforce_sync_audit_columns()`（`SET search_path = ''`）强制用服务端 `pg_catalog.now()` 写入 `updated_at`，并锁定 `id`/`user_id`/`created_at` 在 `UPDATE` 时不可篡改。
 - 增量同步索引：4 张表均建 `(user_id, updated_at)` 索引，`subscriptions` 另建 `(account_id)` 索引。
-- 权限与 RLS：先撤销 `public`、`anon` 与 `authenticated` 的全部默认表权限（以及 `public` 与 `anon` 的触发器执行权限），再按最小权限显式授权：3 张软删除同步表仅向 `authenticated` 授予 `SELECT/INSERT/UPDATE`（禁止客户端硬 `DELETE`，避免离线设备漏掉墓碑），`devices` 另授 `DELETE`；所有表启用 RLS 并按命令拆分 `authenticated` 策略，统一使用 `(select auth.uid()) = user_id`（`subscriptions` 的 `INSERT`/`UPDATE` 同时校验目标 `account_id` 属于当前用户）。
+- 权限与 RLS：`0001` 与 `0002` 均重申最小权限基线——撤销 `public`、`anon` 与 `authenticated` 的全部默认表权限，3 张软删除同步表仅向 `authenticated` 授予 `SELECT/INSERT/UPDATE`（**严禁硬 `DELETE`/`TRUNCATE`**，避免离线设备漏掉墓碑），`devices` 另授 `DELETE`；所有表启用 RLS 并按命令拆分 `authenticated` 策略，统一使用 `(select auth.uid()) = user_id`（`subscriptions` 的 `INSERT`/`UPDATE` 同时校验目标 `account_id` 属于当前用户）。
 - Realtime：`custom_platforms`、`accounts`、`subscriptions` 幂等加入 `supabase_realtime` 发布（`devices` 不加入）。
 
 认证：Supabase Auth **邮箱 + 一次性验证码（OTP）**，不用魔法链接（桌面端深链麻烦），不用第三方 OAuth（需要额外注册）。匿名不可同步，未登录时 App 完全本地可用。
 
-RLS 验收：执行迁移后先在 SQL Editor 运行 `0001_verify_schema_rls.sql` 确认 14 项静态检查全部 `PASS`；后端另需提供双用户隔离验证（两个测试用户互相读写对方行必须失败）。
+RLS 验收：执行 `0001` 后在 SQL Editor 运行 `0001_verify_schema_rls.sql` 确认 14 项静态检查全部 `PASS`；执行 `0002` 后运行 `0002_verify_v2_schema.sql` 确认全部 V2 增量列、10 项约束、零敏感列及 `0001` 基线均返回 `PASS`；后端另需提供双用户隔离验证（两个测试用户互相读写对方行必须失败）。
 
 ---
 
@@ -285,19 +325,50 @@ class ReadNoSubscription extends ReadResult {}  // 已登录，但该账号目�
 
 ---
 
-## 7. 多账号 WebView 会话隔离
+## 7. 多账号 WebView 会话隔离、交互修复与本机钥匙串自动填入（V2）
 
-**方案：自写原生插件 `session_webview`（Swift，iOS/macOS 共用 darwin 实现）**，用 `WKWebsiteDataStore(forIdentifier: UUID)` 给每个账号一个持久、互相隔离的数据存储（Cookie、LocalStorage、IndexedDB 全隔离）。`Account.sessionKey` 就是这个 UUID，只存本地库。
+### 7.1 按账号隔离的 `WKWebsiteDataStore`
 
-- 要求 iOS 17+ / macOS 14+（本机 Xcode 27.3 满足；最低版本设为 iOS 17、macOS 14）。
-- 插件 API（MethodChannel + PlatformView）：
-  - `SessionWebView(sessionKey, initialUrl, allowedHosts)` 可见登录页组件，拦截不在白名单内的导航（OAuth 跳转的第三方域如 Google 登录需加入该平台白名单）。
-  - `runSteps(sessionKey, steps)` 用离屏 WKWebView 执行规则步骤，返回 JSON。
+**方案：自写原生插件 `session_webview`（Swift，iOS/macOS 共用 darwin 实现，Pigeon 强类型接口）**，用 `WKWebsiteDataStore(forIdentifier: UUID)` 给每个账号一个持久、互相隔离的数据存储（Cookie、LocalStorage、IndexedDB 全隔离）。`Account.sessionKey` 就是这个 UUID，只存本地库。
+
+- 要求 iOS 17+ / macOS 14+（本机 Xcode 满足；最低版本设为 iOS 17、macOS 14）。
+- 插件 API（Pigeon `@HostApi` / `@FlutterApi` + PlatformView，完整冻结签名见 §13）：
+  - `SessionWebView(sessionKey, initialUrl, allowedHosts)` 可见登录页组件，拦截不在白名单内的导航。
+  - `runSteps(sessionKey, stepsJson, allowedHosts)` 用离屏 `WKWebView` 执行声明式规则步骤，返回 JSON。
   - `clear(sessionKey)` 调 `WKWebsiteDataStore.remove(forIdentifier:)`。
+  - `fillCredential(viewId, expectedOrigin, username, password)` 在同源与可见输入框校验通过后自动填入账号密码。
 - 为什么不用现成的 `flutter_inappwebview` / `webview_flutter`：它们目前不暴露按 identifier 创建数据存储，只能共享默认存储；靠"切换前导出/导入 Cookie"做隔离不可靠（HttpOnly、IndexedDB 丢失，并发读取会串号）。
 - 删除账号时必须调用 `clear`；单元/集成测试验证 A、B 两个账号登录同一平台后读取结果不同。
 - 后续平台：Android 用 androidx.webkit `Profile`（多 Profile API），Windows 用 WebView2 每账号独立 `userDataFolder`；插件接口保持不变。
-- 钥匙串（`flutter_secure_storage`）只放：邮箱 IMAP 应用专用密码 / Gmail OAuth refresh token（第二阶段）、Supabase 会话。**macOS 未签名运行时**钥匙串访问需要 `keychain-access-groups` 权限，开发期用 Xcode "Sign to Run Locally"（本地临时签名，不需要开发者账号）。
+- 钥匙串（`flutter_secure_storage` / 原生 Security framework，`ThisDeviceOnly`）存放：Supabase 会话、V2 L1 直连密钥（`DirectSecretVault`）、V2 WebView 自动填入凭据（`CredentialVault`），以及第二阶段邮箱凭据。**macOS 未签名运行时**钥匙串访问需要 `keychain-access-groups` 权限，开发期用 Xcode "Sign to Run Locally"（本地临时签名，不需要开发者账号）。
+
+### 7.2 `SessionWebView` 交互修复与合规边界（V2）
+
+- **手势与焦点修复**：
+  - Flutter 嵌入层为 PlatformView 绑定 `EagerGestureRecognizer`，防止外层滚动容器吞掉点击、拖选与页面滚动。
+  - macOS 原生侧在点击/挂载时主动请求 `window.makeFirstResponder(webView)`，并确保 PlatformView 容器不发生意外裁剪（unclipped platform view），保证输入框焦点、中文输入法（IME）与页面下拉浮层正常响应。
+- **弹窗、新窗口与 JS 对话框**：
+  - 开启 `javaScriptCanOpenWindowsAutomatically = true`，在 `WKUIDelegate.webView(_:createWebViewWith:for:windowFeatures:)` 中创建共享同一 `WKWebsiteDataStore` 的子弹窗 `WKWebView`（关闭时平滑回收并回到主视图），同时正确处理 `navigationAction.targetFrame == nil` 的新开标签页跳转。
+  - 实现 `WKUIDelegate` 的 `alert` / `confirm` / `prompt` 原生弹窗回调，避免页面登录校验脚本阻塞。
+- **被拦截第三方 OAuth 即时引导**：
+  - 当页面导航命中内嵌 WebView 不被允许的第三方 OAuth 提供商（例如 Google OAuth `403 disallowed_useragent`）时，原生侧立即回调 `onBlockedThirdPartyAuth(viewId, providerHost)`，前端在 WebView 顶部展示即时引导条，指引用户改用邮箱密码/一次性验证码登录或手动录入。
+- **严格合规边界（红线）**：
+  - **严禁**任何形式自动识别、点击、等待绕过或破解 CAPTCHA / Cloudflare Turnstile / 人机校验。
+  - **严禁**伪造 `User-Agent`、冒充系统浏览器身份或拦截修改请求头去绕过 Google OAuth `403 disallowed_useragent` 等访问控制策略。
+
+### 7.3 本机钥匙串自动填入（用户确认的自动填入模式）
+
+- **存储隔离**：所有自动填入凭据由 `CredentialVault` 严格保存在本机 OS 钥匙串（`kSecAttrAccessibleWhenUnlockedThisDeviceOnly` / `ThisDeviceOnly`），**零云端同步**、**零明文降级存储**（钥匙串不可用时直接降级禁用自动填入，绝不回退写 SQLite/文件）。
+- **自动填入流程**：
+  1. 原生 `WKUserScript`（`forMainFrameOnly: true`）检测到登录表单后通过 `onLoginFormDetected(viewId, origin, hasPasswordField)` 上报主帧规范源 `https://host[:port]`。
+  2. Dart 侧按精确 `origin` + 当前 `accountId` 向 `CredentialVault.readForAutoFill` 查询已保存凭据；命中后调用 `fillCredential(viewId, expectedOrigin, username, password)`。
+  3. 原生 Swift 执行双重门禁校验：
+     - **精确同源校验**：实时核验 `webView.url` / `mainFrame.securityOrigin`（`https://host[:port]`）与 `expectedOrigin` 完全一致，拒绝非 HTTPS、子帧或跨域注入；
+     - **可见输入框几何校验**：确认目标密码/账号输入框在页面中真实可见且已布局（`width >= 24 && height >= 16`，且非 `display:none`、`visibility:hidden` 或 `opacity <= 0.05`）。
+  4. 校验通过后，通过 `HTMLInputElement.prototype.value` setter 写入值并派发 `input` 与 `change` 事件（兼容 React/Vue 等受控表单），随后在 WebView 顶部弹出毛玻璃提示条 `"已自动填入 <账号>"`；当同一精确 `origin` 存在多条凭据时，提示条附带账号切换按钮（按 `readById(credentialId, expectedOrigin: origin)` 切换）。
+- **凭据捕获与内存清理**：
+  - 表单提交时由 `forMainFrameOnly: true` `WKUserScript` 结合原生侧 `frameInfo.securityOrigin` 捕获候选凭据并触发 `onCredentialSubmitted(viewId, origin, username, password)`，通过原生风格毛玻璃确认条询问用户"保存 / 更新登录凭据"；**未点击确认绝不落钥匙串**。
+  - WebView `dispose`、页面关闭或用户取消时，立即擦除内存中的凭据草稿。
 
 ---
 
@@ -369,6 +440,61 @@ subtrack/
 
 依赖版本在骨架 `pubspec.yaml` 中锁定，升级走评审。
 
+### 11.2 双仓库三源更新与分发架构（`MultiSourceUpdater` — V2）
+
+为兼顾国内直连稳定性与零源码泄露，SubTrack 采用**双仓库隔离 + 三源 Release 资产回退**架构，三个托管平台统一使用根命名空间 **`a1meon`**：
+
+- **私有源码仓（Private）**：`a1meon/subtrack`（`cnb.cool` / `gitee.com` / `github.com`）——仅存源代码，永不公开。
+- **公开产物仓（Public，零源码）**：`a1meon/subtrack-releases`（`cnb.cool` / `gitee.com` / `github.com`）——仅承载带 Ed25519 签名的 `latest.json`、`rules-latest.json`（及 `rules/index.json`、`rules/*.json`）与 Release 安装包产物。
+
+#### 三源 Release 资产下载链路（规避 Gitee `/raw/main/` 403 防盗链）
+
+由于 Gitee 对 `/raw/main/` 原始文件直链存在 `403` 防盗链拦截，三源统一改为拉取 **Release 附件资产**；客户端 HTTP 层**必须允许 HTTPS `302`/`307` CDN 重定向**，并完全依赖 **Ed25519 签名（`APP_UPDATE_PUBLIC_KEY` / `RULE_PUBLIC_KEY`）+ SHA-256 摘要 + 版本号单调递增校验** 保证产物真实性与防降级：
+
+| 优先级 | 平台 | 清单与规则资产拉取方式 |
+|---|---|---|
+| **P1（首选）** | CNB（`cnb.cool`） | 直接请求：`https://cnb.cool/a1meon/subtrack-releases/-/releases/download/latest/latest.json`（以及同路径 `rules-latest.json`） |
+| **P2（国内备源）** | Gitee | 先 `GET https://gitee.com/api/v5/repos/a1meon/subtrack-releases/releases/latest` 读取 `tag_name`，再请求 `https://gitee.com/a1meon/subtrack-releases/releases/download/<tag_name>/latest.json`（以及同路径 `rules-latest.json`） |
+| **P3（国际兜底）** | GitHub | 直接请求：`https://github.com/a1meon/subtrack-releases/releases/latest/download/latest.json`（以及同路径 `rules-latest.json`） |
+
+#### `AppEnv` 编译期可配常量与 `--dart-define` 覆盖
+
+```dart
+// lib/app/env.dart（V2 扩展）
+abstract final class AppEnv {
+  static const String updateSourceCnb = String.fromEnvironment(
+    'UPDATE_SOURCE_CNB',
+    defaultValue:
+        'https://cnb.cool/a1meon/subtrack-releases/-/releases/download/latest/',
+  );
+  static const String updateSourceGitee = String.fromEnvironment(
+    'UPDATE_SOURCE_GITEE',
+    defaultValue:
+        'https://gitee.com/a1meon/subtrack-releases/releases/download/',
+  );
+  static const String updateSourceGiteeApiLatest = String.fromEnvironment(
+    'UPDATE_SOURCE_GITEE_API_LATEST',
+    defaultValue:
+        'https://gitee.com/api/v5/repos/a1meon/subtrack-releases/releases/latest',
+  );
+  static const String updateSourceGithub = String.fromEnvironment(
+    'UPDATE_SOURCE_GITHUB',
+    defaultValue:
+        'https://github.com/a1meon/subtrack-releases/releases/latest/download/',
+  );
+  static const String appUpdatePublicKey = String.fromEnvironment(
+    'APP_UPDATE_PUBLIC_KEY',
+  );
+}
+```
+
+任一源配置为空字符串时自动跳过该源；前序源超时、非 2xx 或验签失败时自动平滑回退到下一源。
+
+#### 平台更新安装与沙盒合规
+
+- **macOS**：三源回退下载安装包 → Ed25519 验签 `latest.json` + SHA-256 校验 `.dmg`（正式签名构建额外校验 `codesign`）→ 调用 `NSWorkspace.shared.open` 挂载 `.dmg` → 展示"一键退出当前应用以便拖入覆盖安装"按钮（兼容 App Sandbox，不尝试自覆盖可执行文件）。
+- **iOS**：严格遵循 iOS 只读沙盒与 App Store 审核规范（不下载、不执行自更新二进制）→ 校验 Ed25519 签名的 `latest.json` 获取版本提示 → 仅允许白名单主机 `testflight.apple.com` 与 `apps.apple.com` 的外部跳转链接。
+
 ---
 
 ## 12. 编码规范
@@ -420,7 +546,7 @@ abstract interface class DeviceSettingsStore {
 }
 
 abstract interface class CostSummaryService {
-  Stream<List<MonthlyTotal>> watchMonthlyTotals();         // 按币种
+  Stream<List<MonthlyTotal>> watchMonthlyTotals();         // 按币种（排除 isBundled）
 }
 
 abstract interface class SyncService {
@@ -463,6 +589,138 @@ abstract interface class ReminderService {
 `SubscriptionView` = Subscription + Platform + Account + daysLeft + alertLevel + monthlyCostMinor。
 
 §13 用到的辅助类型（LoginResult、SubscriptionDraft、MonthlyTotal、SyncState、SyncAuthException、PlannedReminder、ReminderSettings、FieldConflict、SubscriptionSnapshot）以骨架代码 `lib/domain/entities/`、`lib/data/repositories/sync_state.dart` 和 `lib/data/repositories/sync_auth_exception.dart` 为准。实体 `Platform` 与 `dart:io` 的 `Platform` 同名，导入 dart:io 时用 `hide Platform` 或前缀。
+
+### 13.2 V2 新增冻结接口契约
+
+#### 1. 外观设置契约（`DeviceSettingsStore` 键 `'appearance'`，仅本机不同步）
+
+- **出厂默认**：`ThemeMode.dark`（Obsidian 深色专业主题；`lib/app/appearance.dart` 当前默认即返回 `ThemeMode.dark`）。
+- **V2 4 模式扩展（W4 前端实现）**：`AppAppearanceMode` 支持 `dark`（默认） | `light` | `system` | `scheduled`。
+  - 持久化 JSON 结构：`{"mode": "dark"|"light"|"system"|"scheduled", "dayStartMinutes": 420, "dayEndMinutes": 1140}`（默认白天窗口 07:00–19:00，即 `420`–`1140` 分钟）。
+  - `scheduled` 模式下依据本机 `DeviceTimeZone` 与 `system_time_events` 在白天窗口自动切换浅色、其余时段自动切换深色。
+
+#### 2. W1 `session_webview` Pigeon 冻结签名（`plugins/session_webview/pigeon/messages.dart`）
+
+```dart
+// Pigeon IDL 中 @HostApi() 方法标 @async，生成的 Dart HostApi 签名为 Future<T>：
+//   Future<String> runSteps(String sessionKey, String stepsJson, List<String> allowedHosts)
+//   Future<void> clear(String sessionKey)
+//   Future<bool> fillCredential(int viewId, String expectedOrigin, String username, String password)
+
+@HostApi()
+abstract class SessionWebViewHostApi {
+  @async
+  String runSteps(
+    String sessionKey,
+    String stepsJson,
+    List<String> allowedHosts,
+  );
+
+  @async
+  void clear(String sessionKey);
+
+  /// 在原生校验 mainFrame.securityOrigin == expectedOrigin 且可见密码框满足
+  /// width >= 24 && height >= 16 后自动填入凭据；成功返回 true。
+  @async
+  bool fillCredential(
+    int viewId,
+    String expectedOrigin,
+    String username,
+    String password,
+  );
+}
+
+@FlutterApi()
+abstract class SessionWebViewEventsApi {
+  void onUrlChanged(int viewId, String url);
+  void onBlockedThirdPartyAuth(int viewId, String providerHost);
+  void onLoginFormDetected(int viewId, String origin, bool hasPasswordField);
+  void onCredentialSubmitted(
+    int viewId,
+    String origin,
+    String username,
+    String password,
+  );
+}
+```
+
+#### 3. W1 本机自动填入凭据库冻结签名（`lib/data/repositories/credential_vault.dart`）
+
+```dart
+/// 仅存本机 OS 钥匙串（ThisDeviceOnly），零云同步、零明文降级。
+final class SavedCredentialMeta {
+  const SavedCredentialMeta({
+    required this.id,
+    required this.origin,
+    required this.username,
+    this.accountId,
+    required this.updatedAt,
+  });
+
+  final String id;
+  final String origin;      // 规范 origin：https://host[:port]
+  final String username;
+  final String? accountId;
+  final DateTime updatedAt;
+}
+
+final class CredentialSecret {
+  const CredentialSecret({
+    required this.meta,
+    required this.password,
+  });
+
+  final SavedCredentialMeta meta;
+  final String password;
+
+  @override
+  String toString() => 'CredentialSecret(meta: $meta, password: ***)';
+}
+
+abstract interface class CredentialVault {
+  Future<bool> isAvailable();
+  Stream<List<SavedCredentialMeta>> watchAll();
+  Future<List<SavedCredentialMeta>> listAll();
+  Future<List<SavedCredentialMeta>> listForOrigin(
+    String origin, {
+    String? preferredAccountId,
+  });
+  Future<CredentialSecret?> readForAutoFill({
+    required String origin,
+    String? accountId,
+  });
+  Future<CredentialSecret?> readById(
+    String credentialId, {
+    required String expectedOrigin,
+  });
+  Future<SavedCredentialMeta> saveOrUpdate({
+    required String origin,
+    required String username,
+    required String password,
+    String? accountId,
+  });
+  Future<void> delete(String credentialId);
+  Future<void> deleteAll();
+}
+```
+
+#### 4. V2 L1 直连密钥库与三源更新接口（概要）
+
+```dart
+/// L1 直连密钥存储（VPN 订阅链接 / DeepSeek API Key），仅存本机钥匙串 ThisDeviceOnly，永不同步。
+abstract interface class DirectSecretVault {
+  Future<bool> isAvailable();
+  Future<String?> readSecret({required String accountId, required String channel});
+  Future<void> writeSecret({required String accountId, required String channel, required String secret});
+  Future<void> deleteSecret({required String accountId, required String channel});
+}
+
+/// 三源（cnb.cool -> Gitee -> GitHub）Release 资产校验与更新服务（§11.2）。
+abstract interface class MultiSourceUpdater {
+  Future<AppUpdateCheckResult> checkAppUpdate();
+  Future<RuleRefreshReport> checkRuleUpdates();
+}
+```
 
 ---
 
@@ -525,3 +783,8 @@ abstract interface class ReminderService {
 10. 骨架评审后修订（2026-12-17）：Riverpod 3；到期日用 LocalDate；价格和币种可为空（未知价格不计入汇总）；未登录时 userId 为空、登录时回填；本地修改时间与服务端 updated_at 分开存。
 11. 接口补充（2026-12-17，前端第二批提出）：SubscriptionRepository 加 renewOnePeriod、setNextDueDate；新增 DeviceSettingsStore 接口；ReaderService.openLogin 改为 prepareLogin（返回 LoginSpec，登录页 UI 由前端负责）并加 logout；ReadResult 加 ReadNoSubscription。
 12. 接口补充（2026-12-17，F6 云同步界面）：`SyncState` 新增 `notConfigured` 与 `offline` 变体，全部已登录变体（`idle` / `syncing` / `offline` / `error` / `cloudUnavailable`）携带 `email` 与 `lastSyncedAt`，并提供 `email` / `lastSyncedAt` 便捷 getter（界面只看 `watchState`，不直接读 `AppEnv.hasSupabase`）；新增 `lib/data/repositories/sync_auth_exception.dart`（`SyncAuthException` + `SyncAuthErrorKind` 7 项枚举及可选 `retryAfter`，仅 `sendOtp`/`verifyOtp` 抛出，`syncNow` 失败反映在 `watchState`，`signOut` 不抛异常）；`SUBTRACK_FAKE_DATA=false` 时在 B3 合入前统一注入 `LocalOnlySyncService`（仅发 `notConfigured`），仅 `SUBTRACK_FAKE_DATA=true` 使用 `InMemorySyncService`；登出只退出云端登录，保留本机订阅、账号、平台记录、设备设置与已保存 WebView 登录，不删除云端数据，未同步修改留待下次登录后上传。
+13. V2 默认深色与 4 模式外观（2026-12-17，PM 确认）：`Appearance`（`DeviceSettingsStore` 键 `'appearance'`，仅本机不同步）出厂默认改为 **`ThemeMode.dark`**（Obsidian 深色专业主题）；V2 在此基础上扩展 4 模式 `dark`（默认） | `light` | `system` | `scheduled`（`dayStartMinutes` 默认 `420` [07:00]，`dayEndMinutes` 默认 `1140` [19:00]，基于 `DeviceTimeZone` / `system_time_events` 在白天切浅色、夜间切深色，由 W4 前端落地 UI 与定时切换）。
+14. V2 `SessionWebView` 交互修复、合规红线与本机自动填入（2026-12-17，PM 确认）：补齐 `EagerGestureRecognizer`、macOS `firstResponder` 与未裁剪 PlatformView、子弹窗 `WKWebView`（`createWebViewWith` + `javaScriptCanOpenWindowsAutomatically = true` + `targetFrame == nil`）、`alert/confirm/prompt` 及 `onBlockedThirdPartyAuth(viewId, providerHost)` 即时引导条；严禁绕过/破解 CAPTCHA，严禁伪造 User-Agent 绕过 Google OAuth `403 disallowed_useragent`。本机钥匙串自动填入采用**用户确认的自动填入模式**（`CredentialVault`，`ThisDeviceOnly`，零云同步、零明文降级），原生双校验 `mainFrame.securityOrigin` 与可见输入框尺寸（`width >= 24 && height >= 16`、非隐藏/透明）后自动填入并弹出毛玻璃提示条 `"已自动填入 <账号>"`（多凭据带切换）；表单提交通过 `forMainFrameOnly: true` 捕获并弹窗确认保存，销毁时清内存草稿。W1 Pigeon 与 `CredentialVault` 冻结签名见 §13。
+15. V2 四大分类与 L1/L2/L3 读取通道（2026-12-17，PM 确认）：主分类收敛为 `ai_tools`、`video`、`music`、`vpn` + `other`（历史 `'ai' -> 'ai_tools'`、`'storage' -> 'other'`）。L1 直连密钥通道（`DirectSecretVault`，本机钥匙串 `ThisDeviceOnly`）支持 VPN `Subscription-Userinfo`（`HEAD` + 4KB 中止 `GET`，`expire=0 -> noExpiry = true`）与 DeepSeek API `GET https://api.deepseek.com/user/balance`（`quotaUnit = balanceMinor`）；L2 规则读取覆盖 9 个内置平台（`chatgpt`、`claude`、`runninghub`、`cursor`、`midjourney`、`perplexity`、`netflix`、`bilibili`、`spotify`）+ 参数化 `tpl_v2board`（`/api/v1/user/getSubscribe`，仅注入用户精确 `https://host`）；L3 通过 `assets/platforms.json` + OTA `rules/index.json`（`schema: 2`）提供全量主流目录与 `planPresets`。
+16. V2 打包/赠送、无固定到期与用量四元组及 `0002` 增量迁移（2026-12-17，PM 确认）：`subscriptions` 扩展 `source`（新增 `subUrl`、`apiKey`）、`is_bundled`/`bundled_with`（`isBundled=true` 不计入 `countsTowardsMonthlyTotal` 但保留到期提醒）、`no_expiry` 以及整数用量四元组（`quota_unit` / `quota_used` / `quota_total` / `quota_currency`），通过 `coalesce` 跨列约束规避 SQL NULL 三值陷阱；`custom_platforms` 新增 `category` 与枚举专用 `read_channel`（严禁存链接或密钥）。迁移与只读校验脚本落盘 `supabase/migrations/0002_v2_categories_quota_and_bundles.sql` 与 `0002_verify_v2_schema.sql`，保持 `0001` 软删除与最小权限基线。
+17. V2 双仓库三源 Release 资产分发（2026-12-17，PM 确认）：`cnb.cool`、`gitee.com`、`github.com` 统一使用 `a1meon/subtrack`（Private 源码仓）与 `a1meon/subtrack-releases`（Public 零源码产物仓）。为规避 Gitee `/raw/main/` `403` 防盗链，三源统一从 Release 资产下载（P1 CNB `/-/releases/download/latest/` → P2 Gitee API v5 取 `tag_name` 再下 `/releases/download/<tag_name>/` → P3 GitHub `/releases/latest/download/`），HTTP 客户端允许 HTTPS `302`/`307` CDN 重定向，以 Ed25519 签名（`APP_UPDATE_PUBLIC_KEY`）+ SHA-256 + 版本单调性防篡改。macOS 验签后 `NSWorkspace.shared.open` 挂载 `.dmg` 并支持一键退出；iOS 遵守只读沙盒仅提示并按 `testflight.apple.com` / `apps.apple.com` 白名单跳转。

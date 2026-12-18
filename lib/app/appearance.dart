@@ -15,9 +15,13 @@ const _forcedAppearance = String.fromEnvironment('APPEARANCE');
 /// [DeviceSettingsStore] key of the appearance setting (§13).
 const appearanceSettingsKey = 'appearance';
 
-/// Appearance setting (docs/design/04 §7 外观: 跟随系统 · 浅色 · 深色),
-/// saved per device in [DeviceSettingsStore] under `appearance` as
-/// `{"mode": "system" | "light" | "dark"}`.
+/// Appearance setting (docs/design/04 §7 外观: 深色 · 浅色 · 跟随系统;
+/// V2 extends to 4 modes including scheduled, see docs/architecture.md §13 &
+/// §16.13), saved per device in [DeviceSettingsStore] under `appearance` as
+/// `{"mode": "dark" | "light" | "system"}`.
+///
+/// Factory default is [ThemeMode.dark] (Obsidian dark pro theme) when no
+/// preference has been saved on this device.
 @Riverpod(keepAlive: true)
 class Appearance extends _$Appearance {
   @override
@@ -32,7 +36,7 @@ class Appearance extends _$Appearance {
           if (saved != null) state = saved;
         });
     ref.onDispose(sub.cancel);
-    return ThemeMode.system;
+    return ThemeMode.dark;
   }
 
   /// Applies the saved setting before the first frame (no theme flash).
