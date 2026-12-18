@@ -5,12 +5,11 @@ import '../../../app/theme/app_tokens.dart';
 import '../../../domain/value_objects/alert_level.dart';
 import '../../../domain/value_objects/local_date.dart';
 import '../../../shared/format.dart';
-import '../../../shared/widgets/alert_style.dart';
-import '../../../shared/widgets/app_button.dart';
 import '../subscription_form_model.dart';
 
-/// "下次到期：2027年1月17日（周日）· 31 天后 / 之后：2月17日、3月17日"
-/// in the alert colour it will have on the home list (docs/design/04 §3).
+/// Quiet single-line due-date preview strip (V2.1):
+/// `下次到期 1月17日（周日）· 31 天后 · 之后 2月17日、3月17日`.
+/// Only `<= 3 天` / overdue renders a `6px dangerDot` + `dangerFg`.
 class DuePreviewCard extends StatelessWidget {
   const DuePreviewCard({
     super.key,
@@ -26,67 +25,100 @@ class DuePreviewCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final t = context.tokens;
-    final style = AlertStyle.of(preview.level, t.colors);
-    final levelText = switch (preview.level) {
-      AlertLevel.danger => '将显示为红色预警',
-      AlertLevel.warning => '将显示为黄色预警',
-      AlertLevel.ok => '将显示为正常（绿色）',
-      AlertLevel.muted => '已暂停，显示为灰色',
-    };
+    final c = t.colors;
+    final urgent =
+        preview.daysLeft <= t.layout.dangerDays ||
+        preview.level == AlertLevel.danger;
     final following = preview.following
         .map((d) => formatMonthDay(d, today: today))
         .join('、');
     final suggested = preview.suggested;
-    final fg = preview.level == AlertLevel.ok ? t.colors.okFg : style.fg;
+    final datePart =
+        '${formatMonthDay(preview.next, today: today)}（${formatWeekday(preview.next)}）';
+
     return Semantics(
       liveRegion: true,
       container: true,
-      child: Container(
-        padding: EdgeInsets.symmetric(
-          horizontal: t.space.s3 + 2,
-          vertical: t.space.s3,
-        ),
-        decoration: BoxDecoration(
-          color: style.bg,
-          borderRadius: BorderRadius.circular(t.radius.sm + 2),
-        ),
+      child: Padding(
+        padding: EdgeInsets.symmetric(vertical: t.space.s2),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
+              crossAxisAlignment: CrossAxisAlignment.center,
               children: [
-                Padding(
-                  padding: const EdgeInsets.only(top: 2),
-                  child: Icon(style.icon, size: 16, color: fg),
-                ),
-                SizedBox(width: t.space.s2),
+                if (urgent) ...[
+                  Container(
+                    width: 6,
+                    height: 6,
+                    decoration: BoxDecoration(
+                      color: c.dangerDot,
+                      shape: BoxShape.circle,
+                    ),
+                  ),
+                  const SizedBox(width: 6),
+                ],
                 Expanded(
-                  child: Text(
-                    '下次到期：${formatFullDate(preview.next)} · '
-                    '${formatDaysLeftShort(preview.daysLeft)}',
-                    style: t.text.headline.tabular.copyWith(color: fg),
+                  child: Text.rich(
+                    TextSpan(
+                      children: [
+                        TextSpan(
+                          text: '下次到期 $datePart · ',
+                          style: TextStyle(color: c.textSecondary),
+                        ),
+                        TextSpan(
+                          text: formatDaysLeftShort(preview.daysLeft),
+                          style: TextStyle(
+                            color: urgent ? c.dangerFg : c.textPrimary,
+                            fontWeight: urgent
+                                ? FontWeight.w600
+                                : FontWeight.w500,
+                          ),
+                        ),
+                        if (following.isNotEmpty)
+                          TextSpan(
+                            text: ' · 之后 $following',
+                            style: TextStyle(color: c.textTertiary),
+                          ),
+                      ],
+                    ),
+                    style: t.text.footnote.tabular.copyWith(fontSize: 12.5),
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
                   ),
                 ),
               ],
             ),
-            SizedBox(height: t.space.s1),
-            Text(
-              '之后：$following · $levelText',
-              style: t.text.footnote.copyWith(color: t.colors.textSecondary),
-            ),
             if (suggested != null) ...[
-              SizedBox(height: t.space.s2),
-              Text(
-                '这个日期已过，按周期推算下次到期为 '
-                '${formatMonthDay(suggested, today: today)}',
-                style: t.text.subhead,
-              ),
-              SizedBox(height: t.space.s2),
-              AppButton(
-                label: '使用推算日期',
-                variant: AppButtonVariant.tinted,
-                onPressed: onUseSuggested,
+              const SizedBox(height: 6),
+              Row(
+                children: [
+                  Expanded(
+                    child: Text(
+                      '日期已过 · 推算下次到期为 ${formatMonthDay(suggested, today: today)}',
+                      style: t.text.footnote.copyWith(color: c.textTertiary),
+                    ),
+                  ),
+                  TextButton(
+                    onPressed: onUseSuggested,
+                    style: TextButton.styleFrom(
+                      foregroundColor: c.textPrimary,
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 8,
+                        vertical: 4,
+                      ),
+                      minimumSize: const Size(0, 28),
+                      tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                    ),
+                    child: Text(
+                      '使用推算日期',
+                      style: t.text.footnote.copyWith(
+                        fontWeight: FontWeight.w600,
+                        color: c.textPrimary,
+                      ),
+                    ),
+                  ),
+                ],
               ),
             ],
           ],

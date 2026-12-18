@@ -16,7 +16,7 @@ import 'window_appearance.dart';
 /// The app's only locale (simplified Chinese).
 const Locale appLocale = Locale('zh', 'CN');
 
-/// Root widget; defaults to Obsidian Dark Pro unless changed in 设置 › 外观.
+/// Root widget; defaults to following system appearance unless changed in 设置 › 偏好 › 外观.
 class SubTrackApp extends ConsumerStatefulWidget {
   const SubTrackApp({super.key, this.router, this.platform});
 

@@ -47,7 +47,6 @@ class SignedInSyncSection extends StatelessWidget {
         SizedBox(height: t.space.s5),
         GroupedSection(
           title: '云同步账户',
-          footer: '云端只同步你的订阅记录与自建平台，平台登录信息和 Cookie 仅存本机。',
           children: [
             FormRow(label: '当前邮箱', value: email),
             FormRow(label: '同步状态', value: statusText),
@@ -97,8 +96,8 @@ class SignedInSyncSection extends StatelessWidget {
             onPressed: busy ? null : onSignOut,
           ),
         ],
-        SizedBox(height: t.space.s4),
-        const LocalOnlyBadge(filled: true),
+        SizedBox(height: t.space.s5),
+        const LocalOnlyBadge(),
       ],
     );
   }

@@ -4,7 +4,6 @@ import 'package:material_ui/material_ui.dart';
 import '../../../app/theme/app_tokens.dart';
 import '../../../shared/widgets/app_banner.dart';
 import '../../../shared/widgets/app_button.dart';
-import '../../../shared/widgets/app_card.dart';
 
 /// Email + 6-digit OTP login form (docs/design/04 §7, F6).
 ///
@@ -62,63 +61,59 @@ class OtpLoginForm extends StatelessWidget {
   Widget build(BuildContext context) {
     final t = context.tokens;
     final c = t.colors;
-    final padding = t.isDesktop ? t.space.s5 : t.space.s4;
     final canSend = enabled && !_busy;
     final canResend = enabled && !_busy && resendSecondsRemaining <= 0;
 
-    return AppCard(
-      padding: EdgeInsets.all(padding),
-      child: AutofillGroup(
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Text(codeSent ? '输入邮箱验证码' : '邮箱验证码登录', style: t.text.headline),
-            SizedBox(height: t.space.s1),
-            Text(
-              codeSent
-                  ? '我们已向 ${emailController.text.trim()} 发送 6 位验证码，请在下方输入。'
-                  : '使用邮箱接收 6 位一次性验证码，无需设置密码。',
-              style: t.text.subhead.copyWith(color: c.textSecondary),
+    return AutofillGroup(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Text(codeSent ? '输入邮箱验证码' : '邮箱验证码登录', style: t.text.headline),
+          SizedBox(height: t.space.s1),
+          Text(
+            codeSent
+                ? '我们已向 ${emailController.text.trim()} 发送 6 位验证码，请在下方输入。'
+                : '使用邮箱接收 6 位一次性验证码，无需设置密码。',
+            style: t.text.subhead.copyWith(color: c.textSecondary),
+          ),
+          if (bannerMessage != null) ...[
+            SizedBox(height: t.space.s3),
+            AppBanner(
+              tone: bannerTone,
+              message: bannerMessage!,
+              actionLabel: retryLabel,
+              onAction: _busy ? null : onRetry,
             ),
-            if (bannerMessage != null) ...[
-              SizedBox(height: t.space.s3),
-              AppBanner(
-                tone: bannerTone,
-                message: bannerMessage!,
-                actionLabel: retryLabel,
-                onAction: _busy ? null : onRetry,
-              ),
-            ],
-            SizedBox(height: t.space.s4),
-            if (!codeSent) ...[
-              _EmailStep(
-                controller: emailController,
-                focusNode: emailFocusNode,
-                error: emailError,
-                enabled: canSend,
-                sending: sendingCode,
-                onChanged: onEmailChanged,
-                onSubmit: canSend ? onSendCode : null,
-              ),
-            ] else ...[
-              _OtpStep(
-                email: emailController.text.trim(),
-                codeController: codeController,
-                codeFocusNode: codeFocusNode,
-                codeError: codeError,
-                enabled: enabled && !_busy,
-                verifying: verifyingCode,
-                sending: sendingCode,
-                canResend: canResend,
-                resendSecondsRemaining: resendSecondsRemaining,
-                onCodeChanged: onCodeChanged,
-                onVerify: enabled && !_busy ? onVerifyCode : null,
-                onResend: canResend ? onSendCode : null,
-                onChangeEmail: enabled && !_busy ? onChangeEmail : null,
-              ),
-            ],
           ],
-        ),
+          SizedBox(height: t.space.s4),
+          if (!codeSent) ...[
+            _EmailStep(
+              controller: emailController,
+              focusNode: emailFocusNode,
+              error: emailError,
+              enabled: canSend,
+              sending: sendingCode,
+              onChanged: onEmailChanged,
+              onSubmit: canSend ? onSendCode : null,
+            ),
+          ] else ...[
+            _OtpStep(
+              email: emailController.text.trim(),
+              codeController: codeController,
+              codeFocusNode: codeFocusNode,
+              codeError: codeError,
+              enabled: enabled && !_busy,
+              verifying: verifyingCode,
+              sending: sendingCode,
+              canResend: canResend,
+              resendSecondsRemaining: resendSecondsRemaining,
+              onCodeChanged: onCodeChanged,
+              onVerify: enabled && !_busy ? onVerifyCode : null,
+              onResend: canResend ? onSendCode : null,
+              onChangeEmail: enabled && !_busy ? onChangeEmail : null,
+            ),
+          ],
+        ],
       ),
     );
   }

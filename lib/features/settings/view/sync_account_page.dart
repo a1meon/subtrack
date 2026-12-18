@@ -107,10 +107,9 @@ class _SyncAccountPageState extends ConsumerState<SyncAccountPage> {
           SizedBox(height: t.space.s5),
           const GroupedSection(
             title: '同步与账户',
-            footer: '配置云同步服务后，可使用邮箱验证码登录并在你的多台设备间同步订阅记录。',
             children: [FormRow(label: '当前状态', value: '未配置，仅本地使用')],
           ),
-          const LocalOnlyBadge(filled: true),
+          const LocalOnlyBadge(),
         ],
       ),
       SyncSignedOut() => Column(
@@ -118,14 +117,14 @@ class _SyncAccountPageState extends ConsumerState<SyncAccountPage> {
         children: [
           const SyncStatusCard(
             title: '未登录 · 仅存本机',
-            subtitle: '未登录时所有功能均可在本机正常使用。登录后可在你的多台设备间同步订阅记录，平台登录信息不会上传。',
+            subtitle: '登录后可在你的多台设备间同步订阅记录，平台登录信息不会上传。',
             tone: SyncCardTone.neutral,
             icon: Icons.cloud_off_outlined,
           ),
           SizedBox(height: t.space.s5),
           const OtpLoginSection(),
-          SizedBox(height: t.space.s4),
-          const LocalOnlyBadge(filled: true),
+          SizedBox(height: t.space.s5),
+          const LocalOnlyBadge(),
         ],
       ),
       SyncIdle(:final email, :final lastSyncedAt) => SignedInSyncSection(

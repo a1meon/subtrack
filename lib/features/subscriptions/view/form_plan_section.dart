@@ -9,7 +9,6 @@ import '../../../domain/value_objects/money.dart';
 import '../../../shared/format.dart';
 import '../../../shared/widgets/app_segmented.dart';
 import '../../../shared/widgets/grouped_section.dart';
-import '../../../shared/widgets/spring_expander.dart';
 import '../../../shared/widgets/tactile_scale.dart';
 import '../subscription_form_model.dart';
 import 'field_row.dart';
@@ -21,8 +20,9 @@ const _planSuggestions = {
   'runninghub': ['基础版', '专业版', '年度会员'],
 };
 
-/// 套餐 group: L3 quick plan presets, plan name, price + currency, cycle,
-/// and V2 bundled/0-cost benefit switch.
+/// 套餐与账号 group (V2.1): horizontal borderless quick preset pills (selected =
+/// high-contrast `accent`), optional leading account rows, plan name, price +
+/// currency, and zero-border single-layer cycle selector.
 class FormPlanSection extends StatefulWidget {
   const FormPlanSection({
     super.key,
@@ -30,12 +30,16 @@ class FormPlanSection extends StatefulWidget {
     required this.platform,
     required this.errors,
     required this.onChanged,
+    this.leadingRows = const [],
+    this.onPresetApplied,
   });
 
   final SubscriptionFormModel model;
   final Platform platform;
   final Map<FormFieldId, String> errors;
   final VoidCallback onChanged;
+  final List<Widget> leadingRows;
+  final VoidCallback? onPresetApplied;
 
   @override
   State<FormPlanSection> createState() => _FormPlanSectionState();
@@ -44,15 +48,11 @@ class FormPlanSection extends StatefulWidget {
 class _FormPlanSectionState extends State<FormPlanSection> {
   late final _plan = TextEditingController(text: widget.model.planName);
   late final _price = TextEditingController(text: widget.model.priceText);
-  late final _bundledWith = TextEditingController(
-    text: widget.model.bundledWith,
-  );
   final _priceFocus = FocusNode();
 
   @override
   void initState() {
     super.initState();
-    // Format with thousands separators when the field loses focus (02 §7).
     _priceFocus.addListener(() {
       final m = widget.model;
       final minor = m.priceMinor;
@@ -65,10 +65,17 @@ class _FormPlanSectionState extends State<FormPlanSection> {
   }
 
   @override
+  void didUpdateWidget(covariant FormPlanSection oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (_price.text != widget.model.priceText && !_priceFocus.hasFocus) {
+      _price.text = widget.model.priceText;
+    }
+  }
+
+  @override
   void dispose() {
     _plan.dispose();
     _price.dispose();
-    _bundledWith.dispose();
     _priceFocus.dispose();
     super.dispose();
   }
@@ -83,8 +90,8 @@ class _FormPlanSectionState extends State<FormPlanSection> {
       m.applyPlanPreset(preset);
       _plan.text = m.planName;
       _price.text = m.priceText;
-      _bundledWith.text = m.bundledWith;
     });
+    widget.onPresetApplied?.call();
   }
 
   @override
@@ -97,165 +104,133 @@ class _FormPlanSectionState extends State<FormPlanSection> {
         ? const <String>[]
         : (_planSuggestions[widget.platform.id] ?? const []);
     final optionalPrice = m.isBundled || m.noExpiry;
-    return GroupedSection(
-      title: '套餐',
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        if (presets.isNotEmpty)
-          Padding(
-            padding: EdgeInsets.fromLTRB(
-              t.space.s4,
-              t.space.s3,
-              t.space.s4,
-              t.space.s2,
-            ),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
+        if (presets.isNotEmpty) ...[
+          SingleChildScrollView(
+            scrollDirection: Axis.horizontal,
+            physics: const BouncingScrollPhysics(),
+            child: Row(
               children: [
-                Text(
-                  '快捷套餐预设',
-                  style: t.text.caption.copyWith(color: c.textTertiary),
-                ),
-                SizedBox(height: t.space.s2),
-                SingleChildScrollView(
-                  scrollDirection: Axis.horizontal,
-                  child: Row(
-                    children: [
-                      for (var i = 0; i < presets.length; i++) ...[
-                        if (i > 0) SizedBox(width: t.space.s2),
-                        _PresetChip(
-                          preset: presets[i],
-                          selected:
-                              m.planName == presets[i].planName &&
-                              (presets[i].currency == null ||
-                                  m.currency == presets[i].currency) &&
-                              (presets[i].priceMinor == null ||
-                                  m.priceMinor == presets[i].priceMinor),
-                          onTap: () => _applyPreset(presets[i]),
-                        ),
-                      ],
-                    ],
+                for (var i = 0; i < presets.length; i++) ...[
+                  if (i > 0) SizedBox(width: t.space.s2),
+                  _PresetChip(
+                    preset: presets[i],
+                    selected:
+                        m.planName == presets[i].planName &&
+                        (presets[i].currency == null ||
+                            m.currency == presets[i].currency) &&
+                        (presets[i].priceMinor == null ||
+                            m.priceMinor == presets[i].priceMinor),
+                    onTap: () => _applyPreset(presets[i]),
                   ),
-                ),
-              ],
-            ),
-          ),
-        FieldRow(
-          label: '套餐名称',
-          controller: _plan,
-          hint: presets.isNotEmpty
-              ? '选填，如 ${presets.first.planName}'
-              : (suggestions.isEmpty ? '选填' : '选填，如 ${suggestions.first}'),
-          onChanged: (v) => _set((m) => m.planName = v),
-        ),
-        if (suggestions.isNotEmpty && m.planName.isEmpty)
-          Padding(
-            padding: EdgeInsets.fromLTRB(t.space.s4, 0, t.space.s4, t.space.s3),
-            child: Wrap(
-              spacing: t.space.s2,
-              children: [
-                for (final s in suggestions)
-                  ActionChip(
-                    label: Text(s),
-                    labelStyle: t.text.footnote.copyWith(color: c.accent),
-                    backgroundColor: c.accentSoft,
-                    side: BorderSide.none,
-                    onPressed: () {
-                      _plan.text = s;
-                      _set((m) => m.planName = s);
-                    },
-                  ),
-              ],
-            ),
-          ),
-        FieldRow(
-          label: '价格',
-          controller: _price,
-          focusNode: _priceFocus,
-          hint: optionalPrice ? '选填，默认 0' : '必填',
-          keyboardType: const TextInputType.numberWithOptions(decimal: true),
-          error: widget.errors[FormFieldId.price],
-          onChanged: (v) => _set((m) => m.priceText = v),
-          prefix: PopupMenuButton<String>(
-            tooltip: '币种',
-            initialValue: m.currency,
-            onSelected: (cur) => _set((m) => m.currency = cur),
-            itemBuilder: (_) => [
-              for (final cur in supportedCurrencies)
-                PopupMenuItem(
-                  value: cur,
-                  child: Text(
-                    '${currencySymbol(cur)}  $cur · ${currencyName(cur)}',
-                  ),
-                ),
-            ],
-            child: Semantics(
-              label: '币种 ${currencyName(m.currency)}',
-              button: true,
-              excludeSemantics: true,
-              child: Padding(
-                padding: EdgeInsets.symmetric(vertical: t.space.s2),
-                child: Text(
-                  '${currencySymbol(m.currency)} ${m.currency} ▾',
-                  style: t.text.body.copyWith(color: c.accent),
-                ),
-              ),
-            ),
-          ),
-        ),
-        Padding(
-          padding: EdgeInsets.symmetric(
-            horizontal: t.space.s4,
-            vertical: t.space.s2,
-          ),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Text('周期', style: t.text.body),
-              SizedBox(height: t.space.s2),
-              AppSegmented<CyclePreset>(
-                semanticLabel: '周期',
-                segments: const [
-                  (CyclePreset.week, '每周'),
-                  (CyclePreset.month, '每月'),
-                  (CyclePreset.quarter, '每季'),
-                  (CyclePreset.year, '每年'),
-                  (CyclePreset.custom, '自定义'),
                 ],
-                selected: m.preset,
-                onChanged: (p) => _set((m) => m.preset = p),
+              ],
+            ),
+          ),
+          SizedBox(height: t.space.s5),
+        ],
+        GroupedSection(
+          title: '套餐与账号',
+          children: [
+            ...widget.leadingRows,
+            FieldRow(
+              label: '套餐名称',
+              controller: _plan,
+              hint: presets.isNotEmpty
+                  ? '选填，如 ${presets.first.planName}'
+                  : (suggestions.isEmpty ? '选填' : '选填，如 ${suggestions.first}'),
+              onChanged: (v) => _set((m) => m.planName = v),
+            ),
+            if (suggestions.isNotEmpty && m.planName.isEmpty)
+              Padding(
+                padding: EdgeInsets.symmetric(vertical: t.space.s2),
+                child: Wrap(
+                  spacing: t.space.s2,
+                  children: [
+                    for (final s in suggestions)
+                      ActionChip(
+                        label: Text(s),
+                        labelStyle: t.text.footnote.copyWith(
+                          color: c.textPrimary,
+                        ),
+                        backgroundColor: c.bgSubtle,
+                        side: BorderSide.none,
+                        onPressed: () {
+                          _plan.text = s;
+                          _set((m) => m.planName = s);
+                        },
+                      ),
+                  ],
+                ),
               ),
-            ],
-          ),
-        ),
-        if (m.preset == CyclePreset.custom)
-          _CustomCycle(
-            model: m,
-            onChanged: widget.onChanged,
-            error: widget.errors[FormFieldId.customCount],
-          ),
-        FormRow(
-          label: '联合会员 / 附赠权益',
-          trailing: Switch.adaptive(
-            key: const ValueKey('form_is_bundled_switch'),
-            value: m.isBundled,
-            onChanged: (v) => _set((m) {
-              m.isBundled = v;
-              if (v && m.priceText.trim().isEmpty) {
-                m.priceText = '0';
-                _price.text = '0';
-              }
-            }),
-          ),
-        ),
-        SpringExpander(
-          expanded: m.isBundled,
-          child: FieldRow(
-            label: '归属权益包',
-            controller: _bundledWith,
-            hint: '选填，如 88VIP、京东 PLUS',
-            error: widget.errors[FormFieldId.bundledWith],
-            onChanged: (v) => _set((m) => m.bundledWith = v),
-          ),
+            FieldRow(
+              label: '价格',
+              controller: _price,
+              focusNode: _priceFocus,
+              hint: optionalPrice ? '选填，默认 0' : '必填',
+              keyboardType: const TextInputType.numberWithOptions(
+                decimal: true,
+              ),
+              error: widget.errors[FormFieldId.price],
+              onChanged: (v) => _set((m) => m.priceText = v),
+              prefix: PopupMenuButton<String>(
+                tooltip: '币种',
+                initialValue: m.currency,
+                onSelected: (cur) => _set((m) => m.currency = cur),
+                itemBuilder: (_) => [
+                  for (final cur in supportedCurrencies)
+                    PopupMenuItem(
+                      value: cur,
+                      child: Text(
+                        '${currencySymbol(cur)}  $cur · ${currencyName(cur)}',
+                      ),
+                    ),
+                ],
+                child: Semantics(
+                  label: '币种 ${currencyName(m.currency)}',
+                  button: true,
+                  excludeSemantics: true,
+                  child: Padding(
+                    padding: EdgeInsets.symmetric(vertical: t.space.s2),
+                    child: Text(
+                      '${currencySymbol(m.currency)} ${m.currency} ▾',
+                      style: t.text.body.copyWith(color: c.accent),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+            Padding(
+              padding: EdgeInsets.symmetric(vertical: t.space.s2 + 2),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Text('周期', style: t.text.body),
+                  SizedBox(height: t.space.s2),
+                  AppSegmented<CyclePreset>(
+                    semanticLabel: '周期',
+                    segments: const [
+                      (CyclePreset.week, '周'),
+                      (CyclePreset.month, '月'),
+                      (CyclePreset.quarter, '季'),
+                      (CyclePreset.year, '年'),
+                      (CyclePreset.custom, '自定义'),
+                    ],
+                    selected: m.preset,
+                    onChanged: (p) => _set((m) => m.preset = p),
+                  ),
+                ],
+              ),
+            ),
+            if (m.preset == CyclePreset.custom)
+              _CustomCycle(
+                model: m,
+                onChanged: widget.onChanged,
+                error: widget.errors[FormFieldId.customCount],
+              ),
+          ],
         ),
       ],
     );
@@ -280,7 +255,7 @@ class _PresetChip extends StatelessWidget {
     final minor = preset.priceMinor;
     final cur = preset.currency;
     final moneyPart = (minor != null && cur != null)
-        ? ' · ${formatMoney(Money(priceMinor: minor, currency: cur))}${formatCycle(preset.cycle)}'
+        ? ' · ${formatMoney(Money(priceMinor: minor, currency: cur))}${formatPerCycle(preset.cycle).replaceAll(' ', '')}'
         : '';
     final label = '${preset.planName}$moneyPart';
     return Semantics(
@@ -290,24 +265,20 @@ class _PresetChip extends StatelessWidget {
       excludeSemantics: true,
       child: TactileScale(
         child: Material(
-          color: selected ? c.bgSelected : c.bgSubtle,
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(8),
-            side: BorderSide(
-              color: selected ? c.borderStrong : c.borderHairline,
-            ),
-          ),
+          color: selected ? c.accent : c.bgSubtle,
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
           clipBehavior: Clip.antiAlias,
           child: InkWell(
             key: ValueKey('plan_preset_${preset.planName}'),
             onTap: onTap,
-            hoverColor: c.bgHover,
+            hoverColor: selected ? null : c.bgHover,
             child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
               child: Text(
                 label,
                 style: t.text.footnote.tabular.copyWith(
-                  color: selected ? c.textPrimary : c.textSecondary,
+                  fontSize: 12.5,
+                  color: selected ? c.textOnAccent : c.textSecondary,
                   fontWeight: selected ? FontWeight.w600 : FontWeight.w500,
                 ),
               ),
@@ -343,7 +314,7 @@ class _CustomCycle extends StatelessWidget {
       CycleUnit.year => '年',
     };
     return Padding(
-      padding: EdgeInsets.fromLTRB(t.space.s4, 0, t.space.s4, t.space.s2),
+      padding: EdgeInsets.symmetric(vertical: t.space.s2),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [

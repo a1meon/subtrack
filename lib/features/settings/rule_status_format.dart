@@ -2,6 +2,7 @@ import '../../domain/entities/platform.dart';
 import '../../domain/value_objects/local_date.dart';
 import '../../reader/rule_store.dart';
 import '../../shared/format.dart';
+import '../../shared/quota_format.dart';
 
 const _fallbackPlatformNames = {
   'chatgpt': 'ChatGPT',
@@ -9,7 +10,21 @@ const _fallbackPlatformNames = {
   'runninghub': 'RunningHub',
 };
 
-/// Formats active reader rule versions for Settings › About, e.g.
+/// Formats concise supported auto-read platform count for Settings › 关于,
+/// e.g. `支持 9 个平台`.
+String formatSupportedAutoReadCount(
+  Iterable<Platform> platforms, {
+  RuleStoreStatus? status,
+}) {
+  final ids = <String>{
+    for (final p in platforms)
+      if (p.supportsWebReader || supportsDirectSecret(p)) p.id,
+    if (status != null) ...status.versions.keys,
+  };
+  return '支持 ${ids.length} 个平台';
+}
+
+/// Formats active reader rule versions, e.g.
 /// `ChatGPT v1 · Claude v1 · RunningHub v1`.
 String formatRuleVersions(
   RuleStoreStatus? status, {

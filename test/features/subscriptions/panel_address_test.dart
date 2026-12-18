@@ -116,9 +116,10 @@ void main() {
     }
 
     Future<void> submit(WidgetTester tester) async {
-      await tester.ensureVisible(find.text('使用这个平台'));
+      final btn = find.byKey(const ValueKey('custom_platform_submit_button'));
+      await tester.ensureVisible(btn);
       await tester.pumpAndSettle();
-      await tester.tap(find.text('使用这个平台'));
+      await tester.tap(btn);
       await tester.pumpAndSettle();
     }
 

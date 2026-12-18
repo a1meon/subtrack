@@ -1,6 +1,6 @@
 import 'dart:ui' show Color;
 
-/// Colour tokens for one brightness (V2 Obsidian Dark Pro default & Porcelain Light).
+/// Colour tokens for one brightness (V2.1 Editorial Paper Light & Quiet Obsidian Dark).
 class AppColors {
   const AppColors({
     required this.bgCanvas,
@@ -12,6 +12,7 @@ class AppColors {
     required this.bgHover,
     required this.bgSelected,
     required this.borderHairline,
+    required this.borderPane,
     required this.borderSpecular,
     required this.borderDefault,
     required this.borderStrong,
@@ -49,6 +50,7 @@ class AppColors {
   final Color bgHover;
   final Color bgSelected;
   final Color borderHairline;
+  final Color borderPane;
   final Color borderSpecular;
   final Color borderDefault;
   final Color borderStrong;
@@ -90,6 +92,7 @@ class AppColors {
       bgHover: c(a.bgHover, b.bgHover),
       bgSelected: c(a.bgSelected, b.bgSelected),
       borderHairline: c(a.borderHairline, b.borderHairline),
+      borderPane: c(a.borderPane, b.borderPane),
       borderSpecular: c(a.borderSpecular, b.borderSpecular),
       borderDefault: c(a.borderDefault, b.borderDefault),
       borderStrong: c(a.borderStrong, b.borderStrong),

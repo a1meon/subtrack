@@ -63,6 +63,20 @@ class SubscriptionRow extends ConsumerStatefulWidget {
 
 class _SubscriptionRowState extends ConsumerState<SubscriptionRow> {
   bool _hovered = false;
+  DateTime? _lastDesktopTapAt;
+
+  void _handleDesktopTap() {
+    final now = DateTime.now();
+    final last = _lastDesktopTapAt;
+    _lastDesktopTapAt = now;
+    if (last != null &&
+        now.difference(last) < const Duration(milliseconds: 300)) {
+      _lastDesktopTapAt = null;
+      widget.onEdit();
+      return;
+    }
+    widget.onOpen();
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -133,7 +147,6 @@ class _SubscriptionRowState extends ConsumerState<SubscriptionRow> {
             decoration: BoxDecoration(
               color: c.bgSubtle,
               borderRadius: BorderRadius.circular(4),
-              border: Border.all(color: c.borderHairline),
             ),
             child: Text(
               '附赠',
@@ -159,19 +172,11 @@ class _SubscriptionRowState extends ConsumerState<SubscriptionRow> {
       ],
     ];
 
-    final subtitle = Row(
-      children: [
-        Flexible(
-          child: Text(
-            subtitleParts.join(' · '),
-            style: t.text.subhead.copyWith(color: c.textSecondary),
-            maxLines: large ? 2 : 1,
-            overflow: TextOverflow.ellipsis,
-          ),
-        ),
-        SizedBox(width: t.space.s1),
-        _SourceMark(view: view),
-      ],
+    final subtitle = Text(
+      subtitleParts.join(' · '),
+      style: t.text.subhead.copyWith(color: c.textSecondary),
+      maxLines: large ? 2 : 1,
+      overflow: TextOverflow.ellipsis,
     );
 
     final priceDisplay =
@@ -252,8 +257,8 @@ class _SubscriptionRowState extends ConsumerState<SubscriptionRow> {
 
     final rowContent = Padding(
       padding: EdgeInsets.symmetric(
-        horizontal: t.space.s4,
-        vertical: t.isDesktop ? t.space.s2 + 2 : t.space.s3,
+        horizontal: t.isDesktop ? t.space.s2 : 0,
+        vertical: t.isDesktop ? 10 : 12,
       ),
       child: Row(
         crossAxisAlignment: large
@@ -324,7 +329,9 @@ class _SubscriptionRowState extends ConsumerState<SubscriptionRow> {
         ? c.bgSelected
         : (_hovered && t.isDesktop ? c.bgHover : Colors.transparent);
 
-    final mainTap = canInlineExpand ? widget.onToggleExpand! : widget.onOpen;
+    final mainTap = canInlineExpand
+        ? widget.onToggleExpand!
+        : (t.isDesktop ? _handleDesktopTap : widget.onOpen);
 
     Widget rowHeader = MouseRegion(
       onEnter: (_) {
@@ -337,28 +344,36 @@ class _SubscriptionRowState extends ConsumerState<SubscriptionRow> {
       child: AnimatedContainer(
         duration: reduced ? AppMotionV2.reduced : AppMotionV2.hover,
         curve: AppMotionV2.standard,
-        constraints: BoxConstraints(minHeight: t.isDesktop ? 58 : 68),
-        color: bgColor,
-        child: InkWell(
-          onTap: mainTap,
-          onDoubleTap: t.isDesktop ? widget.onEdit : null,
-          onLongPress: t.isDesktop
-              ? null
-              : () => showSubscriptionRowMenu(
-                  context,
-                  ref,
-                  view,
-                  onEdit: widget.onEdit,
-                ),
-          onSecondaryTapDown: (d) => showSubscriptionRowMenu(
-            context,
-            ref,
-            view,
-            onEdit: widget.onEdit,
-            position: d.globalPosition,
+        constraints: BoxConstraints(minHeight: t.isDesktop ? 56 : 64),
+        decoration: BoxDecoration(
+          color: bgColor,
+          borderRadius: t.isDesktop ? BorderRadius.circular(10) : null,
+        ),
+        child: Material(
+          color: Colors.transparent,
+          borderRadius: t.isDesktop ? BorderRadius.circular(10) : null,
+          clipBehavior: t.isDesktop ? Clip.antiAlias : Clip.none,
+          child: InkWell(
+            borderRadius: t.isDesktop ? BorderRadius.circular(10) : null,
+            onTap: mainTap,
+            onLongPress: t.isDesktop
+                ? null
+                : () => showSubscriptionRowMenu(
+                    context,
+                    ref,
+                    view,
+                    onEdit: widget.onEdit,
+                  ),
+            onSecondaryTapDown: (d) => showSubscriptionRowMenu(
+              context,
+              ref,
+              view,
+              onEdit: widget.onEdit,
+              position: d.globalPosition,
+            ),
+            hoverColor: Colors.transparent,
+            child: Opacity(opacity: muted ? 0.55 : 1.0, child: rowContent),
           ),
-          hoverColor: Colors.transparent,
-          child: Opacity(opacity: muted ? 0.55 : 1.0, child: rowContent),
         ),
       ),
     );
@@ -400,6 +415,7 @@ class _SubscriptionRowState extends ConsumerState<SubscriptionRow> {
           expanded: widget.expanded,
           child: _ExpandedDrawer(
             view: view,
+            today: today,
             monthly: showMonthly ? monthly : null,
             onRenew: isNoExpiry
                 ? null
@@ -451,6 +467,7 @@ class _SubscriptionRowState extends ConsumerState<SubscriptionRow> {
 class _ExpandedDrawer extends StatelessWidget {
   const _ExpandedDrawer({
     required this.view,
+    required this.today,
     required this.monthly,
     required this.onRenew,
     required this.onEdit,
@@ -458,6 +475,7 @@ class _ExpandedDrawer extends StatelessWidget {
   });
 
   final SubscriptionView view;
+  final LocalDate today;
   final Money? monthly;
   final VoidCallback? onRenew;
   final VoidCallback onEdit;
@@ -476,11 +494,13 @@ class _ExpandedDrawer extends StatelessWidget {
       DataSource.manual => '手动记录',
     };
     final monthlyMoney = monthly;
+    final compactDue =
+        '${formatMonthDay(s.nextDueDate, today: today)}（${formatWeekday(s.nextDueDate)}）';
     final dueDetail = s.noExpiry
-        ? '不限时（无固定到期日）'
+        ? '不限时'
         : monthlyMoney != null
-        ? '${formatFullDate(s.nextDueDate)} · 约 ${formatMoney(monthlyMoney, wholeUnits: true)}/月'
-        : formatFullDate(s.nextDueDate);
+        ? '$compactDue · 约 ${formatMoney(monthlyMoney, wholeUnits: true)}/月'
+        : compactDue;
     final quotaSummary = formatQuotaSummary(s);
 
     Widget kv(String label, String value) => Column(
@@ -495,27 +515,26 @@ class _ExpandedDrawer extends StatelessWidget {
         Text(
           value,
           style: t.text.footnote.tabular.copyWith(
-            fontSize: 12,
+            fontSize: 12.5,
             fontWeight: FontWeight.w500,
             color: c.textPrimary,
           ),
-          maxLines: 2,
+          maxLines: 1,
           overflow: TextOverflow.ellipsis,
         ),
       ],
     );
 
     return Padding(
-      padding: EdgeInsets.fromLTRB(t.space.s4, 0, t.space.s4, t.space.s3 + 2),
+      padding: EdgeInsets.only(bottom: t.space.s3 + 2),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           Container(
-            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
             decoration: BoxDecoration(
               color: c.bgSubtle,
               borderRadius: BorderRadius.circular(10),
-              border: Border.all(color: c.borderHairline),
             ),
             child: Column(
               children: [
@@ -532,7 +551,7 @@ class _ExpandedDrawer extends StatelessWidget {
                     Expanded(child: kv('来源', sourceLabel)),
                   ],
                 ),
-                const SizedBox(height: 8),
+                const SizedBox(height: 10),
                 Row(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
@@ -549,7 +568,7 @@ class _ExpandedDrawer extends StatelessWidget {
                   ],
                 ),
                 if (quotaSummary != null || s.isBundled) ...[
-                  const SizedBox(height: 8),
+                  const SizedBox(height: 10),
                   Row(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
@@ -575,8 +594,8 @@ class _ExpandedDrawer extends StatelessWidget {
           ),
           const SizedBox(height: 10),
           Wrap(
-            spacing: 6,
-            runSpacing: 6,
+            spacing: 8,
+            runSpacing: 8,
             children: [
               if (onRenew != null)
                 _DrawerMiniButton(
@@ -620,20 +639,17 @@ class _DrawerMiniButton extends StatelessWidget {
   Widget build(BuildContext context) {
     final t = context.tokens;
     final c = t.colors;
-    final bg = solid ? c.accent : c.bgSurface;
+    final bg = solid ? c.accent : c.bgSubtle;
     final fg = solid ? c.textOnAccent : c.textPrimary;
     return TactileScale(
       child: Material(
         color: bg,
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(8),
-          side: solid ? BorderSide.none : BorderSide(color: c.borderDefault),
-        ),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
         clipBehavior: Clip.antiAlias,
         child: InkWell(
           onTap: onTap,
           child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
             child: Row(
               mainAxisSize: MainAxisSize.min,
               children: [
@@ -674,17 +690,14 @@ class _DesktopHoverChip extends StatelessWidget {
       message: tooltip,
       child: TactileScale(
         child: Material(
-          color: c.bgSurface,
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(7),
-            side: BorderSide(color: c.borderDefault),
-          ),
+          color: c.bgSubtle,
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(7)),
           clipBehavior: Clip.antiAlias,
           child: InkWell(
             onTap: onTap,
-            hoverColor: c.bgSubtle,
+            hoverColor: c.bgHover,
             child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+              padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 5),
               child: Text(
                 label,
                 style: t.text.footnote.copyWith(
@@ -697,33 +710,6 @@ class _DesktopHoverChip extends StatelessWidget {
           ),
         ),
       ),
-    );
-  }
-}
-
-/// Small data-source mark after the subtitle.
-class _SourceMark extends ConsumerWidget {
-  const _SourceMark({required this.view});
-
-  final SubscriptionView view;
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final t = context.tokens;
-    final (icon, tip) = switch (view.subscription.source) {
-      DataSource.webReader => (Icons.link_rounded, 'App 内读取'),
-      DataSource.subUrl => (Icons.rss_feed_rounded, '订阅链接直读'),
-      DataSource.apiKey => (Icons.key_rounded, 'API Key 直读'),
-      DataSource.email => (Icons.mail_outline_rounded, '邮件解析'),
-      DataSource.manual => (Icons.edit_outlined, '手动记录'),
-    };
-    final lastRead = view.account.lastReadAt;
-    final message = lastRead == null
-        ? tip
-        : '$tip · 上次读取：${formatTimestamp(lastRead, ref.watch(clockProvider).today())}';
-    return Tooltip(
-      message: message,
-      child: Icon(icon, size: 11.5, color: t.colors.textTertiary),
     );
   }
 }

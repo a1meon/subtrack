@@ -2,8 +2,9 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../../app/theme/app_tokens.dart';
 
-/// Sheet / panel title bar: 「取消」 left, title centred, 「保存」 right
-/// (disabled until required fields are filled; ⌘↩ on Mac).
+/// Sheet / panel title bar (V2.1): 「取消」 left in `textSecondary`,
+/// title centred (`15.5px w600`), desktop 「保存」 right (`⌘↩`); mobile
+/// moves the primary CTA to a sticky high-contrast bottom button.
 class EditorTopBar extends StatelessWidget {
   const EditorTopBar({
     super.key,
@@ -12,6 +13,7 @@ class EditorTopBar extends StatelessWidget {
     required this.onSave,
     this.saving = false,
     this.showSave = true,
+    this.cancelLabel = '取消',
   });
 
   final String title;
@@ -19,22 +21,27 @@ class EditorTopBar extends StatelessWidget {
   final VoidCallback? onSave;
   final bool saving;
   final bool showSave;
+  final String cancelLabel;
 
   @override
   Widget build(BuildContext context) {
     final t = context.tokens;
-    final label = t.isDesktop ? t.text.body : t.text.body;
+    final c = t.colors;
+    final showTopSave = showSave && t.isDesktop;
     return Container(
-      constraints: const BoxConstraints(minHeight: 52),
+      constraints: const BoxConstraints(minHeight: 50),
       padding: EdgeInsets.symmetric(horizontal: t.space.s2),
       decoration: BoxDecoration(
-        border: Border(bottom: BorderSide(color: t.colors.borderDefault)),
+        border: Border(bottom: BorderSide(color: c.borderHairline)),
       ),
       child: Row(
         children: [
           TextButton(
             onPressed: onCancel,
-            child: Text('取消', style: label.copyWith(color: t.colors.accent)),
+            child: Text(
+              cancelLabel,
+              style: t.text.body.copyWith(color: c.textSecondary),
+            ),
           ),
           Expanded(
             child: Semantics(
@@ -42,13 +49,16 @@ class EditorTopBar extends StatelessWidget {
               child: Text(
                 title,
                 textAlign: TextAlign.center,
-                style: t.text.headline,
+                style: t.text.headline.copyWith(
+                  fontSize: t.isDesktop ? 14 : 15.5,
+                  fontWeight: FontWeight.w600,
+                ),
               ),
             ),
           ),
-          if (showSave)
+          if (showTopSave)
             Tooltip(
-              message: t.isDesktop ? '保存（⌘↩）' : '保存',
+              message: '保存（⌘↩）',
               child: TextButton(
                 onPressed: saving ? null : onSave,
                 child: saving
@@ -58,11 +68,9 @@ class EditorTopBar extends StatelessWidget {
                       )
                     : Text(
                         '保存',
-                        style: label.copyWith(
+                        style: t.text.body.copyWith(
                           fontWeight: FontWeight.w600,
-                          color: onSave == null
-                              ? t.colors.textTertiary
-                              : t.colors.accent,
+                          color: onSave == null ? c.textTertiary : c.accent,
                         ),
                       ),
               ),

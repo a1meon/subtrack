@@ -249,11 +249,15 @@ void main() {
         );
 
         await tester.scrollUntilVisible(
-          find.text('使用这个平台'),
+          find.byKey(const ValueKey('add_custom_platform_entry')),
           200,
           scrollable: find.byType(Scrollable).first,
         );
-        await tester.ensureVisible(find.text('使用这个平台'));
+        await tester.tap(
+          find.byKey(const ValueKey('add_custom_platform_entry')),
+        );
+        await tester.pumpAndSettle();
+
         await tester.enterText(
           find.widgetWithText(TextField, '如 自建机场 / Midjourney'),
           '自建VPN',
@@ -265,7 +269,9 @@ void main() {
         await tester.tap(find.text('VPN 节点').last);
         await tester.pumpAndSettle();
 
-        await tester.tap(find.text('使用这个平台'));
+        await tester.tap(
+          find.byKey(const ValueKey('custom_platform_submit_button')),
+        );
         await tester.pumpAndSettle();
 
         expect(picked, isNotNull);

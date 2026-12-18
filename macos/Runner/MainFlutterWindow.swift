@@ -6,14 +6,20 @@ class MainFlutterWindow: NSWindow {
     let flutterViewController = FlutterViewController()
     self.contentViewController = flutterViewController
 
-    // V2 Dark-by-Default: prevent cold-start white flash on title bar & canvas (#09090B).
-    self.appearance = NSAppearance(named: .darkAqua)
-    self.backgroundColor = NSColor(
-      srgbRed: 9.0 / 255.0,
-      green: 9.0 / 255.0,
-      blue: 11.0 / 255.0,
-      alpha: 1.0
-    )
+    // V2.1 System-First: follow macOS system appearance on cold start with zero flash.
+    let dynamicBackground = NSColor(name: nil) { appearance in
+      if appearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua {
+        return NSColor(
+          srgbRed: 10.0 / 255.0,
+          green: 10.0 / 255.0,
+          blue: 12.0 / 255.0,
+          alpha: 1.0
+        )
+      }
+      return NSColor.white
+    }
+    self.appearance = nil
+    self.backgroundColor = dynamicBackground
 
     // docs/design/01 §8: default 1180×760, minimum 760×560.
     self.contentMinSize = NSSize(width: 760, height: 560)
@@ -39,22 +45,17 @@ class MainFlutterWindow: NSWindow {
       case "dark":
         self?.appearance = NSAppearance(named: .darkAqua)
         self?.backgroundColor = NSColor(
-          srgbRed: 9.0 / 255.0,
-          green: 9.0 / 255.0,
-          blue: 11.0 / 255.0,
+          srgbRed: 10.0 / 255.0,
+          green: 10.0 / 255.0,
+          blue: 12.0 / 255.0,
           alpha: 1.0
         )
       case "light":
         self?.appearance = NSAppearance(named: .aqua)
-        self?.backgroundColor = NSColor(
-          srgbRed: 250.0 / 255.0,
-          green: 250.0 / 255.0,
-          blue: 250.0 / 255.0,
-          alpha: 1.0
-        )
+        self?.backgroundColor = NSColor.white
       default:
         self?.appearance = nil
-        self?.backgroundColor = NSColor.windowBackgroundColor
+        self?.backgroundColor = dynamicBackground
       }
       result(nil)
     }

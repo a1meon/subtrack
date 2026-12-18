@@ -65,12 +65,9 @@ class FieldRow extends StatelessWidget {
       textField: true,
       label: label,
       child: ConstrainedBox(
-        constraints: BoxConstraints(minHeight: t.formRowHeight),
+        constraints: BoxConstraints(minHeight: t.isDesktop ? 38.0 : 48.0),
         child: Padding(
-          padding: EdgeInsets.symmetric(
-            horizontal: t.space.s4,
-            vertical: t.space.s1,
-          ),
+          padding: EdgeInsets.symmetric(vertical: t.space.s1),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [

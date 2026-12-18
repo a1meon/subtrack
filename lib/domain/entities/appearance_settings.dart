@@ -11,10 +11,10 @@ const int defaultAppearanceDayEndMinutes = 1140;
 /// Total minutes in one 24-hour calendar day.
 const int minutesPerDay = 1440;
 
-/// V2 appearance modes (docs/architecture.md §13.2.1, §16.13).
+/// V2.1 appearance modes (docs/architecture.md §13.2.1, §16.13).
 ///
-/// Factory default is [AppAppearanceMode.dark] (Obsidian Dark Pro).
-enum AppAppearanceMode { dark, light, system, scheduled }
+/// Factory default is [AppAppearanceMode.system] (follows OS appearance).
+enum AppAppearanceMode { system, light, dark, scheduled }
 
 /// Parses [AppAppearanceMode] from its wire name (`dark` | `light` | `system` |
 /// `scheduled`), or `null` for anything else.
@@ -42,7 +42,7 @@ abstract class AppearanceSettings with _$AppearanceSettings {
     'dayEndMinutes must be in 0..1439',
   )
   const factory AppearanceSettings({
-    @Default(AppAppearanceMode.dark) AppAppearanceMode mode,
+    @Default(AppAppearanceMode.system) AppAppearanceMode mode,
     @Default(defaultAppearanceDayStartMinutes) int dayStartMinutes,
     @Default(defaultAppearanceDayEndMinutes) int dayEndMinutes,
   }) = _AppearanceSettings;
@@ -50,10 +50,11 @@ abstract class AppearanceSettings with _$AppearanceSettings {
   const AppearanceSettings._();
 
   /// Decodes [json] safely; missing, invalid, or corrupted fields fall back
-  /// to factory defaults (`dark`, `07:00–19:00`).
+  /// to factory defaults (`system`, `07:00–19:00`).
   static AppearanceSettings fromJsonOrDefault(Map<String, Object?>? json) {
     if (json == null) return const AppearanceSettings();
-    final mode = appearanceModeFromName(json['mode']) ?? AppAppearanceMode.dark;
+    final mode =
+        appearanceModeFromName(json['mode']) ?? AppAppearanceMode.system;
     final start = _validMinute(
       json['dayStartMinutes'],
       defaultAppearanceDayStartMinutes,

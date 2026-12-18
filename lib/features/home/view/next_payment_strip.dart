@@ -40,7 +40,7 @@ class NextPaymentStrip extends StatelessWidget {
         children: [
           TextSpan(
             text: '下一笔扣款 · ',
-            style: TextStyle(color: c.textSecondary),
+            style: TextStyle(color: c.textTertiary),
           ),
           TextSpan(
             text: view.platformName,
@@ -71,7 +71,7 @@ class NextPaymentStrip extends StatelessWidget {
           hoverColor: c.bgHover,
           child: Container(
             margin: const EdgeInsets.only(top: 14),
-            padding: const EdgeInsets.only(top: 12),
+            padding: const EdgeInsets.symmetric(vertical: 11),
             decoration: BoxDecoration(
               border: Border(top: BorderSide(color: c.borderHairline)),
             ),

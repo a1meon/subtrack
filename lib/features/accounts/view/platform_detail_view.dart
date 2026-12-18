@@ -14,6 +14,7 @@ import '../../../shared/widgets/empty_state.dart';
 import '../../../shared/widgets/local_only_badge.dart';
 import '../../../shared/widgets/platform_avatar.dart';
 import '../../../shared/widgets/skeleton.dart';
+import '../../../shared/widgets/tactile_scale.dart';
 import '../../home/home_controller.dart';
 import '../../home/home_sections.dart';
 import '../accounts_controller.dart';
@@ -153,11 +154,17 @@ class _PlatformDetailViewState extends ConsumerState<PlatformDetailView> {
       ..sort(compareForList);
     final ordered = _orderAccounts(a, mine);
     _scrollToHighlight(ordered);
-    final pad = t.isDesktop ? t.space.s6 : t.space.s4;
+    final pad = t.isDesktop ? 28.0 : t.space.s4;
     return SingleChildScrollView(
       controller: _scrollController,
-      padding: EdgeInsets.fromLTRB(pad, widget.embedded ? pad : 0, pad, pad),
+      padding: EdgeInsets.fromLTRB(
+        pad,
+        widget.embedded ? pad : t.space.s2,
+        pad,
+        pad,
+      ),
       child: ContentWidth(
+        maxWidth: t.isDesktop ? 640 : null,
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
@@ -166,35 +173,33 @@ class _PlatformDetailViewState extends ConsumerState<PlatformDetailView> {
               accounts: a.length,
               views: mine,
               horizontal: widget.embedded,
+              onAddAccount: () => triggerAddAccount(context, platform),
             ),
-            if (platform.supportsWebReader) ...[
-              const LocalOnlyBadge(filled: true, suffix: '可登录后自动读取套餐和到期日'),
-              SizedBox(height: t.space.s4),
-            ] else if (supportsDirectSecret(platform)) ...[
-              const LocalOnlyBadge(
-                filled: true,
-                suffix: '可配置直连凭据自动读取余量，仅存本机钥匙串',
-              ),
-              SizedBox(height: t.space.s4),
-            ],
-            for (final account in ordered) ...[
+            const Divider(),
+            for (var i = 0; i < ordered.length; i++) ...[
+              if (i > 0) const Divider(),
               AccountCard(
-                key: account.id == widget.highlightAccountId
+                key: ordered[i].id == widget.highlightAccountId
                     ? _highlightKey
-                    : ValueKey(account.id),
+                    : ValueKey(ordered[i].id),
                 platform: platform,
-                account: account,
+                account: ordered[i],
                 siblings: a,
                 subscriptions: [
                   for (final x in mine)
-                    if (x.account.id == account.id) x,
+                    if (x.account.id == ordered[i].id) x,
                 ],
-                highlighted: account.id == widget.highlightAccountId,
+                highlighted: ordered[i].id == widget.highlightAccountId,
                 flashHighlight: !widget.embedded,
               ),
-              SizedBox(height: t.space.s3),
             ],
-            AddAccountCard(platform: platform),
+            if (platform.supportsWebReader) ...[
+              SizedBox(height: t.space.s4),
+              const LocalOnlyBadge(suffix: '可登录后自动读取套餐和到期日'),
+            ] else if (supportsDirectSecret(platform)) ...[
+              SizedBox(height: t.space.s4),
+              const LocalOnlyBadge(suffix: '可配置直连凭据自动读取余量，仅存本机钥匙串'),
+            ],
           ],
         ),
       ),
@@ -221,16 +226,19 @@ class _Header extends StatelessWidget {
     required this.accounts,
     required this.views,
     required this.horizontal,
+    required this.onAddAccount,
   });
 
   final Platform platform;
   final int accounts;
   final List<SubscriptionView> views;
   final bool horizontal;
+  final VoidCallback onAddAccount;
 
   @override
   Widget build(BuildContext context) {
     final t = context.tokens;
+    final c = t.colors;
     final monthly = sumMonthlyByCurrency(views).map(formatMoney).join(' + ');
     final subtitle = [
       '$accounts 个账号',
@@ -240,40 +248,72 @@ class _Header extends StatelessWidget {
       header: true,
       child: Text(
         platform.name,
-        style: t.text.title1,
-        textAlign: horizontal ? TextAlign.start : TextAlign.center,
+        style: t.isDesktop ? t.text.largeTitle : t.text.title1,
       ),
     );
     final sub = Text(
       subtitle,
-      textAlign: horizontal ? TextAlign.start : TextAlign.center,
-      style: t.text.subhead.tabular.copyWith(color: t.colors.textSecondary),
+      style: t.text.subhead.tabular.copyWith(
+        fontSize: t.isDesktop ? 12.5 : 13,
+        color: c.textSecondary,
+      ),
     );
-    final avatar = PlatformAvatar(platform: platform, size: 64);
+    final addButton = Semantics(
+      button: true,
+      label: '添加 ${platform.name} 账号',
+      excludeSemantics: true,
+      child: TactileScale(
+        child: Material(
+          color: c.bgSubtle,
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+          clipBehavior: Clip.antiAlias,
+          child: InkWell(
+            onTap: onAddAccount,
+            hoverColor: c.bgHover,
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(minHeight: 28),
+              child: Padding(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 10,
+                  vertical: 5,
+                ),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Icon(Icons.add_rounded, size: 14, color: c.textPrimary),
+                    const SizedBox(width: 4),
+                    Text(
+                      '添加账号',
+                      style: t.text.footnote.copyWith(
+                        fontSize: 12.5,
+                        fontWeight: FontWeight.w500,
+                        color: c.textPrimary,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
     return Padding(
       padding: EdgeInsets.only(bottom: t.space.s5),
-      child: horizontal
-          ? Row(
-              children: [
-                avatar,
-                SizedBox(width: t.space.s4),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [name, sub],
-                  ),
-                ),
-              ],
-            )
-          : Column(
-              children: [
-                avatar,
-                SizedBox(height: t.space.s3),
-                name,
-                SizedBox(height: t.space.s1),
-                sub,
-              ],
+      child: Row(
+        children: [
+          PlatformAvatar(platform: platform, size: 48),
+          SizedBox(width: t.space.s3 + 2),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [name, const SizedBox(height: 2), sub],
             ),
+          ),
+          SizedBox(width: t.space.s2),
+          addButton,
+        ],
+      ),
     );
   }
 }

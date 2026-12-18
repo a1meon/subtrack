@@ -29,15 +29,15 @@ void main() {
 
     // Existing account preselected; save disabled until price is set.
     expect(find.text('个人'), findsOneWidget);
-    expect(find.textContaining('下次到期：'), findsOneWidget);
+    expect(find.textContaining('下次到期 '), findsOneWidget);
     await enterPrice(tester, '20');
 
     // Start-date mode: start defaults to today, so the next due is today.
-    await tester.tap(find.text('我知道开始日期'));
+    await tester.tap(find.text('开始日期'));
     await tester.pumpAndSettle();
-    expect(find.textContaining('下次到期：2026年12月17日'), findsOneWidget);
+    expect(find.textContaining('下次到期 12月17日'), findsOneWidget);
 
-    await tester.tap(find.text('保存'));
+    await tester.tap(find.byKey(const ValueKey('editor_mobile_save_button')));
     await tester.pumpAndSettle();
     final subs = container.read(inMemoryStoreProvider).subscriptions;
     expect(subs.length, 5);
@@ -51,7 +51,7 @@ void main() {
   testWidgets('validation: bad price shows an inline error', (tester) async {
     await pumpApp(tester, location: '/subscriptions/new?platform=chatgpt');
     await enterPrice(tester, '1.234');
-    await tester.tap(find.text('保存'));
+    await tester.tap(find.byKey(const ValueKey('editor_mobile_save_button')));
     await tester.pumpAndSettle();
     expect(find.text('请输入有效金额，最多两位小数'), findsOneWidget);
   });
@@ -69,7 +69,7 @@ void main() {
     );
     await tester.enterText(label, '工作号');
     await enterPrice(tester, '20');
-    await tester.tap(find.text('保存'));
+    await tester.tap(find.byKey(const ValueKey('editor_mobile_save_button')));
     await tester.pumpAndSettle();
     expect(find.text('这个平台已有同名账号，请换一个备注'), findsOneWidget);
   });
@@ -81,7 +81,7 @@ void main() {
     expect(find.text('编辑订阅'), findsOneWidget);
     expect(find.text('20'), findsOneWidget);
     expect(find.text('删除订阅'), findsOneWidget);
-    expect(find.textContaining('下次到期：2026年12月19日'), findsOneWidget);
+    expect(find.textContaining('下次到期 12月19日'), findsOneWidget);
   });
 
   testWidgets('Mac: editor opens as a centred panel', (tester) async {
@@ -114,7 +114,7 @@ void main() {
       expect(find.text('放弃修改？'), findsOneWidget);
       await tester.tap(find.text('继续编辑'));
       await tester.pumpAndSettle();
-      await tester.tap(find.text('保存'));
+      await tester.tap(find.byKey(const ValueKey('editor_mobile_save_button')));
       await tester.pumpAndSettle();
       expect(find.text('放弃修改？'), findsNothing);
       expect(find.text('编辑订阅'), findsNothing);

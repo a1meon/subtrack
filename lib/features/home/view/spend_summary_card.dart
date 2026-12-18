@@ -40,9 +40,7 @@ class SpendSummaryCard extends ConsumerWidget {
     final c = t.colors;
     final yearly = ref.watch(showYearlyProvider);
     final reduced = AppMotionV2.isReduced(context);
-    final pad = t.isDesktop ? t.space.s6 : t.space.s5;
     final next = summary.next;
-    final r = BorderRadius.circular(t.radius.lg);
 
     Money scale(Money m) =>
         yearly ? m.copyWith(priceMinor: m.priceMinor * 12) : m;
@@ -64,11 +62,11 @@ class SpendSummaryCard extends ConsumerWidget {
       '${summary.activeCount} 项有效',
     ].join('，');
 
-    final symbolSize = t.isDesktop ? 18.0 : 20.0;
+    final symbolSize = t.isDesktop ? 19.0 : 22.0;
     final symbolStyle = t.text.title2.tabular.copyWith(
       fontSize: symbolSize,
       fontWeight: FontWeight.w500,
-      color: c.textSecondary,
+      color: c.textTertiary,
     );
 
     final amountBlock = Semantics(
@@ -117,7 +115,7 @@ class SpendSummaryCard extends ConsumerWidget {
                           amountText: formatAmount(m),
                           numericValue: m.priceMinor.toDouble(),
                           style: t.text.title2.tabular.copyWith(
-                            fontSize: t.isDesktop ? 15 : 16,
+                            fontSize: 15,
                             fontWeight: FontWeight.w500,
                             color: c.textSecondary,
                           ),
@@ -193,58 +191,32 @@ class SpendSummaryCard extends ConsumerWidget {
       },
     );
 
-    return Container(
-      decoration: BoxDecoration(
-        color: c.bgSurface,
-        borderRadius: r,
-        border: Border.all(color: c.borderHairline),
-        boxShadow: t.elevation.card,
-        gradient: t.isDark
-            ? const LinearGradient(
-                begin: Alignment.topCenter,
-                end: Alignment.bottomCenter,
-                colors: [Color(0xFF151519), Color(0xFF111114)],
-              )
-            : null,
+    return Padding(
+      padding: EdgeInsets.only(
+        top: t.isDesktop ? t.space.s3 : t.space.s2,
+        bottom: t.space.s2,
       ),
-      foregroundDecoration: t.isDark
-          ? BoxDecoration(
-              borderRadius: r,
-              gradient: LinearGradient(
-                begin: Alignment.topCenter,
-                end: Alignment.bottomCenter,
-                colors: [c.borderSpecular, const Color(0x00FFFFFF)],
-                stops: const [0.0, 0.05],
-              ),
-            )
-          : null,
-      child: ClipRRect(
-        borderRadius: r,
-        child: Padding(
-          padding: EdgeInsets.fromLTRB(pad, pad, pad, pad - 4),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
             children: [
-              Row(
-                children: [
-                  Expanded(child: headerTitle),
-                  SizedBox(width: t.space.s2),
-                  periodSwitch,
-                ],
-              ),
-              const SizedBox(height: 10),
-              amountBlock,
-              const SizedBox(height: 6),
-              Text(
-                yearly
-                    ? '${summary.activeCount} 项有效 · 按年折算 · 按币种汇总'
-                    : '${summary.activeCount} 项有效 · 按币种汇总',
-                style: t.text.footnote.tabular.copyWith(color: c.textTertiary),
-              ),
-              if (next != null) NextPaymentStrip(view: next, onTap: onOpenNext),
+              Expanded(child: headerTitle),
+              SizedBox(width: t.space.s2),
+              periodSwitch,
             ],
           ),
-        ),
+          const SizedBox(height: 10),
+          amountBlock,
+          const SizedBox(height: 6),
+          Text(
+            yearly
+                ? '${summary.activeCount} 项有效 · 按年折算 · 按币种汇总'
+                : '${summary.activeCount} 项有效 · 按币种汇总',
+            style: t.text.footnote.tabular.copyWith(color: c.textTertiary),
+          ),
+          if (next != null) NextPaymentStrip(view: next, onTap: onOpenNext),
+        ],
       ),
     );
   }

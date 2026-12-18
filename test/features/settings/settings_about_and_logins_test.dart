@@ -170,15 +170,13 @@ void main() {
         );
         await tester.pumpAndSettle();
 
-        expect(find.text('SubTrack'), findsOneWidget);
-        expect(find.text('v0.1.0 (1)'), findsOneWidget);
-        expect(find.text('读取规则版本'), findsOneWidget);
-        expect(
-          find.text('ChatGPT v1 · Claude v1 · RunningHub v1'),
-          findsOneWidget,
-        );
-        expect(find.text('上次检查规则'), findsOneWidget);
-        expect(find.text('尚未检查'), findsOneWidget);
+        expect(find.text('版本'), findsOneWidget);
+        expect(find.text('0.1.0'), findsOneWidget);
+        expect(find.text('自动读取规则'), findsOneWidget);
+        expect(find.text('支持 3 个平台'), findsOneWidget);
+        expect(find.text('检查更新'), findsOneWidget);
+        expect(find.text('读取规则版本'), findsNothing);
+        expect(find.text('上次检查规则'), findsNothing);
 
         await tester.tap(
           find.byKey(const ValueKey('settings_check_rule_updates_row')),
@@ -223,7 +221,7 @@ void main() {
           200,
         );
         await tester.pumpAndSettle();
-        expect(find.text('今天 08:15'), findsOneWidget);
+        expect(find.text('支持 3 个平台'), findsOneWidget);
 
         // Start in-flight check and verify re-entrancy guard.
         pending = Completer<RuleRefreshReport>();
@@ -231,7 +229,7 @@ void main() {
           find.byKey(const ValueKey('settings_check_rule_updates_row')),
         );
         await tester.pump();
-        expect(find.text('正在检查规则更新…'), findsOneWidget);
+        expect(find.text('检查中…'), findsOneWidget);
         expect(calls, 1);
 
         // Duplicate tap while loading is ignored.
@@ -244,7 +242,12 @@ void main() {
         // Complete with updated rule and new status stream emission.
         statusController.add(
           RuleStoreStatus(
-            versions: const {'chatgpt': 2, 'claude': 1, 'runninghub': 1},
+            versions: const {
+              'chatgpt': 2,
+              'claude': 1,
+              'runninghub': 1,
+              'cursor': 1,
+            },
             lastCheckedAt: testNow.toUtc(),
           ),
         );
@@ -255,11 +258,7 @@ void main() {
         await tester.pumpAndSettle();
 
         expect(find.text('已更新 1 个平台的读取规则'), findsOneWidget);
-        expect(
-          find.text('ChatGPT v2 · Claude v1 · RunningHub v1'),
-          findsOneWidget,
-        );
-        expect(find.text('刚刚'), findsOneWidget);
+        expect(find.text('支持 4 个平台'), findsOneWidget);
 
         // Wait for the toast SnackBar to auto-dismiss before tapping again.
         await tester.pump(const Duration(seconds: 3));
@@ -334,25 +333,36 @@ void main() {
             localUpdatedAt: testNow,
           ),
         );
-        final claudeIdx = store.accounts.indexWhere(
-          (a) => a.id == 'acc-claude',
-        );
-        store.accounts[claudeIdx] = store.accounts[claudeIdx].copyWith(
-          readStatus: ReadStatus.ok,
-          lastReadAt: testNow,
-        );
+        // Mark 3 readable accounts as having active/expired web sessions;
+        // acc-runninghub stays ReadStatus.never and must be filtered out.
+        for (final id in [
+          'acc-claude',
+          'acc-chatgpt-work',
+          'acc-chatgpt-personal',
+        ]) {
+          final idx = store.accounts.indexWhere((a) => a.id == id);
+          store.accounts[idx] = store.accounts[idx].copyWith(
+            readStatus: id == 'acc-chatgpt-personal'
+                ? ReadStatus.needsLogin
+                : ReadStatus.ok,
+            lastReadAt: testNow,
+          );
+        }
         store.notify();
+        await tester.pumpAndSettle();
 
-        await tester.scrollUntilVisible(find.text('已保存的登录（仅本机）'), 200);
-        await tester.tap(find.text('已保存的登录（仅本机）'));
+        await tester.scrollUntilVisible(find.text('已保存的登录'), 200);
+        expect(find.text('3 项'), findsOneWidget);
+        await tester.tap(find.text('已保存的登录'));
         await tester.pumpAndSettle();
 
         expect(find.byType(SavedLoginsPage), findsOneWidget);
-        expect(find.text('登录信息仅存本机 · 不会上传云端，也不会同步到其他设备'), findsOneWidget);
-        expect(find.text('ChatGPT'), findsOneWidget);
-        expect(find.text('Claude'), findsOneWidget);
-        expect(find.text('RunningHub'), findsOneWidget);
-        expect(find.text('上次读取 今天 10:00'), findsOneWidget);
+        expect(find.text('登录信息仅存本机 · 网页会话、钥匙串密码与直连凭据不会上传云端'), findsOneWidget);
+        expect(find.text('ChatGPT · 工作号'), findsOneWidget);
+        expect(find.text('ChatGPT · 个人号'), findsOneWidget);
+        expect(find.text('Claude · 个人'), findsOneWidget);
+        expect(find.text('上次读取 今天 10:00'), findsNWidgets(2));
+        expect(find.textContaining('RunningHub'), findsNothing);
         expect(find.text('ManualOnly'), findsNothing);
         expect(find.text('仅手动账号'), findsNothing);
 
@@ -380,7 +390,7 @@ void main() {
         await tester.pump(const Duration(seconds: 3));
         await tester.pumpAndSettle();
 
-        // Clear all readable accounts.
+        // Clear all remaining connected web accounts (2 left: work + personal).
         loggedOutIds.clear();
         await tester.scrollUntilVisible(
           find.byKey(const ValueKey('clear_all_local_logins_button')),
@@ -395,14 +405,10 @@ void main() {
         await tester.pumpAndSettle();
         expect(
           loggedOutIds,
-          containsAll([
-            'acc-chatgpt-work',
-            'acc-chatgpt-personal',
-            'acc-claude',
-            'acc-runninghub',
-          ]),
+          containsAll(['acc-chatgpt-work', 'acc-chatgpt-personal']),
         );
         expect(loggedOutIds, isNot(contains('acc-manual')));
+        expect(loggedOutIds, isNot(contains('acc-runninghub')));
         expect(find.text('已清除全部本机登录'), findsOneWidget);
       },
     );
@@ -410,12 +416,20 @@ void main() {
     testWidgets('shows error toast when clearing a login fails', (
       tester,
     ) async {
-      await pumpApp(
+      final c = await pumpApp(
         tester,
         location: '/settings/logins',
         readerBuilder: (store) =>
             _TrackingReaderService(store, failAccountIds: const {'acc-claude'}),
       );
+      final store = c.read(inMemoryStoreProvider);
+      final claudeIdx = store.accounts.indexWhere((a) => a.id == 'acc-claude');
+      store.accounts[claudeIdx] = store.accounts[claudeIdx].copyWith(
+        readStatus: ReadStatus.ok,
+        lastReadAt: testNow,
+      );
+      store.notify();
+      await tester.pumpAndSettle();
 
       await tester.scrollUntilVisible(
         find.byKey(const ValueKey('clear_login_acc-claude')),
@@ -428,10 +442,10 @@ void main() {
       expect(find.text('清除失败，请重试'), findsOneWidget);
     });
 
-    testWidgets('empty state when no readable accounts exist', (tester) async {
+    testWidgets('empty state when no connected logins exist', (tester) async {
       await pumpApp(tester, location: '/settings/logins', seed: false);
 
-      expect(find.text('还没有可清除的本机登录'), findsOneWidget);
+      expect(find.text('暂无已保存的登录'), findsOneWidget);
       expect(
         find.byKey(const ValueKey('clear_all_local_logins_button')),
         findsNothing,
@@ -452,13 +466,23 @@ void main() {
     }
 
     testWidgets('dark theme renders SavedLoginsPage cleanly', (tester) async {
-      await pumpApp(
+      final c = await pumpApp(
         tester,
         location: '/settings/logins',
         brightness: Brightness.dark,
       );
+      final store = c.read(inMemoryStoreProvider);
+      final workIdx = store.accounts.indexWhere(
+        (a) => a.id == 'acc-chatgpt-work',
+      );
+      store.accounts[workIdx] = store.accounts[workIdx].copyWith(
+        readStatus: ReadStatus.ok,
+        lastReadAt: testNow,
+      );
+      store.notify();
+      await tester.pumpAndSettle();
       expect(tester.takeException(), isNull);
-      expect(find.text('ChatGPT'), findsOneWidget);
+      expect(find.text('ChatGPT · 工作号'), findsOneWidget);
     });
   });
 }

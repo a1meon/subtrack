@@ -72,7 +72,7 @@ void main() {
     final c = await pumpApp(tester, location: '/settings/reminders');
     expect(find.text('提前 3 天'), findsOneWidget);
     expect(find.text('09:00'), findsOneWidget);
-    expect(find.text('每台设备都会各自提醒。提醒设置只对这台设备生效。'), findsOneWidget);
+    expect(find.text('提醒设置仅保存在当前设备。'), findsOneWidget);
     expect(find.text('接下来 14 天没有提醒'), findsOneWidget);
     final switches = find.byType(Switch);
     expect(tester.widget<Switch>(switches.at(0)).value, isTrue);

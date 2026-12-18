@@ -29,24 +29,22 @@ class AppTextStyles {
       color: color,
       leadingDistribution: TextLeadingDistribution.even,
     );
+    final isMobileScale = scale.display.fontSize >= 40;
     return AppTextStyles(
       display: s(scale.display).copyWith(
-        letterSpacing: -0.03 * scale.display.fontSize,
+        letterSpacing: isMobileScale ? -1.6 : -1.4,
         fontFeatures: const [FontFeature.tabularFigures()],
       ),
       largeTitle: s(scale.largeTitle)
-          .copyWith(letterSpacing: -0.025 * scale.largeTitle.fontSize),
-      title1: s(scale.title1)
-          .copyWith(letterSpacing: -0.02 * scale.title1.fontSize),
-      title2: s(scale.title2)
-          .copyWith(letterSpacing: -0.02 * scale.title2.fontSize),
-      headline: s(scale.headline)
-          .copyWith(letterSpacing: -0.01 * scale.headline.fontSize),
+          .copyWith(letterSpacing: isMobileScale ? -0.7 : -0.5),
+      title1: s(scale.title1).copyWith(letterSpacing: -0.4),
+      title2: s(scale.title2).copyWith(letterSpacing: -0.3),
+      headline: s(scale.headline).copyWith(letterSpacing: -0.15),
       body: s(scale.body),
       callout: s(scale.callout),
       subhead: s(scale.subhead),
-      footnote: s(scale.footnote),
-      caption: s(scale.caption),
+      footnote: s(scale.footnote).copyWith(letterSpacing: 0.1),
+      caption: s(scale.caption).copyWith(letterSpacing: 0.1),
     );
   }
 

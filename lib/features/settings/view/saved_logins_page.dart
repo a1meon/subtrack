@@ -317,12 +317,17 @@ class _SavedLoginsPageState extends ConsumerState<SavedLoginsPage> {
       return const Center(child: CircularProgressIndicator());
     }
 
-    final webGroups = <(Platform, List<Account>)>[
+    bool hasLocalWebSession(Account a) =>
+        a.readStatus == ReadStatus.ok ||
+        a.readStatus == ReadStatus.needsLogin ||
+        a.readStatus == ReadStatus.ruleError;
+
+    final webEntries = <(Platform, Account)>[
       for (final p in readablePlatforms)
-        if ((accountStates[p.id]?.value ?? const []).isNotEmpty)
-          (p, accountStates[p.id]!.value!),
+        for (final a in accountStates[p.id]?.value ?? const <Account>[])
+          if (hasLocalWebSession(a)) (p, a),
     ];
-    final allWebAccounts = [for (final (_, list) in webGroups) ...list];
+    final allWebAccounts = [for (final (_, a) in webEntries) a];
 
     final directPlatformAccounts = <(Platform, List<Account>)>[
       for (final p in directPlatforms)
@@ -345,7 +350,7 @@ class _SavedLoginsPageState extends ConsumerState<SavedLoginsPage> {
             final directEntries =
                 directSnap.data ?? const <_DirectSecretEntry>[];
             final allEmpty =
-                webGroups.isEmpty &&
+                webEntries.isEmpty &&
                 credentials.isEmpty &&
                 directEntries.isEmpty;
 
@@ -357,65 +362,52 @@ class _SavedLoginsPageState extends ConsumerState<SavedLoginsPage> {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
-                      const LocalOnlyBadge(
-                        filled: true,
-                        suffix: '不会上传云端，也不会同步到其他设备',
-                      ),
-                      SizedBox(height: t.space.s4),
                       if (allEmpty)
                         const EmptyState(
                           icon: Icons.lock_outline_rounded,
-                          title: '还没有可清除的本机登录',
-                          message: '网页登录会话、钥匙串自动填充密码与直连凭据（VPN 订阅链接 / API Key）均会统一展示在这里。',
+                          title: '暂无已保存的登录',
+                          message: '连接自动读取或配置直连凭据后将显示在这里。',
                         )
                       else ...[
                         // Section 1: WebView login sessions.
-                        if (webGroups.isNotEmpty) ...[
-                          const _SectionHeader(
+                        if (webEntries.isNotEmpty) ...[
+                          GroupedSection(
                             title: '网页登录会话',
-                            subtitle: '用于自动读取套餐的本机浏览器会话与 Cookie',
+                            dividerInset: 44,
+                            bottomSpacing: webEntries.length < 2,
+                            children: [
+                              for (final (platform, account) in webEntries)
+                                _SavedLoginRow(
+                                  platform: platform,
+                                  account: account,
+                                  today: today,
+                                  busy:
+                                      _clearingAll ||
+                                      _clearingIds.contains(account.id),
+                                  onClear: () =>
+                                      _clearAccount(platform, account),
+                                ),
+                            ],
                           ),
-                          SizedBox(height: t.space.s2),
-                          for (final (platform, accounts) in webGroups)
-                            GroupedSection(
-                              title: platform.name,
-                              children: [
-                                for (final account in accounts)
-                                  _SavedLoginRow(
-                                    platform: platform,
-                                    account: account,
-                                    today: today,
-                                    busy:
-                                        _clearingAll ||
-                                        _clearingIds.contains(account.id),
-                                    onClear: () =>
-                                        _clearAccount(platform, account),
-                                  ),
-                              ],
+                          if (webEntries.length >= 2)
+                            _ClearAllTextAction(
+                              buttonKey: const ValueKey(
+                                'clear_all_local_logins_button',
+                              ),
+                              label: '清除全部网页会话',
+                              loading: _clearingAll,
+                              onPressed: _clearingAll || _clearingIds.isNotEmpty
+                                  ? null
+                                  : () => _clearAll(allWebAccounts),
                             ),
-                          AppButton(
-                            key: const ValueKey(
-                              'clear_all_local_logins_button',
-                            ),
-                            label: '清除全部本机登录',
-                            variant: AppButtonVariant.destructive,
-                            loading: _clearingAll,
-                            expand: !t.isDesktop,
-                            onPressed: _clearingAll || _clearingIds.isNotEmpty
-                                ? null
-                                : () => _clearAll(allWebAccounts),
-                          ),
-                          SizedBox(height: t.space.s6),
                         ],
 
                         // Section 2: Keychain autofill credentials.
                         if (credentials.isNotEmpty) ...[
-                          const _SectionHeader(
-                            title: '本机钥匙串自动填充密码',
-                            subtitle: '仅存本机加密钥匙串，登录对应站点时可一键填入',
-                          ),
-                          SizedBox(height: t.space.s2),
                           GroupedSection(
+                            title: '钥匙串自动填充',
+                            dividerInset: 44,
+                            bottomSpacing: credentials.length < 2,
                             children: [
                               for (final meta in credentials)
                                 _SavedCredentialRow(
@@ -428,28 +420,27 @@ class _SavedLoginsPageState extends ConsumerState<SavedLoginsPage> {
                                 ),
                             ],
                           ),
-                          AppButton(
-                            key: const ValueKey('clear_all_credentials_button'),
-                            label: '清除全部自动填充密码',
-                            variant: AppButtonVariant.destructive,
-                            loading: _clearingAllCreds,
-                            expand: !t.isDesktop,
-                            onPressed:
-                                _clearingAllCreds || _deletingCredIds.isNotEmpty
-                                ? null
-                                : _clearAllCredentials,
-                          ),
-                          SizedBox(height: t.space.s6),
+                          if (credentials.length >= 2)
+                            _ClearAllTextAction(
+                              buttonKey: const ValueKey(
+                                'clear_all_credentials_button',
+                              ),
+                              label: '清除全部自动填充密码',
+                              loading: _clearingAllCreds,
+                              onPressed:
+                                  _clearingAllCreds ||
+                                      _deletingCredIds.isNotEmpty
+                                  ? null
+                                  : _clearAllCredentials,
+                            ),
                         ],
 
                         // Section 3: Direct-read secrets (VPN sub_url & API Key).
                         if (directEntries.isNotEmpty) ...[
-                          const _SectionHeader(
-                            title: '直连凭据（VPN 订阅链接 & API Key）',
-                            subtitle: '仅展示脱敏摘要，原始内容永不离开本机钥匙串',
-                          ),
-                          SizedBox(height: t.space.s2),
                           GroupedSection(
+                            title: '直连凭据',
+                            dividerInset: 44,
+                            bottomSpacing: directEntries.length < 2,
                             children: [
                               for (final entry in directEntries)
                                 _DirectSecretRow(
@@ -463,22 +454,23 @@ class _SavedLoginsPageState extends ConsumerState<SavedLoginsPage> {
                                 ),
                             ],
                           ),
-                          AppButton(
-                            key: const ValueKey(
-                              'clear_all_direct_secrets_button',
+                          if (directEntries.length >= 2)
+                            _ClearAllTextAction(
+                              buttonKey: const ValueKey(
+                                'clear_all_direct_secrets_button',
+                              ),
+                              label: '清除全部直连凭据',
+                              loading: _clearingAllDirect,
+                              onPressed:
+                                  _clearingAllDirect ||
+                                      _deletingDirectIds.isNotEmpty
+                                  ? null
+                                  : () => _clearAllDirectSecrets(directEntries),
                             ),
-                            label: '清除全部直连凭据',
-                            variant: AppButtonVariant.destructive,
-                            loading: _clearingAllDirect,
-                            expand: !t.isDesktop,
-                            onPressed:
-                                _clearingAllDirect ||
-                                    _deletingDirectIds.isNotEmpty
-                                ? null
-                                : () => _clearAllDirectSecrets(directEntries),
-                          ),
                         ],
                       ],
+                      SizedBox(height: t.space.s4),
+                      const LocalOnlyBadge(suffix: '网页会话、钥匙串密码与直连凭据不会上传云端'),
                     ],
                   ),
                 ),
@@ -491,23 +483,105 @@ class _SavedLoginsPageState extends ConsumerState<SavedLoginsPage> {
   }
 }
 
-class _SectionHeader extends StatelessWidget {
-  const _SectionHeader({required this.title, required this.subtitle});
+class _ClearAllTextAction extends StatelessWidget {
+  const _ClearAllTextAction({
+    required this.buttonKey,
+    required this.label,
+    required this.loading,
+    required this.onPressed,
+  });
 
-  final String title;
-  final String subtitle;
+  final Key buttonKey;
+  final String label;
+  final bool loading;
+  final VoidCallback? onPressed;
 
   @override
   Widget build(BuildContext context) {
     final t = context.tokens;
     final c = t.colors;
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Text(title, style: t.text.headline.copyWith(color: c.textPrimary)),
-        const SizedBox(height: 2),
-        Text(subtitle, style: t.text.footnote.copyWith(color: c.textTertiary)),
-      ],
+    return Padding(
+      padding: EdgeInsets.only(top: t.space.s2, bottom: t.space.s6),
+      child: Align(
+        alignment: AlignmentDirectional.centerStart,
+        child: TextButton(
+          key: buttonKey,
+          onPressed: loading ? null : onPressed,
+          style: TextButton.styleFrom(
+            foregroundColor: c.dangerFg,
+            padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 6),
+            minimumSize: const Size(0, 32),
+            tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+          ),
+          child: loading
+              ? SizedBox.square(
+                  dimension: 14,
+                  child: CircularProgressIndicator(
+                    strokeWidth: 2,
+                    color: c.dangerFg,
+                  ),
+                )
+              : Text(
+                  label,
+                  style: t.text.subhead.copyWith(
+                    color: c.dangerFg,
+                    fontWeight: FontWeight.w500,
+                  ),
+                ),
+        ),
+      ),
+    );
+  }
+}
+
+class _QuietRemoveAction extends StatelessWidget {
+  const _QuietRemoveAction({
+    super.key,
+    required this.label,
+    required this.busy,
+    required this.onPressed,
+  });
+
+  final String label;
+  final bool busy;
+  final VoidCallback onPressed;
+
+  @override
+  Widget build(BuildContext context) {
+    final t = context.tokens;
+    final c = t.colors;
+    return TextButton(
+      onPressed: busy ? null : onPressed,
+      style: ButtonStyle(
+        foregroundColor: WidgetStateProperty.resolveWith((states) {
+          if (states.contains(WidgetState.hovered) ||
+              states.contains(WidgetState.pressed)) {
+            return c.dangerFg;
+          }
+          return c.textSecondary;
+        }),
+        overlayColor: WidgetStatePropertyAll(c.dangerBg),
+        padding: const WidgetStatePropertyAll(
+          EdgeInsets.symmetric(horizontal: 8, vertical: 6),
+        ),
+        minimumSize: const WidgetStatePropertyAll(Size(0, 30)),
+        tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+      ),
+      child: busy
+          ? SizedBox.square(
+              dimension: 14,
+              child: CircularProgressIndicator(
+                strokeWidth: 2,
+                color: c.textSecondary,
+              ),
+            )
+          : Text(
+              label,
+              style: t.text.subhead.copyWith(
+                fontSize: 13,
+                fontWeight: FontWeight.w500,
+              ),
+            ),
     );
   }
 }
@@ -545,12 +619,9 @@ class _SavedLoginRow extends StatelessWidget {
   Widget build(BuildContext context) {
     final t = context.tokens;
     return ConstrainedBox(
-      constraints: BoxConstraints(minHeight: t.formRowHeight),
+      constraints: BoxConstraints(minHeight: t.isDesktop ? 44 : 52),
       child: Padding(
-        padding: EdgeInsets.symmetric(
-          horizontal: t.space.s4,
-          vertical: t.space.s2,
-        ),
+        padding: EdgeInsets.symmetric(vertical: t.space.s2),
         child: Row(
           children: [
             PlatformAvatar(platform: platform, size: 32),
@@ -559,24 +630,31 @@ class _SavedLoginRow extends StatelessWidget {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text(account.label, style: t.text.body),
-                  SizedBox(height: t.space.s1 / 2),
+                  Text(
+                    '${platform.name} · ${account.label}',
+                    style: t.text.headline,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                  const SizedBox(height: 2),
                   Text(
                     _subtitle(),
                     style: t.text.footnote.copyWith(
+                      fontSize: 12.5,
                       color: t.colors.textSecondary,
                     ),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
                   ),
                 ],
               ),
             ),
             SizedBox(width: t.space.s2),
-            AppButton(
+            _QuietRemoveAction(
               key: ValueKey('clear_login_${account.id}'),
               label: '清除',
-              variant: AppButtonVariant.text,
-              loading: busy,
-              onPressed: busy ? null : onClear,
+              busy: busy,
+              onPressed: onClear,
             ),
           ],
         ),
@@ -603,12 +681,9 @@ class _SavedCredentialRow extends StatelessWidget {
     final t = context.tokens;
     final c = t.colors;
     return ConstrainedBox(
-      constraints: BoxConstraints(minHeight: t.formRowHeight),
+      constraints: BoxConstraints(minHeight: t.isDesktop ? 44 : 52),
       child: Padding(
-        padding: EdgeInsets.symmetric(
-          horizontal: t.space.s4,
-          vertical: t.space.s2,
-        ),
+        padding: EdgeInsets.symmetric(vertical: t.space.s2),
         child: Row(
           children: [
             Container(
@@ -617,7 +692,6 @@ class _SavedCredentialRow extends StatelessWidget {
               decoration: BoxDecoration(
                 color: c.bgSubtle,
                 borderRadius: BorderRadius.circular(8),
-                border: Border.all(color: c.borderHairline),
               ),
               child: Icon(Icons.key_outlined, size: 16, color: c.textSecondary),
             ),
@@ -628,25 +702,29 @@ class _SavedCredentialRow extends StatelessWidget {
                 children: [
                   Text(
                     meta.username,
-                    style: t.text.body,
+                    style: t.text.headline,
+                    maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                   ),
-                  SizedBox(height: t.space.s1 / 2),
+                  const SizedBox(height: 2),
                   Text(
                     '${meta.origin} · •••••• · ${formatTimestamp(meta.updatedAt, today)}',
-                    style: t.text.footnote.copyWith(color: c.textSecondary),
+                    style: t.text.footnote.copyWith(
+                      fontSize: 12.5,
+                      color: c.textSecondary,
+                    ),
+                    maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                   ),
                 ],
               ),
             ),
             SizedBox(width: t.space.s2),
-            AppButton(
+            _QuietRemoveAction(
               key: ValueKey('delete_credential_${meta.id}'),
               label: '删除',
-              variant: AppButtonVariant.text,
-              loading: busy,
-              onPressed: busy ? null : onDelete,
+              busy: busy,
+              onPressed: onDelete,
             ),
           ],
         ),
@@ -671,12 +749,9 @@ class _DirectSecretRow extends StatelessWidget {
     final t = context.tokens;
     final c = t.colors;
     return ConstrainedBox(
-      constraints: BoxConstraints(minHeight: t.formRowHeight),
+      constraints: BoxConstraints(minHeight: t.isDesktop ? 44 : 52),
       child: Padding(
-        padding: EdgeInsets.symmetric(
-          horizontal: t.space.s4,
-          vertical: t.space.s2,
-        ),
+        padding: EdgeInsets.symmetric(vertical: t.space.s2),
         child: Row(
           children: [
             PlatformAvatar(platform: entry.platform, size: 32),
@@ -687,25 +762,29 @@ class _DirectSecretRow extends StatelessWidget {
                 children: [
                   Text(
                     '${entry.platform.name} · ${entry.account.label}',
-                    style: t.text.body,
+                    style: t.text.headline,
+                    maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                   ),
-                  SizedBox(height: t.space.s1 / 2),
+                  const SizedBox(height: 2),
                   Text(
                     '${readChannelLabel(entry.channel)} · ${entry.maskedSummary}',
-                    style: t.text.footnote.copyWith(color: c.textSecondary),
+                    style: t.text.footnote.copyWith(
+                      fontSize: 12.5,
+                      color: c.textSecondary,
+                    ),
+                    maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                   ),
                 ],
               ),
             ),
             SizedBox(width: t.space.s2),
-            AppButton(
+            _QuietRemoveAction(
               key: ValueKey('delete_direct_secret_${entry.account.id}'),
               label: '清除',
-              variant: AppButtonVariant.text,
-              loading: busy,
-              onPressed: busy ? null : onDelete,
+              busy: busy,
+              onPressed: onDelete,
             ),
           ],
         ),

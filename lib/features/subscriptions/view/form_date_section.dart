@@ -57,11 +57,11 @@ class FormDateSection extends ConsumerWidget {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         GroupedSection(
-          title: '日期',
+          title: '日期与续费',
           bottomSpacing: false,
           children: [
             FormRow(
-              label: '不限时（无固定到期日）',
+              label: '不限时',
               trailing: Switch.adaptive(
                 key: const ValueKey('form_no_expiry_switch'),
                 value: m.noExpiry,
@@ -74,15 +74,12 @@ class FormDateSection extends ConsumerWidget {
             ),
             if (!m.noExpiry) ...[
               Padding(
-                padding: EdgeInsets.symmetric(
-                  horizontal: t.space.s4,
-                  vertical: t.space.s2,
-                ),
+                padding: EdgeInsets.symmetric(vertical: t.space.s2),
                 child: AppSegmented<DateMode>(
                   semanticLabel: '日期类型',
                   segments: const [
-                    (DateMode.start, '我知道开始日期'),
-                    (DateMode.due, '我知道到期日'),
+                    (DateMode.start, '开始日期'),
+                    (DateMode.due, '到期日'),
                   ],
                   selected: m.dateMode,
                   onChanged: (v) {
@@ -115,21 +112,10 @@ class FormDateSection extends ConsumerWidget {
             ],
           ],
         ),
-        Padding(
-          padding: EdgeInsets.fromLTRB(t.space.s1, t.space.s2, t.space.s1, 0),
-          child: Text(
-            m.noExpiry
-                ? '适用于按量流量包或预付费 API 余额，首页将显示「不限时」，不触发到期告警。'
-                : (m.autoRenew
-                      ? '到期后按周期自动往后推算。'
-                      : '关闭后到期不再往后推算，变为「已过期」。到期前照常提醒。'),
-            style: t.text.footnote.copyWith(color: t.colors.textSecondary),
-          ),
-        ),
         SpringExpander(
           expanded: !m.noExpiry,
           child: Padding(
-            padding: EdgeInsets.only(top: t.space.s3),
+            padding: EdgeInsets.only(top: t.space.s1),
             child: DuePreviewCard(
               preview: preview,
               today: today,

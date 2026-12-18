@@ -10,6 +10,7 @@ import 'package:subtrack/domain/entities/account.dart';
 import 'package:subtrack/domain/entities/platform.dart';
 import 'package:subtrack/domain/entities/platform_category.dart';
 import 'package:subtrack/domain/entities/read_channel.dart';
+import 'package:subtrack/domain/entities/read_status.dart';
 import 'package:subtrack/domain/services/fixed_clock.dart';
 import 'package:subtrack/features/settings/view/app_update_dialog.dart';
 import 'package:subtrack/shared/quota_format.dart';
@@ -26,6 +27,11 @@ void main() {
           origin: 'https://chatgpt.com',
           username: 'alice@example.com',
           password: 'PlaintextPasswordNeverShown!',
+        );
+        await credVault.saveOrUpdate(
+          origin: 'https://claude.ai',
+          username: 'bob@example.com',
+          password: 'SecondSecretNeverShown!',
         );
         final directVault = InMemoryDirectSecretVault();
         const rawVpnUrl =
@@ -88,6 +94,13 @@ void main() {
           channel: ReadChannel.apiKey.wireValue,
           secret: rawApiKey,
         );
+        final claudeIdx = store.accounts.indexWhere(
+          (a) => a.id == 'acc-claude',
+        );
+        store.accounts[claudeIdx] = store.accounts[claudeIdx].copyWith(
+          readStatus: ReadStatus.ok,
+          lastReadAt: testNow,
+        );
         store.notify();
         await tester.pumpAndSettle();
 
@@ -95,8 +108,8 @@ void main() {
         expect(find.text('网页登录会话'), findsOneWidget);
 
         // Section 2: Keychain autofill passwords (masked)
-        await tester.scrollUntilVisible(find.text('本机钥匙串自动填充密码'), 200);
-        expect(find.text('本机钥匙串自动填充密码'), findsOneWidget);
+        await tester.scrollUntilVisible(find.text('钥匙串自动填充'), 200);
+        expect(find.text('钥匙串自动填充'), findsOneWidget);
         expect(find.text('alice@example.com'), findsOneWidget);
         expect(
           find.textContaining('PlaintextPasswordNeverShown!'),
@@ -104,11 +117,8 @@ void main() {
         );
 
         // Section 3: Direct secrets (strictly masked)
-        await tester.scrollUntilVisible(
-          find.text('直连凭据（VPN 订阅链接 & API Key）'),
-          200,
-        );
-        expect(find.text('直连凭据（VPN 订阅链接 & API Key）'), findsOneWidget);
+        await tester.scrollUntilVisible(find.text('直连凭据'), 200);
+        expect(find.text('直连凭据'), findsOneWidget);
         expect(
           find.textContaining(
             maskSecretSummary(rawVpnUrl, channel: ReadChannel.subUrl),

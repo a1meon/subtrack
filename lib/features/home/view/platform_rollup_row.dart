@@ -48,12 +48,16 @@ class PlatformRollupRow extends StatelessWidget {
       excludeSemantics: true,
       child: InkWell(
         onTap: onTap,
+        borderRadius: BorderRadius.circular(10),
         hoverColor: t.colors.bgHover,
         child: Container(
-          color: selected ? t.colors.bgSelected : null,
+          decoration: BoxDecoration(
+            color: selected ? t.colors.bgSelected : null,
+            borderRadius: BorderRadius.circular(10),
+          ),
           constraints: BoxConstraints(minHeight: t.isDesktop ? 56 : 64),
           padding: EdgeInsets.symmetric(
-            horizontal: t.space.s4,
+            horizontal: t.isDesktop ? t.space.s2 : 0,
             vertical: t.space.s2,
           ),
           child: Row(

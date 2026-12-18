@@ -109,19 +109,22 @@ class _HomeCompactState extends ConsumerState<HomeCompact> {
                 t.space.s4,
                 0,
                 t.space.s4,
-                t.space.s3,
+                t.space.s2,
               ),
               sliver: SliverToBoxAdapter(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.baseline,
+                  textBaseline: TextBaseline.alphabetic,
                   children: [
                     Semantics(
                       header: true,
                       child: Text('订阅', style: t.text.largeTitle),
                     ),
-                    SizedBox(height: t.space.s1),
-                    SyncStatusText(
-                      onTap: () => context.push(Routes.syncSettings),
+                    const Spacer(),
+                    Flexible(
+                      child: SyncStatusText(
+                        onTap: () => context.push(Routes.syncSettings),
+                      ),
                     ),
                   ],
                 ),

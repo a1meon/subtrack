@@ -21,12 +21,12 @@ class LocalOnlyBadge extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final t = context.tokens;
-    final color = filled ? t.colors.textSecondary : t.colors.textTertiary;
+    final color = t.colors.textTertiary;
     final style = t.text.footnote.copyWith(color: color);
     final content = Row(
       children: [
-        Icon(Icons.lock_rounded, size: 13, color: color),
-        SizedBox(width: t.space.s1),
+        Icon(Icons.lock_rounded, size: 12.5, color: color),
+        SizedBox(width: t.space.s1 + 1),
         Expanded(
           child: Text(
             suffix == null ? '登录信息仅存本机' : '登录信息仅存本机 · $suffix',
@@ -39,24 +39,12 @@ class LocalOnlyBadge extends StatelessWidget {
       button: true,
       hint: '查看说明',
       child: InkWell(
-        borderRadius: BorderRadius.circular(t.radius.sm),
+        borderRadius: BorderRadius.circular(t.radius.xs),
         onTap: () => _explain(context),
-        child: filled
-            ? Container(
-                padding: EdgeInsets.symmetric(
-                  horizontal: t.space.s3,
-                  vertical: t.space.s2 + 2,
-                ),
-                decoration: BoxDecoration(
-                  color: t.colors.accentSoft,
-                  borderRadius: BorderRadius.circular(t.radius.sm),
-                ),
-                child: content,
-              )
-            : Padding(
-                padding: EdgeInsets.symmetric(vertical: t.space.s1),
-                child: content,
-              ),
+        child: Padding(
+          padding: EdgeInsets.symmetric(vertical: t.space.s1),
+          child: content,
+        ),
       ),
     );
   }

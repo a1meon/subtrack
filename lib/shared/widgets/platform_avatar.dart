@@ -36,22 +36,7 @@ class PlatformAvatar extends StatelessWidget {
       width: size,
       height: size,
       alignment: Alignment.center,
-      decoration: BoxDecoration(
-        color: c.bgSubtle,
-        borderRadius: radius,
-        border: Border.all(color: c.borderHairline),
-      ),
-      foregroundDecoration: t.isDark
-          ? BoxDecoration(
-              borderRadius: radius,
-              gradient: LinearGradient(
-                begin: Alignment.topCenter,
-                end: Alignment.bottomCenter,
-                colors: [c.borderSpecular, const Color(0x00FFFFFF)],
-                stops: const [0.0, 0.14],
-              ),
-            )
-          : null,
+      decoration: BoxDecoration(color: c.bgSubtle, borderRadius: radius),
       child: Text(
         text,
         maxLines: 1,
@@ -83,7 +68,7 @@ class PlatformAvatar extends StatelessWidget {
               decoration: BoxDecoration(
                 color: c.textPrimary,
                 borderRadius: BorderRadius.circular(t.radius.full),
-                border: Border.all(color: c.bgSurface, width: 1.5),
+                border: Border.all(color: c.bgCanvas, width: 1.5),
               ),
               alignment: Alignment.center,
               child: Text(
@@ -92,7 +77,7 @@ class PlatformAvatar extends StatelessWidget {
                 style: TextStyle(
                   fontSize: 9,
                   fontWeight: FontWeight.w700,
-                  color: c.bgSurface,
+                  color: c.bgCanvas,
                   fontFeatures: const [FontFeature.tabularFigures()],
                 ),
               ),

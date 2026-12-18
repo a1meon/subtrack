@@ -6,7 +6,6 @@ import '../../../app/theme/app_tokens.dart';
 import '../../../domain/entities/subscription_view.dart';
 import '../../../shared/format.dart';
 import '../../../shared/widgets/app_button.dart';
-import '../../../shared/widgets/app_card.dart';
 import '../../../shared/widgets/empty_state.dart';
 import '../../../shared/widgets/staggered_entrance.dart';
 import '../home_category_filter.dart';
@@ -109,25 +108,24 @@ class _HomeGroupsState extends ConsumerState<HomeGroups> {
 
     if (widget.scope case HomeScopeFilter(filter: HomeFilter.byPlatform)) {
       final rollups = rollupByPlatform(shown);
-      return AppCard(
-        child: Column(
-          children: [
-            for (var i = 0; i < rollups.length; i++) ...[
-              if (i > 0) _inset(context),
-              StaggeredEntrance(
-                index: i,
-                generationId: _generationId,
-                itemKey: 'rollup:${rollups[i].platform.id}',
-                registry: _registry,
-                child: PlatformRollupRow(
-                  rollup: rollups[i],
-                  onTap: () =>
-                      widget.actions.openPlatform(rollups[i].platform.id),
-                ),
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          for (var i = 0; i < rollups.length; i++) ...[
+            if (i > 0) _inset(context),
+            StaggeredEntrance(
+              index: i,
+              generationId: _generationId,
+              itemKey: 'rollup:${rollups[i].platform.id}',
+              registry: _registry,
+              child: PlatformRollupRow(
+                rollup: rollups[i],
+                onTap: () =>
+                    widget.actions.openPlatform(rollups[i].platform.id),
               ),
-            ],
+            ),
           ],
-        ),
+        ],
       );
     }
 
@@ -176,7 +174,10 @@ class _HomeGroupsState extends ConsumerState<HomeGroups> {
   static Widget _inset(BuildContext context) {
     final t = context.tokens;
     return Padding(
-      padding: EdgeInsets.only(left: t.isDesktop ? 60 : 64),
+      padding: EdgeInsets.only(
+        left: t.isDesktop ? 52 : 48,
+        right: t.isDesktop ? t.space.s2 : 0,
+      ),
       child: const Divider(),
     );
   }
@@ -218,18 +219,24 @@ class _Group extends StatelessWidget {
       fontWeight: FontWeight.w500,
     );
     final header = Padding(
-      padding: EdgeInsets.fromLTRB(t.space.s1, 0, t.space.s1, t.space.s2),
+      padding: EdgeInsets.only(bottom: t.space.s1),
       child: Row(
         children: [
           Expanded(child: Text(group.kind.title, style: style)),
-          Text('${group.views.length}', style: style),
+          Text(
+            '${group.views.length}',
+            style: t.text.footnote.tabular.copyWith(
+              color: t.colors.textTertiary,
+              fontWeight: FontWeight.w500,
+            ),
+          ),
           if (onToggle != null)
             Icon(
               collapsed
                   ? Icons.chevron_right_rounded
                   : Icons.expand_more_rounded,
               size: 16,
-              color: style.color,
+              color: t.colors.textTertiary,
             ),
         ],
       ),
@@ -254,37 +261,36 @@ class _Group extends StatelessWidget {
             alignment: Alignment.topCenter,
             child: collapsed
                 ? const SizedBox(width: double.infinity)
-                : AppCard(
-                    child: Column(
-                      children: [
-                        for (var i = 0; i < group.views.length; i++) ...[
-                          if (i > 0) _HomeGroupDivider(),
-                          StaggeredEntrance(
-                            index: startIndex + i,
-                            generationId: generationId,
-                            itemKey: group.views[i].subscription.id,
-                            registry: registry,
-                            child: SubscriptionRow(
-                              key: ValueKey(group.views[i].subscription.id),
-                              view: group.views[i],
-                              selected:
-                                  group.views[i].subscription.id == selectedId,
-                              expanded:
-                                  group.views[i].subscription.id == expandedId,
-                              onToggleExpand: onToggleExpand == null
-                                  ? null
-                                  : () => onToggleExpand!(
-                                      group.views[i].subscription.id,
-                                    ),
-                              onOpen: () =>
-                                  actions.openSubscription(group.views[i]),
-                              onEdit: () =>
-                                  actions.editSubscription(group.views[i]),
-                            ),
+                : Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      for (var i = 0; i < group.views.length; i++) ...[
+                        if (i > 0) _HomeGroupDivider(),
+                        StaggeredEntrance(
+                          index: startIndex + i,
+                          generationId: generationId,
+                          itemKey: group.views[i].subscription.id,
+                          registry: registry,
+                          child: SubscriptionRow(
+                            key: ValueKey(group.views[i].subscription.id),
+                            view: group.views[i],
+                            selected:
+                                group.views[i].subscription.id == selectedId,
+                            expanded:
+                                group.views[i].subscription.id == expandedId,
+                            onToggleExpand: onToggleExpand == null
+                                ? null
+                                : () => onToggleExpand!(
+                                    group.views[i].subscription.id,
+                                  ),
+                            onOpen: () =>
+                                actions.openSubscription(group.views[i]),
+                            onEdit: () =>
+                                actions.editSubscription(group.views[i]),
                           ),
-                        ],
+                        ),
                       ],
-                    ),
+                    ],
                   ),
           ),
         ],
@@ -298,7 +304,10 @@ class _HomeGroupDivider extends StatelessWidget {
   Widget build(BuildContext context) {
     final t = context.tokens;
     return Padding(
-      padding: EdgeInsets.only(left: t.isDesktop ? 60 : 64, right: t.space.s4),
+      padding: EdgeInsets.only(
+        left: t.isDesktop ? 52 : 48,
+        right: t.isDesktop ? t.space.s2 : 0,
+      ),
       child: const Divider(),
     );
   }

@@ -424,16 +424,16 @@ void main() {
 
       expect(find.text('云同步'), findsOneWidget);
       expect(find.text('同步失败'), findsOneWidget);
+
+      await tester.tap(find.text('云同步'));
+      await tester.pumpAndSettle();
+      expect(find.byType(SyncAccountPage), findsOneWidget);
       expect(find.text('alice@example.com'), findsOneWidget);
       expect(find.text('重试同步'), findsOneWidget);
 
       await tester.tap(find.text('重试同步'));
       await tester.pumpAndSettle();
-      expect(find.text('刚刚同步'), findsOneWidget);
-
-      await tester.tap(find.text('云同步'));
-      await tester.pumpAndSettle();
-      expect(find.byType(SyncAccountPage), findsOneWidget);
+      expect(find.text('已同步'), findsWidgets);
     });
 
     testWidgets('Home displays offline banner and error retry banner', (

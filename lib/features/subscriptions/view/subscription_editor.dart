@@ -10,7 +10,6 @@ import '../../../app/theme/app_tokens.dart';
 import '../../../domain/entities/platform.dart';
 import '../../../domain/entities/subscription_view.dart';
 import '../../../shared/quota_format.dart';
-import '../../../shared/widgets/app_button.dart';
 import '../../../shared/widgets/confirm_dialog.dart';
 import '../../../shared/widgets/empty_state.dart';
 import '../../accounts/accounts_controller.dart';
@@ -236,28 +235,36 @@ class _SubscriptionEditorState extends ConsumerState<SubscriptionEditor> {
                 ? null
                 : () => setState(() => _setStep(_Step.platform)),
           ),
-          if (_isEdit)
-            AppButton(
-              label: '删除订阅',
-              variant: AppButtonVariant.text,
-              onPressed: () async {
-                final v = _editing(views);
-                if (v == null) return;
-                final deleted = await confirmAndDeleteSubscription(
-                  context,
-                  ref,
-                  v,
-                );
-                if (deleted && context.mounted) {
-                  _dirty = false;
-                  _close();
-                }
-              },
+          if (_isEdit && t.isDesktop)
+            Align(
+              alignment: AlignmentDirectional.centerStart,
+              child: TextButton(
+                onPressed: () async {
+                  final v = _editing(views);
+                  if (v == null) return;
+                  final deleted = await confirmAndDeleteSubscription(
+                    context,
+                    ref,
+                    v,
+                  );
+                  if (deleted && context.mounted) {
+                    _dirty = false;
+                    _close();
+                  }
+                },
+                style: TextButton.styleFrom(foregroundColor: t.colors.dangerFg),
+                child: const Text('删除订阅'),
+              ),
             ),
         ],
       );
     }
 
+    final showMobileStickyCta =
+        !t.isDesktop &&
+        _step == _Step.form &&
+        model != null &&
+        platform != null;
     final currentKey = ValueKey(_step);
 
     return CallbackShortcuts(
@@ -293,9 +300,11 @@ class _SubscriptionEditorState extends ConsumerState<SubscriptionEditor> {
                 child: SingleChildScrollView(
                   padding: EdgeInsets.fromLTRB(
                     t.space.s4,
-                    t.space.s2,
+                    t.space.s3,
                     t.space.s4,
-                    t.space.s6 + MediaQuery.paddingOf(context).bottom,
+                    showMobileStickyCta
+                        ? t.space.s4
+                        : t.space.s6 + MediaQuery.paddingOf(context).bottom,
                   ),
                   child: AnimatedSwitcher(
                     duration: reduced ? AppMotionV2.reduced : AppMotionV2.step,
@@ -328,6 +337,93 @@ class _SubscriptionEditorState extends ConsumerState<SubscriptionEditor> {
                   ),
                 ),
               ),
+              if (showMobileStickyCta)
+                Container(
+                  padding: EdgeInsets.fromLTRB(
+                    t.space.s4,
+                    t.space.s3,
+                    t.space.s4,
+                    t.space.s3 + MediaQuery.paddingOf(context).bottom,
+                  ),
+                  decoration: BoxDecoration(
+                    color: t.colors.bgCanvas,
+                    border: Border(
+                      top: BorderSide(color: t.colors.borderHairline),
+                    ),
+                  ),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      SizedBox(
+                        height: 48,
+                        child: FilledButton(
+                          key: const ValueKey('editor_mobile_save_button'),
+                          onPressed: canSave && !_saving
+                              ? () => _save(platform)
+                              : null,
+                          style: FilledButton.styleFrom(
+                            backgroundColor: t.colors.accent,
+                            foregroundColor: t.colors.textOnAccent,
+                            disabledBackgroundColor: t.colors.accent.withValues(
+                              alpha: 0.35,
+                            ),
+                            disabledForegroundColor: t.colors.textOnAccent,
+                            shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(12),
+                            ),
+                            textStyle: t.text.body.copyWith(
+                              fontSize: 15.5,
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                          child: _saving
+                              ? SizedBox.square(
+                                  dimension: 18,
+                                  child: CircularProgressIndicator(
+                                    strokeWidth: 2,
+                                    color: t.colors.textOnAccent,
+                                  ),
+                                )
+                              : const Text('保存订阅'),
+                        ),
+                      ),
+                      if (_isEdit) ...[
+                        const SizedBox(height: 6),
+                        Center(
+                          child: TextButton(
+                            onPressed: () async {
+                              final v = _editing(views);
+                              if (v == null) return;
+                              final deleted =
+                                  await confirmAndDeleteSubscription(
+                                    context,
+                                    ref,
+                                    v,
+                                  );
+                              if (deleted && context.mounted) {
+                                _dirty = false;
+                                _close();
+                              }
+                            },
+                            style: TextButton.styleFrom(
+                              foregroundColor: t.colors.dangerFg,
+                              minimumSize: const Size(0, 34),
+                              tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                            ),
+                            child: Text(
+                              '删除订阅',
+                              style: t.text.subhead.copyWith(
+                                color: t.colors.dangerFg,
+                                fontWeight: FontWeight.w500,
+                              ),
+                            ),
+                          ),
+                        ),
+                      ],
+                    ],
+                  ),
+                ),
             ],
           ),
         ),

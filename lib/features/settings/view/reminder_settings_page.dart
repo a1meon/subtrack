@@ -26,7 +26,7 @@ class ReminderSettingsPage extends ConsumerWidget {
     final t = context.tokens;
     final settings = ref.watch(reminderSettingsProvider);
     return Scaffold(
-      appBar: AppBar(title: const Text('提醒')),
+      appBar: AppBar(title: const Text('到期提醒')),
       body: switch (settings) {
         AsyncValue(:final value?) => _Body(settings: value),
         AsyncError() => EmptyState(
@@ -87,6 +87,7 @@ class _Body extends ConsumerWidget {
       padding: EdgeInsets.all(t.isDesktop ? t.space.s6 : t.space.s4),
       children: [
         ContentWidth(
+          maxWidth: t.isDesktop ? 560 : null,
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
@@ -103,7 +104,7 @@ class _Body extends ConsumerWidget {
               ],
               GroupedSection(
                 title: '提前提醒',
-                footer: '每台设备都会各自提醒。提醒设置只对这台设备生效。',
+                footer: '提醒设置仅保存在当前设备。',
                 children: [
                   offset(3, '提前 3 天'),
                   offset(1, '提前 1 天'),
@@ -136,7 +137,6 @@ class _Body extends ConsumerWidget {
                 ],
               ),
               GroupedSection(
-                footer: '关闭了自动续费的订阅照常提醒，方便你决定是否手动续费。',
                 children: [
                   FormRow(
                     label: '已暂停的订阅不提醒',
@@ -149,7 +149,6 @@ class _Body extends ConsumerWidget {
                 ],
               ),
               GroupedSection(
-                footer: '5 秒后会弹出一条示例通知。',
                 children: [
                   FormRow(
                     label: '发送一条测试通知',

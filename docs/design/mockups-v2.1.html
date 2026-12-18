@@ -1,0 +1,1881 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="light">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>SubTrack V2.1 — Editorial & Frameless Craft 交互示意稿</title>
+<style>
+  :root {
+    --font-sans: -apple-system, BlinkMacSystemFont, "SF Pro Text", "SF Pro Display", "PingFang SC", "Hiragino Sans GB", "Helvetica Neue", sans-serif;
+    --font-display: -apple-system, BlinkMacSystemFont, "SF Pro Display", "PingFang SC", sans-serif;
+    --ease: cubic-bezier(0.22, 1, 0.36, 1);
+  }
+
+  /* ─── Editorial Paper (Light) ─── */
+  [data-theme="light"] {
+    --studio-bg: #EDEDF0;
+    --studio-bar: rgba(255, 255, 255, 0.86);
+    --studio-border: rgba(17, 17, 19, 0.08);
+    --device-bezel: #18181B;
+    --device-shadow: 0 28px 80px -20px rgba(17, 17, 19, 0.18), 0 4px 16px -4px rgba(17, 17, 19, 0.08);
+
+    --bg-canvas: #FFFFFF;
+    --bg-sidebar: #F6F6F7;
+    --bg-surface: #FFFFFF;
+    --bg-subtle: #F3F3F5;
+    --bg-thumb: #FFFFFF;
+    --bg-hover: rgba(17, 17, 19, 0.035);
+    --bg-selected: #F3F3F5;
+
+    --border-hairline: #EFEFF1;
+    --border-pane: #ECECEE;
+    --border-default: #E4E4E7;
+    --border-strong: #D4D4D8;
+
+    --text-primary: #111113;
+    --text-secondary: #6B6B74;
+    --text-tertiary: #9E9EA7;
+    --text-on-accent: #FFFFFF;
+
+    --accent: #111113;
+    --accent-pressed: #27272A;
+
+    --danger-dot: #E5484D;
+    --danger-fg: #DC2626;
+    --danger-bg: #FEF2F2;
+    --warning-fg: #B45309;
+    --ok-fg: #15803D;
+
+    --vpn-track: #EBEBEF;
+    --vpn-fill: #27272A;
+
+    --thumb-shadow: 0 1px 3px rgba(0, 0, 0, 0.07), 0 0.5px 1px rgba(0, 0, 0, 0.04);
+    --switch-off: #E4E4E7;
+    --switch-on: #111113;
+    --switch-knob: #FFFFFF;
+    --sheet-scrim: rgba(17, 17, 19, 0.18);
+  }
+
+  /* ─── Quiet Obsidian (Dark) ─── */
+  [data-theme="dark"] {
+    --studio-bg: #050506;
+    --studio-bar: rgba(16, 16, 19, 0.86);
+    --studio-border: rgba(255, 255, 255, 0.08);
+    --device-bezel: #27272D;
+    --device-shadow: 0 32px 96px -18px rgba(0, 0, 0, 0.75), 0 0 0 1px rgba(255, 255, 255, 0.07);
+
+    --bg-canvas: #0A0A0C;
+    --bg-sidebar: #0F0F12;
+    --bg-surface: #131317;
+    --bg-subtle: #16161A;
+    --bg-thumb: #25252C;
+    --bg-hover: rgba(255, 255, 255, 0.04);
+    --bg-selected: #16161A;
+
+    --border-hairline: rgba(255, 255, 255, 0.06);
+    --border-pane: rgba(255, 255, 255, 0.07);
+    --border-default: rgba(255, 255, 255, 0.10);
+    --border-strong: rgba(255, 255, 255, 0.18);
+
+    --text-primary: #F4F4F6;
+    --text-secondary: #94949E;
+    --text-tertiary: #5C5C66;
+    --text-on-accent: #0A0A0C;
+
+    --accent: #F4F4F6;
+    --accent-pressed: #E4E4E8;
+
+    --danger-dot: #FF6166;
+    --danger-fg: #F87171;
+    --danger-bg: rgba(248, 113, 113, 0.12);
+    --warning-fg: #F5A623;
+    --ok-fg: #4ADE80;
+
+    --vpn-track: rgba(255, 255, 255, 0.09);
+    --vpn-fill: #D4D4D8;
+
+    --thumb-shadow: 0 1px 3px rgba(0, 0, 0, 0.35);
+    --switch-off: #27272E;
+    --switch-on: #F4F4F6;
+    --switch-knob: #0A0A0C;
+    --sheet-scrim: rgba(0, 0, 0, 0.55);
+  }
+
+  * { box-sizing: border-box; -webkit-font-smoothing: antialiased; -moz-osx-font-smoothing: grayscale; }
+  html, body {
+    margin: 0; padding: 0;
+    font-family: var(--font-sans);
+    background: var(--studio-bg);
+    color: var(--text-primary);
+    transition: background 240ms var(--ease), color 240ms var(--ease);
+    min-height: 100vh;
+  }
+  .tabular { font-variant-numeric: tabular-nums; }
+  button { font-family: inherit; border: none; background: none; color: inherit; cursor: pointer; padding: 0; }
+  input { font-family: inherit; }
+
+  /* ─── Studio Control Bar ─── */
+  .studio-bar {
+    position: sticky; top: 0; z-index: 100;
+    display: flex; align-items: center; justify-content: space-between; gap: 16px;
+    padding: 12px 24px;
+    background: var(--studio-bar);
+    backdrop-filter: blur(18px); -webkit-backdrop-filter: blur(18px);
+    border-bottom: 1px solid var(--studio-border);
+    flex-wrap: wrap;
+  }
+  .studio-brand {
+    display: flex; align-items: center; gap: 10px;
+    font-size: 13px; font-weight: 600; letter-spacing: -0.01em;
+    color: var(--text-primary);
+  }
+  .studio-pill-tag {
+    font-size: 11px; font-weight: 500;
+    padding: 2px 7px; border-radius: 6px;
+    background: var(--bg-subtle); color: var(--text-secondary);
+  }
+  .studio-nav {
+    display: flex; align-items: center; gap: 4px;
+    background: var(--bg-subtle); padding: 3px; border-radius: 10px;
+    overflow-x: auto; max-width: 100%;
+  }
+  .studio-tab {
+    padding: 6px 12px; border-radius: 7px;
+    font-size: 12.5px; font-weight: 500; white-space: nowrap;
+    color: var(--text-secondary);
+    transition: all 180ms var(--ease);
+  }
+  .studio-tab:hover { color: var(--text-primary); }
+  .studio-tab.active {
+    background: var(--bg-thumb); color: var(--text-primary);
+    box-shadow: var(--thumb-shadow);
+  }
+  .theme-switch {
+    display: flex; align-items: center; gap: 2px;
+    background: var(--bg-subtle); padding: 3px; border-radius: 9px;
+  }
+  .theme-btn {
+    padding: 5px 11px; border-radius: 6.5px;
+    font-size: 12px; font-weight: 500; color: var(--text-secondary);
+    display: flex; align-items: center; gap: 5px;
+    transition: all 180ms var(--ease);
+  }
+  .theme-btn.active {
+    background: var(--bg-thumb); color: var(--text-primary);
+    box-shadow: var(--thumb-shadow);
+  }
+
+  /* ─── Stage ─── */
+  .stage {
+    display: flex; flex-direction: column; align-items: center;
+    padding: 28px 20px 56px;
+    gap: 18px;
+  }
+  .view-panel { display: none; width: 100%; flex-direction: column; align-items: center; gap: 16px; }
+  .view-panel.active { display: flex; }
+
+  .view-caption {
+    font-size: 12px; color: var(--text-secondary);
+    display: flex; align-items: center; gap: 10px; flex-wrap: wrap; justify-content: center;
+  }
+  .sub-toggle {
+    display: inline-flex; gap: 2px; background: var(--bg-subtle);
+    padding: 2px; border-radius: 8px;
+  }
+  .sub-toggle button {
+    padding: 4px 10px; border-radius: 6px; font-size: 11.5px; font-weight: 500;
+    color: var(--text-secondary); transition: all 160ms var(--ease);
+  }
+  .sub-toggle button.active {
+    background: var(--bg-thumb); color: var(--text-primary); box-shadow: var(--thumb-shadow);
+  }
+
+  /* ─── iPhone 16 Pro Frame (393 x 852 logical) ─── */
+  .ios-frame {
+    width: 393px; height: 852px;
+    background: var(--bg-canvas);
+    border-radius: 50px;
+    box-shadow: var(--device-shadow);
+    border: 8px solid var(--device-bezel);
+    overflow: hidden;
+    display: flex; flex-direction: column;
+    position: relative;
+    transition: background 240ms var(--ease);
+  }
+  .ios-statusbar {
+    height: 54px; padding: 14px 28px 0;
+    display: flex; align-items: center; justify-content: space-between;
+    font-size: 15px; font-weight: 600; color: var(--text-primary);
+    flex-shrink: 0; position: relative;
+  }
+  .dynamic-island {
+    position: absolute; left: 50%; top: 11px; transform: translateX(-50%);
+    width: 120px; height: 34px; border-radius: 20px;
+    background: #000000;
+  }
+  .ios-status-icons { display: flex; align-items: center; gap: 6px; }
+  .ios-home-ind {
+    position: absolute; bottom: 8px; left: 50%; transform: translateX(-50%);
+    width: 134px; height: 5px; border-radius: 99px;
+    background: var(--text-primary); opacity: 0.22; pointer-events: none; z-index: 20;
+  }
+  .ios-scroll {
+    flex: 1; overflow-y: auto; overflow-x: hidden;
+    scrollbar-width: none;
+  }
+  .ios-scroll::-webkit-scrollbar { display: none; }
+
+  /* ─── Common Editorial Primitives ─── */
+  .ios-nav {
+    height: 44px; padding: 0 16px;
+    display: flex; align-items: center; justify-content: space-between;
+    flex-shrink: 0;
+  }
+  .ios-nav-title { font-size: 16px; font-weight: 600; letter-spacing: -0.015em; }
+  .icon-btn {
+    width: 34px; height: 34px; border-radius: 9px;
+    display: inline-flex; align-items: center; justify-content: center;
+    color: var(--text-primary); transition: background 140ms var(--ease);
+  }
+  .icon-btn:hover { background: var(--bg-hover); }
+
+  /* Single-layer borderless segmented control */
+  .seg {
+    display: inline-flex; align-items: center;
+    background: var(--bg-subtle); padding: 3px; border-radius: 10px;
+    position: relative;
+  }
+  .seg.dense { padding: 2px; border-radius: 8px; }
+  .seg.full { display: flex; width: 100%; }
+  .seg-item {
+    flex: 1; text-align: center;
+    padding: 6px 10px; border-radius: 7.5px;
+    font-size: 13px; font-weight: 500; color: var(--text-secondary);
+    transition: all 180ms var(--ease); white-space: nowrap;
+  }
+  .seg.dense .seg-item {
+    flex: none; padding: 3px 10px; border-radius: 6px; font-size: 11.5px;
+  }
+  .seg-item.active {
+    background: var(--bg-thumb); color: var(--text-primary);
+    box-shadow: var(--thumb-shadow);
+  }
+
+  /* Frameless Editorial Underline Category Rail */
+  .cat-rail {
+    display: flex; align-items: center; gap: 20px;
+    overflow-x: auto; scrollbar-width: none;
+    border-bottom: 1px solid var(--border-hairline);
+    padding: 0 16px;
+  }
+  .cat-rail::-webkit-scrollbar { display: none; }
+  .cat-rail.compact-pad { padding: 0; gap: 16px; }
+  .cat-tab {
+    padding: 10px 0 9px;
+    font-size: 13.5px; font-weight: 400; color: var(--text-secondary);
+    display: inline-flex; align-items: baseline; gap: 4px;
+    position: relative; white-space: nowrap;
+    transition: color 160ms var(--ease);
+  }
+  .cat-tab:hover { color: var(--text-primary); }
+  .cat-tab.active { color: var(--text-primary); font-weight: 600; }
+  .cat-tab.active::after {
+    content: ""; position: absolute; left: 0; right: 0; bottom: -1px;
+    height: 1.5px; background: var(--text-primary); border-radius: 2px;
+  }
+  .cat-count {
+    font-size: 11px; font-weight: 400; color: var(--text-tertiary);
+    font-variant-numeric: tabular-nums;
+  }
+  .cat-tab.active .cat-count { color: var(--text-secondary); font-weight: 500; }
+
+  /* Platform Avatar (Zero Border Squircle) */
+  .avatar {
+    width: 36px; height: 36px; border-radius: 9.5px;
+    background: var(--bg-subtle); color: var(--text-primary);
+    display: inline-flex; align-items: center; justify-content: center;
+    font-size: 14px; font-weight: 600; letter-spacing: -0.02em;
+    flex-shrink: 0; user-select: none;
+  }
+  .avatar.sm { width: 32px; height: 32px; border-radius: 8.5px; font-size: 12.5px; }
+  .avatar.xs { width: 20px; height: 20px; border-radius: 5.5px; font-size: 9.5px; }
+  .avatar.lg { width: 48px; height: 48px; border-radius: 12.5px; font-size: 19px; }
+  .avatar.md { width: 40px; height: 40px; border-radius: 10.5px; font-size: 16px; }
+
+  /* Hairline dividers */
+  .hairline { height: 1px; background: var(--border-hairline); }
+  @media (-webkit-min-device-pixel-ratio: 2), (min-resolution: 192dpi) {
+    .ios-frame .hairline { transform: scaleY(0.5); transform-origin: top; }
+  }
+  .inset-64 { margin-left: 64px; margin-right: 16px; }
+  .inset-60 { margin-left: 60px; margin-right: 16px; }
+  .inset-44 { margin-left: 44px; }
+  .inset-30 { margin-left: 30px; }
+
+  /* Hero Spend Header (Frameless) */
+  .hero { padding: 8px 16px 0; }
+  .hero.mac { padding: 14px 16px 0; }
+  .hero-top {
+    display: flex; align-items: center; justify-content: space-between;
+    margin-bottom: 10px;
+  }
+  .hero-eyebrow { font-size: 12.5px; font-weight: 500; color: var(--text-secondary); }
+  .hero-amount {
+    display: flex; align-items: baseline; gap: 3px;
+    font-family: var(--font-display);
+    font-size: 42px; line-height: 46px; font-weight: 600;
+    letter-spacing: -1.6px; color: var(--text-primary);
+    cursor: pointer; user-select: none;
+  }
+  .hero.mac .hero-amount { font-size: 36px; line-height: 40px; letter-spacing: -1.4px; }
+  .hero-sym {
+    font-size: 22px; line-height: 26px; font-weight: 500;
+    color: var(--text-tertiary); letter-spacing: 0;
+  }
+  .hero.mac .hero-sym { font-size: 19px; }
+  .hero-secondary {
+    margin-top: 4px; font-size: 15px; font-weight: 500;
+    color: var(--text-secondary);
+  }
+  .hero-meta {
+    margin-top: 6px; font-size: 12px; color: var(--text-tertiary);
+  }
+  .next-strip {
+    margin-top: 14px; padding: 11px 0;
+    border-top: 1px solid var(--border-hairline);
+    display: flex; align-items: center; justify-content: space-between; gap: 8px;
+    font-size: 12.5px; color: var(--text-secondary);
+  }
+  .next-strip strong { color: var(--text-primary); font-weight: 500; }
+
+  /* Days Badge */
+  .due-badge {
+    display: inline-flex; align-items: center; gap: 5px;
+    font-size: 12px; font-weight: 500; color: var(--text-tertiary);
+    white-space: nowrap;
+  }
+  .due-badge.urgent { color: var(--danger-fg); }
+  .due-dot { width: 6px; height: 6px; border-radius: 50%; background: var(--danger-dot); flex-shrink: 0; }
+
+  /* Frameless Group & Subscription Row */
+  .list-group { margin-top: 20px; }
+  .list-group-hdr {
+    padding: 0 16px 6px;
+    display: flex; align-items: center; justify-content: space-between;
+    font-size: 12px; font-weight: 500; color: var(--text-tertiary);
+  }
+  .list-group-hdr.urgent { color: var(--text-secondary); }
+
+  .sub-row-wrap { position: relative; }
+  .sub-row {
+    display: flex; align-items: center; gap: 12px;
+    padding: 12px 16px;
+    cursor: pointer; transition: background 140ms var(--ease);
+  }
+  .sub-row:hover { background: var(--bg-hover); }
+  .sub-row-main { flex: 1; min-width: 0; }
+  .sub-title {
+    display: flex; align-items: center; gap: 6px;
+    font-size: 15px; line-height: 20px; font-weight: 500; color: var(--text-primary);
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  }
+  .sub-acct { color: var(--text-tertiary); font-weight: 400; }
+  .perk-tag {
+    font-size: 10px; font-weight: 500; line-height: 14px;
+    padding: 1px 5px; border-radius: 4px;
+    background: var(--bg-subtle); color: var(--text-secondary);
+    flex-shrink: 0;
+  }
+  .sub-desc {
+    margin-top: 2px; font-size: 13px; line-height: 18px; color: var(--text-secondary);
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  }
+  .sub-right {
+    display: flex; flex-direction: column; align-items: flex-end; gap: 3px; flex-shrink: 0;
+  }
+  .sub-price { font-size: 15px; font-weight: 500; color: var(--text-primary); }
+  .sub-price.muted { font-size: 13px; font-weight: 400; color: var(--text-tertiary); }
+  .sub-chev { color: var(--text-tertiary); transition: transform 220ms var(--ease); margin-left: 2px; }
+  .sub-row-wrap.expanded .sub-chev { transform: rotate(180deg); }
+
+  /* VPN 2px hairline meter */
+  .vpn-meter {
+    margin-top: 6px; display: flex; align-items: center; gap: 8px;
+  }
+  .vpn-track {
+    width: 104px; height: 2px; border-radius: 99px; background: var(--vpn-track); overflow: hidden;
+  }
+  .vpn-fill { height: 100%; border-radius: 99px; background: var(--vpn-fill); }
+  .vpn-text { font-size: 11px; font-weight: 500; color: var(--text-tertiary); }
+
+  /* iOS Expanded Drawer (Frameless) */
+  .sub-drawer {
+    display: none;
+    padding: 2px 16px 14px 64px;
+  }
+  .sub-row-wrap.expanded .sub-drawer { display: block; }
+  .drawer-grid {
+    display: grid; grid-template-columns: 1fr 1fr; gap: 10px 14px;
+    padding: 10px 12px; border-radius: 10px;
+    background: var(--bg-subtle);
+  }
+  .kv-label { font-size: 11px; color: var(--text-tertiary); }
+  .kv-val { font-size: 12.5px; font-weight: 500; color: var(--text-primary); margin-top: 2px; }
+  .drawer-actions {
+    display: flex; align-items: center; gap: 8px; margin-top: 10px; flex-wrap: wrap;
+  }
+
+  /* Buttons (Zero Hard Borders) */
+  .btn {
+    display: inline-flex; align-items: center; justify-content: center; gap: 5px;
+    height: 30px; padding: 0 12px; border-radius: 8px;
+    font-size: 12.5px; font-weight: 500;
+    background: var(--bg-subtle); color: var(--text-primary);
+    transition: opacity 140ms var(--ease), transform 120ms var(--ease), background 140ms var(--ease);
+  }
+  .btn:hover { opacity: 0.86; }
+  .btn:active { transform: scale(0.98); }
+  .btn.primary { background: var(--accent); color: var(--text-on-accent); }
+  .btn.cta-lg {
+    width: 100%; height: 48px; border-radius: 12px;
+    font-size: 15.5px; font-weight: 600;
+    background: var(--accent); color: var(--text-on-accent);
+  }
+  .btn.ghost-text {
+    background: transparent; color: var(--text-secondary); padding: 0 6px;
+  }
+  .btn.ghost-text:hover { color: var(--text-primary); }
+  .btn.danger-text { background: transparent; color: var(--danger-fg); padding: 0 8px; }
+
+  /* ─── Settings (Frameless Hairline Groups) ─── */
+  .settings-body { padding: 8px 16px 36px; }
+  .settings-group { margin-bottom: 26px; }
+  .settings-group-title {
+    font-size: 12px; font-weight: 500; color: var(--text-tertiary);
+    margin-bottom: 8px; letter-spacing: 0.01em;
+  }
+  .setting-row {
+    min-height: 48px; padding: 10px 0;
+    display: flex; align-items: center; gap: 12px;
+    cursor: pointer; transition: opacity 140ms var(--ease);
+  }
+  .setting-row:hover { opacity: 0.82; }
+  .setting-row.static { cursor: default; }
+  .setting-row.static:hover { opacity: 1; }
+  .setting-icon { color: var(--text-secondary); flex-shrink: 0; display: flex; }
+  .setting-label { flex: 1; font-size: 15.5px; color: var(--text-primary); }
+  .setting-val {
+    font-size: 14px; color: var(--text-secondary);
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 195px;
+    text-align: right;
+  }
+  .setting-chev { color: var(--text-tertiary); flex-shrink: 0; margin-left: -4px; }
+
+  .schedule-panel { display: none; padding-top: 6px; }
+  .schedule-panel.open { display: block; }
+  .stepper-row {
+    height: 44px; display: flex; align-items: center; justify-content: space-between;
+    font-size: 14px; color: var(--text-secondary);
+  }
+  .stepper { display: inline-flex; align-items: center; gap: 8px; }
+  .step-btn {
+    width: 28px; height: 28px; border-radius: 7px;
+    background: var(--bg-subtle); color: var(--text-primary);
+    display: inline-flex; align-items: center; justify-content: center;
+    font-size: 15px; font-weight: 500;
+  }
+  .step-time {
+    width: 48px; text-align: center;
+    font-size: 14.5px; font-weight: 500; color: var(--text-primary);
+  }
+
+  /* Saved Logins secondary view */
+  .saved-row {
+    min-height: 58px; padding: 10px 0;
+    display: flex; align-items: center; gap: 12px;
+  }
+  .saved-info { flex: 1; min-width: 0; }
+  .saved-title { font-size: 15px; font-weight: 500; color: var(--text-primary); }
+  .saved-sub { font-size: 12.5px; color: var(--text-secondary); margin-top: 2px; }
+  .privacy-footnote {
+    margin-top: 20px; display: flex; align-items: flex-start; gap: 6px;
+    font-size: 12px; line-height: 17px; color: var(--text-tertiary);
+  }
+
+  /* ─── iOS Sheet (Add Picker & Form) ─── */
+  .ios-sheet-backdrop {
+    flex: 1; display: flex; flex-direction: column;
+    background: var(--bg-canvas);
+  }
+  .sheet-handle-wrap {
+    padding: 8px 0 2px; display: flex; justify-content: center;
+  }
+  .sheet-handle {
+    width: 36px; height: 4px; border-radius: 99px; background: var(--border-strong);
+  }
+  .sheet-topbar {
+    height: 46px; padding: 0 16px;
+    display: flex; align-items: center; justify-content: space-between;
+    border-bottom: 1px solid var(--border-hairline);
+    flex-shrink: 0;
+  }
+  .sheet-cancel { font-size: 15px; color: var(--text-secondary); min-width: 48px; text-align: left; }
+  .sheet-title { font-size: 15.5px; font-weight: 600; color: var(--text-primary); }
+  .sheet-right-slot { min-width: 48px; text-align: right; font-size: 15px; font-weight: 600; color: var(--text-primary); }
+
+  .search-box {
+    display: flex; align-items: center; gap: 8px;
+    height: 38px; padding: 0 12px; border-radius: 10px;
+    background: var(--bg-subtle);
+  }
+  .search-box input {
+    border: none; background: transparent; outline: none; flex: 1;
+    font-size: 14.5px; color: var(--text-primary);
+  }
+  .search-box input::placeholder { color: var(--text-tertiary); }
+
+  .picker-row {
+    height: 52px; display: flex; align-items: center; gap: 12px;
+    cursor: pointer; transition: opacity 130ms var(--ease);
+  }
+  .picker-row:hover { opacity: 0.78; }
+  .picker-name { flex: 1; font-size: 15px; font-weight: 500; color: var(--text-primary); }
+  .cap-tag {
+    font-size: 11.5px; font-weight: 500; color: var(--text-tertiary);
+    background: var(--bg-subtle); padding: 3px 8px; border-radius: 6px;
+  }
+  .custom-entry-row {
+    margin-top: 4px;
+    height: 56px; display: flex; align-items: center; gap: 12px;
+    cursor: pointer;
+  }
+  .custom-entry-row:hover { opacity: 0.8; }
+
+  /* Add Form */
+  .form-platform-hdr {
+    display: flex; align-items: center; gap: 12px;
+    padding: 16px 16px 14px;
+    border-bottom: 1px solid var(--border-hairline);
+  }
+  .preset-rail {
+    display: flex; gap: 8px; overflow-x: auto; scrollbar-width: none;
+    padding: 12px 16px 4px;
+  }
+  .preset-rail::-webkit-scrollbar { display: none; }
+  .preset-chip {
+    padding: 6px 12px; border-radius: 8px; white-space: nowrap;
+    font-size: 12.5px; font-weight: 500;
+    background: var(--bg-subtle); color: var(--text-secondary);
+    transition: all 150ms var(--ease);
+  }
+  .preset-chip.active { background: var(--accent); color: var(--text-on-accent); }
+
+  .form-section { padding: 18px 16px 0; }
+  .field-row {
+    min-height: 46px; padding: 8px 0;
+    display: flex; align-items: center; justify-content: space-between; gap: 12px;
+  }
+  .field-label { font-size: 15px; color: var(--text-primary); white-space: nowrap; }
+  .field-input {
+    border: none; background: transparent; outline: none;
+    text-align: right; flex: 1; font-size: 15px; color: var(--text-primary);
+  }
+  .field-input::placeholder { color: var(--text-tertiary); }
+  .currency-btn {
+    font-size: 14px; font-weight: 500; color: var(--text-secondary);
+    background: var(--bg-subtle); padding: 4px 8px; border-radius: 6px;
+  }
+  .due-inline-preview {
+    margin-top: 10px;
+    font-size: 12.5px; line-height: 18px; color: var(--text-secondary);
+    display: flex; align-items: center; gap: 6px;
+  }
+
+  /* Custom Switch */
+  .ios-switch {
+    width: 44px; height: 26px; border-radius: 99px;
+    background: var(--switch-off); padding: 2px;
+    position: relative; transition: background 180ms var(--ease); flex-shrink: 0;
+  }
+  .ios-switch.on { background: var(--switch-on); }
+  .ios-switch::after {
+    content: ""; display: block; width: 22px; height: 22px; border-radius: 50%;
+    background: var(--switch-knob);
+    box-shadow: 0 1px 3px rgba(0, 0, 0, 0.18);
+    transition: transform 180ms var(--ease);
+  }
+  .ios-switch.on::after { transform: translateX(18px); }
+
+  .sheet-sticky-footer {
+    padding: 12px 16px 26px;
+    border-top: 1px solid var(--border-hairline);
+    background: var(--bg-canvas);
+    flex-shrink: 0;
+  }
+
+  /* ─── macOS 3-Pane Desktop Window ─── */
+  .mac-window {
+    width: min(1180px, calc(100vw - 40px));
+    height: 760px;
+    background: var(--bg-canvas);
+    border-radius: 14px;
+    box-shadow: var(--device-shadow);
+    border: 1px solid var(--border-default);
+    overflow: hidden;
+    display: flex;
+    transition: background 240ms var(--ease);
+  }
+  .mac-sidebar {
+    width: 224px; flex-shrink: 0;
+    background: var(--bg-sidebar);
+    border-right: 1px solid var(--border-pane);
+    display: flex; flex-direction: column;
+    padding: 14px 10px 12px;
+  }
+  .traffic-lights {
+    display: flex; align-items: center; gap: 8px;
+    padding: 2px 6px 14px;
+  }
+  .tl { width: 12px; height: 12px; border-radius: 50%; }
+  .tl.red { background: #FF5F57; }
+  .tl.yellow { background: #FEBC2E; }
+  .tl.green { background: #28C840; }
+
+  .mac-search {
+    height: 30px; border-radius: 8px; padding: 0 9px;
+    background: var(--bg-hover);
+    display: flex; align-items: center; gap: 6px;
+    font-size: 12.5px; color: var(--text-tertiary);
+    margin-bottom: 12px;
+  }
+  [data-theme="dark"] .mac-search { background: var(--bg-subtle); }
+  .mac-nav-scroll { flex: 1; overflow-y: auto; scrollbar-width: none; }
+  .mac-nav-scroll::-webkit-scrollbar { display: none; }
+  .mac-nav-group {
+    font-size: 11px; font-weight: 500; color: var(--text-tertiary);
+    padding: 14px 8px 5px;
+  }
+  .mac-nav-item {
+    height: 30px; padding: 0 8px; border-radius: 7px;
+    display: flex; align-items: center; gap: 8px;
+    font-size: 13px; color: var(--text-secondary);
+    cursor: pointer; transition: background 120ms var(--ease);
+    margin-bottom: 1px;
+  }
+  .mac-nav-item:hover { background: var(--bg-hover); }
+  .mac-nav-item.active {
+    background: var(--bg-selected); color: var(--text-primary); font-weight: 500;
+  }
+  [data-theme="light"] .mac-nav-item.active { background: rgba(17, 17, 19, 0.06); }
+  .mac-nav-item.danger { color: var(--danger-fg); }
+  .mac-nav-label { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .mac-nav-count { font-size: 11.5px; color: var(--text-tertiary); }
+
+  .mac-mid {
+    width: 400px; flex-shrink: 0;
+    background: var(--bg-canvas);
+    border-right: 1px solid var(--border-pane);
+    display: flex; flex-direction: column;
+  }
+  .mac-toolbar {
+    height: 50px; padding: 0 16px;
+    border-bottom: 1px solid var(--border-pane);
+    display: flex; align-items: center; justify-content: space-between;
+    flex-shrink: 0;
+  }
+  .mac-toolbar-title { font-size: 14px; font-weight: 600; color: var(--text-primary); }
+  .mac-mid-scroll { flex: 1; overflow-y: auto; scrollbar-width: none; padding-bottom: 24px; }
+  .mac-mid-scroll::-webkit-scrollbar { display: none; }
+
+  .mac-row {
+    margin: 0 8px; padding: 10px 10px; border-radius: 10px;
+    display: flex; align-items: center; gap: 11px;
+    cursor: pointer; transition: background 130ms var(--ease);
+  }
+  .mac-row:hover { background: var(--bg-hover); }
+  .mac-row.selected { background: var(--bg-selected); }
+  .mac-row .sub-title { font-size: 13.5px; line-height: 18px; }
+  .mac-row .sub-desc { font-size: 12px; line-height: 16px; }
+  .mac-row .sub-price { font-size: 13.5px; }
+  .mac-row .due-badge { font-size: 11.5px; }
+  .mac-divider {
+    height: 1px; background: var(--border-hairline);
+    margin: 0 18px 0 60px;
+  }
+
+  /* macOS Right Inspector (Frameless, zero 2px border, zero dashed box) */
+  .mac-detail {
+    flex: 1; background: var(--bg-canvas);
+    display: flex; flex-direction: column;
+    overflow-y: auto; padding: 36px 40px;
+  }
+  .mac-detail-inner {
+    width: 100%; max-width: 520px; margin: 0 auto;
+    display: flex; flex-direction: column; flex: 1;
+  }
+  .inspector-hdr {
+    display: flex; align-items: center; gap: 14px;
+    padding-bottom: 22px;
+    border-bottom: 1px solid var(--border-hairline);
+  }
+  .inspector-title { font-size: 20px; font-weight: 600; letter-spacing: -0.02em; }
+  .inspector-sub { font-size: 12.5px; color: var(--text-secondary); margin-top: 2px; }
+  .account-block {
+    padding: 22px 0;
+    border-bottom: 1px solid var(--border-hairline);
+  }
+  .account-block:last-of-type { border-bottom: none; }
+  .account-hdr {
+    display: flex; align-items: center; justify-content: space-between; gap: 8px;
+    margin-bottom: 12px;
+  }
+  .account-name { font-size: 15px; font-weight: 600; color: var(--text-primary); }
+  .status-pill {
+    display: inline-flex; align-items: center; gap: 5px;
+    font-size: 11.5px; font-weight: 500; color: var(--text-secondary);
+    padding: 3px 9px; border-radius: 99px; background: var(--bg-subtle);
+  }
+  .status-dot { width: 6px; height: 6px; border-radius: 50%; background: var(--text-tertiary); }
+  .status-dot.ok { background: var(--ok-fg); }
+  .account-plan { font-size: 14px; font-weight: 500; color: var(--text-primary); }
+  .account-due { font-size: 13px; color: var(--text-secondary); margin-top: 4px; }
+  .account-due .urgent { color: var(--danger-fg); font-weight: 500; }
+  .account-meta { font-size: 12px; color: var(--text-tertiary); margin-top: 14px; }
+  .account-actions { display: flex; align-items: center; gap: 8px; margin-top: 14px; }
+  .inspector-footer {
+    margin-top: auto; padding-top: 28px;
+    display: flex; align-items: center; gap: 6px;
+    font-size: 12px; color: var(--text-tertiary);
+  }
+
+  /* Custom Platform Sub-View inside Picker */
+  .picker-subview { display: none; flex: 1; flex-direction: column; }
+  .picker-subview.active { display: flex; }
+
+  @media (max-width: 900px) {
+    .mac-window { height: 700px; }
+    .mac-sidebar { width: 188px; }
+    .mac-mid { width: 340px; }
+    .mac-detail { padding: 24px 24px; }
+  }
+</style>
+</head>
+<body>
+
+<header class="studio-bar">
+  <div class="studio-brand">
+    <span>SubTrack V2.1</span>
+    <span class="studio-pill-tag">Editorial &amp; Frameless Craft</span>
+  </div>
+
+  <nav class="studio-nav" aria-label="视图切换">
+    <button class="studio-tab active" data-view="ios-home">iOS 主页</button>
+    <button class="studio-tab" data-view="ios-settings">iOS 设置</button>
+    <button class="studio-tab" data-view="ios-add-picker">iOS 选平台</button>
+    <button class="studio-tab" data-view="ios-add-form">iOS 填表单</button>
+    <button class="studio-tab" data-view="mac-home">macOS 三栏主页</button>
+  </nav>
+
+  <div class="theme-switch" role="group" aria-label="深浅主题切换">
+    <button class="theme-btn active" data-set-theme="light">
+      <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M4.93 4.93l1.41 1.41m11.32 11.32l1.41 1.41M2 12h2m16 0h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/></svg>
+      浅色
+    </button>
+    <button class="theme-btn" data-set-theme="dark">
+      <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/></svg>
+      深色
+    </button>
+  </div>
+</header>
+
+<main class="stage">
+
+  <!-- ═══════════════════ 1. iOS 主页 ═══════════════════ -->
+  <section class="view-panel active" id="view-ios-home">
+    <div class="view-caption">
+      <span>去卡片化 Hero 汇总 · 无框编辑级下划线分类栏 · 0.5pt 内缩细线列表 · 零小铅笔 · 点击任意订阅行可展开详情</span>
+    </div>
+    <div class="ios-frame">
+      <div class="ios-statusbar">
+        <span class="tabular">21:49</span>
+        <div class="dynamic-island"></div>
+        <div class="ios-status-icons">
+          <svg width="16" height="12" viewBox="0 0 16 12" fill="currentColor"><rect x="0" y="7" width="3" height="5" rx="1"/><rect x="4.3" y="5" width="3" height="7" rx="1"/><rect x="8.6" y="2.5" width="3" height="9.5" rx="1"/><rect x="13" y="0" width="3" height="12" rx="1"/></svg>
+          <svg width="24" height="12" viewBox="0 0 24 12" fill="none"><rect x="0.75" y="1.25" width="19.5" height="9.5" rx="2.5" stroke="currentColor" stroke-width="1.3"/><rect x="2.5" y="3" width="16" height="6" rx="1.2" fill="currentColor"/><path d="M22 4.2v3.6" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>
+        </div>
+      </div>
+
+      <div class="ios-nav">
+        <button class="icon-btn" title="设置" onclick="switchView('ios-settings')">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.604.852.997 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1Z"/></svg>
+        </button>
+        <button class="icon-btn" title="添加订阅" onclick="switchView('ios-add-picker')">
+          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>
+        </button>
+      </div>
+
+      <div class="ios-scroll">
+        <!-- Large Title -->
+        <div style="padding: 0 16px 12px; display:flex; align-items:baseline; justify-content:space-between;">
+          <h1 style="margin:0; font-size:28px; line-height:34px; font-weight:600; letter-spacing:-0.7px;">订阅</h1>
+          <span style="font-size:12px; color:var(--text-tertiary);">仅存本机</span>
+        </div>
+
+        <!-- Frameless Hero Spend Header -->
+        <div class="hero" id="ios-hero">
+          <div class="hero-top">
+            <span class="hero-eyebrow" id="ios-hero-label">本月预计支出</span>
+            <div class="seg dense" data-period-group="ios">
+              <button class="seg-item active" data-period="monthly">月度</button>
+              <button class="seg-item" data-period="yearly">年度</button>
+            </div>
+          </div>
+          <div class="hero-amount tabular" id="ios-hero-amount" title="点击切换月度/年度">
+            <span class="hero-sym">$</span><span id="ios-amount-num">154.98</span>
+          </div>
+          <div class="hero-secondary tabular" id="ios-hero-sec">+ ¥50.33</div>
+          <div class="hero-meta tabular" id="ios-hero-meta">7 项有效 · 按币种汇总</div>
+          <div class="next-strip">
+            <span class="tabular">下一笔扣款 · <strong>ChatGPT</strong> · $20.00</span>
+            <span class="due-badge urgent tabular"><span class="due-dot"></span>2 天后</span>
+          </div>
+        </div>
+
+        <!-- Frameless Editorial Underline Category Rail -->
+        <div class="cat-rail" style="margin-top: 6px;" data-cat-group="ios">
+          <button class="cat-tab active" data-cat="all">全部 <span class="cat-count">11</span></button>
+          <button class="cat-tab" data-cat="ai">AI 工具 <span class="cat-count">3</span></button>
+          <button class="cat-tab" data-cat="video">视频 <span class="cat-count">3</span></button>
+          <button class="cat-tab" data-cat="music">音乐 <span class="cat-count">1</span></button>
+          <button class="cat-tab" data-cat="vpn">VPN 节点 <span class="cat-count">3</span></button>
+        </div>
+
+        <!-- Frameless List: 7 天内 -->
+        <div class="list-group">
+          <div class="list-group-hdr urgent"><span>7 天内</span><span class="tabular">3</span></div>
+
+          <div class="sub-row-wrap" data-cat-item="video">
+            <div class="sub-row" onclick="toggleDrawer(this)">
+              <div class="avatar">优</div>
+              <div class="sub-row-main">
+                <div class="sub-title">优酷<span class="sub-acct"> · 主账号</span><span class="perk-tag">附赠</span></div>
+                <div class="sub-desc">88VIP 附赠 · 随 88VIP 附赠</div>
+              </div>
+              <div class="sub-right">
+                <span class="sub-price muted">附赠</span>
+                <span class="due-badge urgent tabular"><span class="due-dot"></span>明天</span>
+              </div>
+              <svg class="sub-chev" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="m6 9 6 6 6-6"/></svg>
+            </div>
+            <div class="sub-drawer">
+              <div class="drawer-grid">
+                <div><div class="kv-label">分类</div><div class="kv-val">视频</div></div>
+                <div><div class="kv-label">权益归属</div><div class="kv-val">随 88VIP 附赠</div></div>
+                <div><div class="kv-label">续费方式</div><div class="kv-val">手动续费</div></div>
+                <div><div class="kv-label">到期详情</div><div class="kv-val tabular">12月19日（周六）</div></div>
+              </div>
+              <div class="drawer-actions">
+                <button class="btn primary">续费一期</button>
+                <button class="btn" onclick="switchView('ios-add-form')">编辑</button>
+                <button class="btn">管理平台</button>
+              </div>
+            </div>
+          </div>
+
+          <div class="hairline inset-64"></div>
+
+          <div class="sub-row-wrap expanded" data-cat-item="ai">
+            <div class="sub-row" onclick="toggleDrawer(this)">
+              <div class="avatar">G</div>
+              <div class="sub-row-main">
+                <div class="sub-title">ChatGPT<span class="sub-acct"> · 工作号</span></div>
+                <div class="sub-desc tabular">Plus · 每月 · 12月19日</div>
+              </div>
+              <div class="sub-right">
+                <span class="sub-price tabular">$20.00</span>
+                <span class="due-badge urgent tabular"><span class="due-dot"></span>2 天后</span>
+              </div>
+              <svg class="sub-chev" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="m6 9 6 6 6-6"/></svg>
+            </div>
+            <div class="sub-drawer">
+              <div class="drawer-grid">
+                <div><div class="kv-label">分类</div><div class="kv-val">AI 工具</div></div>
+                <div><div class="kv-label">来源</div><div class="kv-val">手动记录</div></div>
+                <div><div class="kv-label">续费方式</div><div class="kv-val">自动续费</div></div>
+                <div><div class="kv-label">到期详情</div><div class="kv-val tabular">12月19日（周六）</div></div>
+              </div>
+              <div class="drawer-actions">
+                <button class="btn primary">续费一期</button>
+                <button class="btn" onclick="switchView('ios-add-form')">编辑</button>
+                <button class="btn">管理平台</button>
+              </div>
+            </div>
+          </div>
+
+          <div class="hairline inset-64"></div>
+
+          <div class="sub-row-wrap" data-cat-item="video">
+            <div class="sub-row" onclick="toggleDrawer(this)">
+              <div class="avatar">N</div>
+              <div class="sub-row-main">
+                <div class="sub-title">Netflix<span class="sub-acct"> · 家庭</span></div>
+                <div class="sub-desc tabular">Premium · 每月 · 12月23日</div>
+              </div>
+              <div class="sub-right">
+                <span class="sub-price tabular">$22.99</span>
+                <span class="due-badge tabular">6 天后</span>
+              </div>
+              <svg class="sub-chev" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="m6 9 6 6 6-6"/></svg>
+            </div>
+            <div class="sub-drawer">
+              <div class="drawer-grid">
+                <div><div class="kv-label">分类</div><div class="kv-val">视频</div></div>
+                <div><div class="kv-label">来源</div><div class="kv-val">App 内读取</div></div>
+                <div><div class="kv-label">续费方式</div><div class="kv-val">自动续费</div></div>
+                <div><div class="kv-label">到期详情</div><div class="kv-val tabular">12月23日（周三）</div></div>
+              </div>
+              <div class="drawer-actions">
+                <button class="btn primary">续费一期</button>
+                <button class="btn" onclick="switchView('ios-add-form')">编辑</button>
+                <button class="btn">管理平台</button>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Frameless List: 本月 -->
+        <div class="list-group" style="margin-bottom: 36px;">
+          <div class="list-group-hdr"><span>本月</span><span class="tabular">4</span></div>
+
+          <div class="sub-row-wrap" data-cat-item="ai">
+            <div class="sub-row" onclick="toggleDrawer(this)">
+              <div class="avatar">C</div>
+              <div class="sub-row-main">
+                <div class="sub-title">Claude<span class="sub-acct"> · 个人</span></div>
+                <div class="sub-desc tabular">Max (5x) · 每月 · 12月29日</div>
+              </div>
+              <div class="sub-right">
+                <span class="sub-price tabular">$100.00</span>
+                <span class="due-badge tabular">12 天后</span>
+              </div>
+              <svg class="sub-chev" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="m6 9 6 6 6-6"/></svg>
+            </div>
+          </div>
+
+          <div class="hairline inset-64"></div>
+
+          <div class="sub-row-wrap" data-cat-item="vpn">
+            <div class="sub-row" onclick="toggleDrawer(this)">
+              <div class="avatar">VP</div>
+              <div class="sub-row-main">
+                <div class="sub-title">通用机场订阅<span class="sub-acct"> · 主力机场</span></div>
+                <div class="sub-desc tabular">500G · 每月 · 1月1日</div>
+                <div class="vpn-meter">
+                  <div class="vpn-track"><div class="vpn-fill" style="width:71.6%"></div></div>
+                  <span class="vpn-text tabular">余 358 GB / 500 GB</span>
+                </div>
+              </div>
+              <div class="sub-right">
+                <span class="sub-price tabular">¥28.00</span>
+                <span class="due-badge tabular">15 天后</span>
+              </div>
+              <svg class="sub-chev" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="m6 9 6 6 6-6"/></svg>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="ios-home-ind"></div>
+    </div>
+  </section>
+
+  <!-- ═══════════════════ 2. iOS 设置 ═══════════════════ -->
+  <section class="view-panel" id="view-ios-settings">
+    <div class="view-caption">
+      <span>收敛为 3 组无框细线分组 · 零套娃外框 · 零啰嗦长句 · 默认「跟随系统」</span>
+      <div class="sub-toggle">
+        <button class="active" onclick="toggleSettingsSub('main', this)">主设置页</button>
+        <button onclick="toggleSettingsSub('saved', this)">二级页：已保存的登录</button>
+      </div>
+    </div>
+
+    <div class="ios-frame">
+      <div class="ios-statusbar">
+        <span class="tabular">21:50</span>
+        <div class="dynamic-island"></div>
+        <div class="ios-status-icons">
+          <svg width="16" height="12" viewBox="0 0 16 12" fill="currentColor"><rect x="0" y="7" width="3" height="5" rx="1"/><rect x="4.3" y="5" width="3" height="7" rx="1"/><rect x="8.6" y="2.5" width="3" height="9.5" rx="1"/><rect x="13" y="0" width="3" height="12" rx="1"/></svg>
+          <svg width="24" height="12" viewBox="0 0 24 12" fill="none"><rect x="0.75" y="1.25" width="19.5" height="9.5" rx="2.5" stroke="currentColor" stroke-width="1.3"/><rect x="2.5" y="3" width="16" height="6" rx="1.2" fill="currentColor"/><path d="M22 4.2v3.6" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>
+        </div>
+      </div>
+
+      <!-- Main Settings Page -->
+      <div id="settings-sub-main" style="display:flex; flex-direction:column; flex:1; overflow:hidden;">
+        <div class="ios-nav" style="border-bottom: 1px solid var(--border-hairline);">
+          <button class="icon-btn" onclick="switchView('ios-home')" title="返回">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="m15 18-6-6 6-6"/></svg>
+          </button>
+          <span class="ios-nav-title">设置</span>
+          <span style="width:34px;"></span>
+        </div>
+
+        <div class="ios-scroll settings-body">
+          <!-- Group 1: 偏好 -->
+          <div class="settings-group" style="margin-top: 12px;">
+            <div class="settings-group-title">偏好</div>
+
+            <div style="padding: 6px 0 14px;">
+              <div style="font-size:15.5px; margin-bottom:10px; color:var(--text-primary);">外观</div>
+              <!-- Single-layer borderless 4-mode segment -->
+              <div class="seg full" id="appearance-seg">
+                <button class="seg-item active" data-mode="system">跟随系统</button>
+                <button class="seg-item" data-mode="light">浅色</button>
+                <button class="seg-item" data-mode="dark">深色</button>
+                <button class="seg-item" data-mode="scheduled">定时</button>
+              </div>
+              <!-- Smoothly expanded inline schedule rows (no nested card!) -->
+              <div class="schedule-panel" id="schedule-panel">
+                <div class="stepper-row">
+                  <span>日间浅色起点</span>
+                  <div class="stepper">
+                    <button class="step-btn" onclick="stepHour('day', -1)">−</button>
+                    <span class="step-time tabular" id="sched-day">07:00</span>
+                    <button class="step-btn" onclick="stepHour('day', 1)">+</button>
+                  </div>
+                </div>
+                <div class="hairline"></div>
+                <div class="stepper-row">
+                  <span>夜间深色起点</span>
+                  <div class="stepper">
+                    <button class="step-btn" onclick="stepHour('night', -1)">−</button>
+                    <span class="step-time tabular" id="sched-night">19:00</span>
+                    <button class="step-btn" onclick="stepHour('night', 1)">+</button>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <div class="hairline"></div>
+
+            <div class="setting-row">
+              <span class="setting-icon">
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/></svg>
+              </span>
+              <span class="setting-label">到期提醒</span>
+              <span class="setting-val tabular">3天、1天前 · 09:00</span>
+              <svg class="setting-chev" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"><path d="m9 18 6-6-6-6"/></svg>
+            </div>
+          </div>
+
+          <!-- Group 2: 账户与隐私 -->
+          <div class="settings-group">
+            <div class="settings-group-title">账户与隐私</div>
+
+            <div class="setting-row">
+              <span class="setting-icon">
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M17.5 19H9a7 7 0 1 1 6.71-9h1.79a4.5 4.5 0 1 1 0 9Z"/></svg>
+              </span>
+              <span class="setting-label">云同步</span>
+              <span class="setting-val">未登录</span>
+              <svg class="setting-chev" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"><path d="m9 18 6-6-6-6"/></svg>
+            </div>
+
+            <div class="hairline inset-30"></div>
+
+            <div class="setting-row" onclick="toggleSettingsSub('saved')">
+              <span class="setting-icon">
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><rect width="18" height="11" x="3" y="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>
+              </span>
+              <span class="setting-label">已保存的登录</span>
+              <span class="setting-val tabular">2 项</span>
+              <svg class="setting-chev" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"><path d="m9 18 6-6-6-6"/></svg>
+            </div>
+          </div>
+
+          <!-- Group 3: 关于 -->
+          <div class="settings-group">
+            <div class="settings-group-title">关于</div>
+
+            <div class="setting-row static">
+              <span class="setting-label">版本</span>
+              <span class="setting-val tabular">0.2.0</span>
+            </div>
+
+            <div class="hairline"></div>
+
+            <div class="setting-row">
+              <span class="setting-label">自动读取规则</span>
+              <span class="setting-val">支持 9 个平台</span>
+            </div>
+
+            <div class="hairline"></div>
+
+            <div class="setting-row">
+              <span class="setting-label">检查更新</span>
+              <span class="setting-val">已是最新</span>
+              <svg class="setting-chev" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"><path d="m9 18 6-6-6-6"/></svg>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Secondary Page: 已保存的登录 -->
+      <div id="settings-sub-saved" style="display:none; flex-direction:column; flex:1; overflow:hidden;">
+        <div class="ios-nav" style="border-bottom: 1px solid var(--border-hairline);">
+          <button class="icon-btn" onclick="toggleSettingsSub('main')" title="返回设置">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="m15 18-6-6 6-6"/></svg>
+          </button>
+          <span class="ios-nav-title">已保存的登录</span>
+          <span style="width:34px;"></span>
+        </div>
+
+        <div class="ios-scroll settings-body">
+          <div class="settings-group" style="margin-top:12px;">
+            <div class="settings-group-title">网页登录会话</div>
+
+            <div class="saved-row">
+              <div class="avatar sm">N</div>
+              <div class="saved-info">
+                <div class="saved-title">Netflix · 家庭</div>
+                <div class="saved-sub tabular">上次读取 今天 09:12</div>
+              </div>
+              <button class="btn danger-text" style="font-size:13.5px;">清除</button>
+            </div>
+          </div>
+
+          <div class="settings-group">
+            <div class="settings-group-title">直连凭据</div>
+
+            <div class="saved-row">
+              <div class="avatar sm">VP</div>
+              <div class="saved-info">
+                <div class="saved-title">通用机场订阅 · 主力机场</div>
+                <div class="saved-sub tabular">订阅链接 · sub.example.com/•••9a2f</div>
+              </div>
+              <button class="btn danger-text" style="font-size:13.5px;">清除</button>
+            </div>
+          </div>
+
+          <div class="privacy-footnote">
+            <svg style="flex-shrink:0; margin-top:2px;" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect width="18" height="11" x="3" y="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>
+            <span>仅展示已实际保存的本机会话、密码与直连凭据；所有登录信息均仅存本机，不会上传云端。</span>
+          </div>
+        </div>
+      </div>
+
+      <div class="ios-home-ind"></div>
+    </div>
+  </section>
+
+  <!-- ═══════════════════ 3. iOS 添加 · 选平台 ═══════════════════ -->
+  <section class="view-panel" id="view-ios-add-picker">
+    <div class="view-caption">
+      <span>废除 2 列挤压网格 → 清爽单列无框细线列表 · 完整展示「V2Board 机场面板」· 零绿点、零「手动」· 底部收起自定义入口（点击可切换）</span>
+    </div>
+    <div class="ios-frame">
+      <div class="ios-statusbar">
+        <span class="tabular">21:49</span>
+        <div class="dynamic-island"></div>
+        <div class="ios-status-icons">
+          <svg width="16" height="12" viewBox="0 0 16 12" fill="currentColor"><rect x="0" y="7" width="3" height="5" rx="1"/><rect x="4.3" y="5" width="3" height="7" rx="1"/><rect x="8.6" y="2.5" width="3" height="9.5" rx="1"/><rect x="13" y="0" width="3" height="12" rx="1"/></svg>
+          <svg width="24" height="12" viewBox="0 0 24 12" fill="none"><rect x="0.75" y="1.25" width="19.5" height="9.5" rx="2.5" stroke="currentColor" stroke-width="1.3"/><rect x="2.5" y="3" width="16" height="6" rx="1.2" fill="currentColor"/><path d="M22 4.2v3.6" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>
+        </div>
+      </div>
+
+      <div class="ios-sheet-backdrop">
+        <div class="sheet-handle-wrap"><div class="sheet-handle"></div></div>
+
+        <!-- Subview A: Platform List -->
+        <div class="picker-subview active" id="picker-list-view">
+          <div class="sheet-topbar">
+            <button class="sheet-cancel" onclick="switchView('ios-home')">取消</button>
+            <span class="sheet-title">选择平台</span>
+            <span class="sheet-right-slot"></span>
+          </div>
+
+          <div style="padding: 12px 16px 4px;">
+            <div class="search-box">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="var(--text-tertiary)" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>
+              <input id="picker-search-input" type="text" placeholder="搜索平台" oninput="filterPlatforms(this.value)" />
+            </div>
+          </div>
+
+          <div class="cat-rail" style="margin-top: 4px;" data-cat-group="picker">
+            <button class="cat-tab active" data-cat="all">全部 <span class="cat-count">36</span></button>
+            <button class="cat-tab" data-cat="ai">AI 工具 <span class="cat-count">10</span></button>
+            <button class="cat-tab" data-cat="video">视频 <span class="cat-count">8</span></button>
+            <button class="cat-tab" data-cat="music">音乐 <span class="cat-count">4</span></button>
+            <button class="cat-tab" data-cat="vpn">VPN 节点 <span class="cat-count">5</span></button>
+          </div>
+
+          <div class="ios-scroll" style="padding: 4px 16px 32px;" id="picker-list-container">
+            <!-- Populated by JS -->
+          </div>
+        </div>
+
+        <!-- Subview B: Custom Platform Sub-Step -->
+        <div class="picker-subview" id="picker-custom-view">
+          <div class="sheet-topbar">
+            <button class="sheet-cancel" onclick="showPickerList()">‹ 返回</button>
+            <span class="sheet-title">自定义订阅</span>
+            <span class="sheet-right-slot"></span>
+          </div>
+          <div class="ios-scroll" style="padding: 16px 16px 24px;">
+            <div class="field-row">
+              <span class="field-label">平台名称</span>
+              <input class="field-input" placeholder="如 自建机场 / Cursor" />
+            </div>
+            <div class="hairline"></div>
+            <div class="setting-row">
+              <span class="setting-label" style="font-size:15px;">分类</span>
+              <span class="setting-val">VPN 节点</span>
+              <svg class="setting-chev" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"><path d="m9 18 6-6-6-6"/></svg>
+            </div>
+            <div class="hairline"></div>
+            <div class="setting-row">
+              <span class="setting-label" style="font-size:15px;">读取方式</span>
+              <span class="setting-val">仅手动记录</span>
+              <svg class="setting-chev" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"><path d="m9 18 6-6-6-6"/></svg>
+            </div>
+          </div>
+          <div class="sheet-sticky-footer">
+            <button class="btn cta-lg" onclick="switchView('ios-add-form')">下一步</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="ios-home-ind"></div>
+    </div>
+  </section>
+
+  <!-- ═══════════════════ 4. iOS 添加 · 填表单 ═══════════════════ -->
+  <section class="view-panel" id="view-ios-add-form">
+    <div class="view-caption">
+      <span>无框平台抬头 + 单行高对比套餐预设 + 细线分隔精简字段组 + 底部高对比实心主按钮</span>
+    </div>
+    <div class="ios-frame">
+      <div class="ios-statusbar">
+        <span class="tabular">21:50</span>
+        <div class="dynamic-island"></div>
+        <div class="ios-status-icons">
+          <svg width="16" height="12" viewBox="0 0 16 12" fill="currentColor"><rect x="0" y="7" width="3" height="5" rx="1"/><rect x="4.3" y="5" width="3" height="7" rx="1"/><rect x="8.6" y="2.5" width="3" height="9.5" rx="1"/><rect x="13" y="0" width="3" height="12" rx="1"/></svg>
+          <svg width="24" height="12" viewBox="0 0 24 12" fill="none"><rect x="0.75" y="1.25" width="19.5" height="9.5" rx="2.5" stroke="currentColor" stroke-width="1.3"/><rect x="2.5" y="3" width="16" height="6" rx="1.2" fill="currentColor"/><path d="M22 4.2v3.6" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>
+        </div>
+      </div>
+
+      <div class="ios-sheet-backdrop">
+        <div class="sheet-handle-wrap"><div class="sheet-handle"></div></div>
+        <div class="sheet-topbar">
+          <button class="sheet-cancel" onclick="switchView('ios-add-picker')">‹ 返回</button>
+          <span class="sheet-title">添加订阅</span>
+          <span class="sheet-right-slot"></span>
+        </div>
+
+        <div class="ios-scroll" style="padding-bottom: 24px;">
+          <!-- Frameless Platform Header -->
+          <div class="form-platform-hdr">
+            <div class="avatar md">G</div>
+            <div style="flex:1;">
+              <div style="font-size:18px; font-weight:600; letter-spacing:-0.02em;">ChatGPT</div>
+              <div style="font-size:12px; color:var(--text-tertiary); margin-top:1px;">AI 工具</div>
+            </div>
+            <button class="btn ghost-text" style="font-size:13.5px;" onclick="switchView('ios-add-picker')">更换</button>
+          </div>
+
+          <!-- Single-row borderless preset chips -->
+          <div class="preset-rail" id="form-presets">
+            <button class="preset-chip active tabular" data-plan="Plus" data-price="20.00">Plus · $20/月</button>
+            <button class="preset-chip tabular" data-plan="Pro" data-price="200.00">Pro · $200/月</button>
+            <button class="preset-chip tabular" data-plan="Team" data-price="25.00">Team · $25/月</button>
+          </div>
+
+          <!-- Group 1: 基本信息 -->
+          <div class="form-section">
+            <div class="field-row">
+              <span class="field-label">账号备注</span>
+              <input class="field-input" value="工作号" placeholder="如 工作号 / 个人" />
+            </div>
+            <div class="hairline"></div>
+            <div class="field-row">
+              <span class="field-label">套餐名称</span>
+              <input class="field-input" id="form-plan-input" value="Plus" placeholder="选填" />
+            </div>
+            <div class="hairline"></div>
+            <div class="field-row">
+              <span class="field-label">价格</span>
+              <div style="display:flex; align-items:center; gap:8px; flex:1; justify-content:flex-end;">
+                <button class="currency-btn">$ USD ▾</button>
+                <input class="field-input tabular" id="form-price-input" style="max-width:110px; font-weight:500;" value="20.00" />
+              </div>
+            </div>
+            <div class="hairline"></div>
+            <div style="padding: 12px 0;">
+              <div style="font-size:14px; color:var(--text-secondary); margin-bottom:8px;">扣费周期</div>
+              <div class="seg full" id="cycle-seg">
+                <button class="seg-item">每周</button>
+                <button class="seg-item active">每月</button>
+                <button class="seg-item">每季</button>
+                <button class="seg-item">每年</button>
+                <button class="seg-item">自定义</button>
+              </div>
+            </div>
+          </div>
+
+          <!-- Group 2: 日期与续费 -->
+          <div class="form-section" style="margin-top: 10px;">
+            <div class="settings-group-title">日期与续费</div>
+            <div class="field-row">
+              <span class="field-label">下次到期日</span>
+              <span class="tabular" style="font-size:15px; font-weight:500; color:var(--text-primary);">2027年1月17日</span>
+            </div>
+            <div class="hairline"></div>
+            <div class="field-row">
+              <span class="field-label">自动续费</span>
+              <button class="ios-switch on" onclick="this.classList.toggle('on')" aria-label="自动续费"></button>
+            </div>
+            <div class="hairline"></div>
+            <div class="field-row">
+              <span class="field-label">不限时（无固定到期日）</span>
+              <button class="ios-switch" onclick="this.classList.toggle('on')" aria-label="不限时"></button>
+            </div>
+            <div class="due-inline-preview tabular">
+              <span>下次到期 1月17日（周日）· 31 天后 · 之后 2月17日、3月17日</span>
+            </div>
+          </div>
+
+          <!-- Group 3: 更多 -->
+          <div class="form-section" style="margin-top: 16px;">
+            <div class="settings-group-title">更多</div>
+            <div class="setting-row" style="min-height:44px;">
+              <span class="setting-label" style="font-size:15px;">到期提醒</span>
+              <span class="setting-val">跟随全局</span>
+              <svg class="setting-chev" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"><path d="m9 18 6-6-6-6"/></svg>
+            </div>
+            <div class="hairline"></div>
+            <div class="setting-row" style="min-height:44px;">
+              <span class="setting-label" style="font-size:15px;">余量追踪</span>
+              <span class="setting-val">不追踪</span>
+              <svg class="setting-chev" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"><path d="m9 18 6-6-6-6"/></svg>
+            </div>
+            <div class="hairline"></div>
+            <div class="field-row">
+              <span class="field-label">备注</span>
+              <input class="field-input" placeholder="选填" />
+            </div>
+          </div>
+        </div>
+
+        <!-- Sticky High-Contrast Primary CTA -->
+        <div class="sheet-sticky-footer">
+          <button class="btn cta-lg" onclick="switchView('ios-home')">保存订阅</button>
+        </div>
+      </div>
+
+      <div class="ios-home-ind"></div>
+    </div>
+  </section>
+
+  <!-- ═══════════════════ 5. macOS 三栏主页与右侧详情 ═══════════════════ -->
+  <section class="view-panel" id="view-mac-home">
+    <div class="view-caption">
+      <span>三栏无框呼吸画布 · 删掉右侧 2px 粗黑框、虚线大框与灰底横幅 · 右上角轻量「+ 添加账号」· 点击中栏订阅行可切换右侧详情</span>
+    </div>
+
+    <div class="mac-window">
+      <!-- Left Sidebar -->
+      <aside class="mac-sidebar">
+        <div class="traffic-lights">
+          <span class="tl red"></span>
+          <span class="tl yellow"></span>
+          <span class="tl green"></span>
+        </div>
+
+        <div class="mac-search">
+          <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>
+          <span>搜索 ⌘F</span>
+        </div>
+
+        <div class="mac-nav-scroll">
+          <div class="mac-nav-item active">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg>
+            <span class="mac-nav-label">全部订阅</span>
+            <span class="mac-nav-count tabular">11</span>
+          </div>
+          <div class="mac-nav-item danger">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>
+            <span class="mac-nav-label">即将到期</span>
+            <span class="mac-nav-count tabular">3</span>
+          </div>
+          <div class="mac-nav-item">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/><path d="M10 9v6M14 9v6"/></svg>
+            <span class="mac-nav-label">已暂停</span>
+            <span class="mac-nav-count tabular">1</span>
+          </div>
+
+          <div class="mac-nav-group">分类</div>
+          <div class="mac-nav-item"><span class="mac-nav-label">AI 工具</span><span class="mac-nav-count tabular">3</span></div>
+          <div class="mac-nav-item"><span class="mac-nav-label">视频</span><span class="mac-nav-count tabular">3</span></div>
+          <div class="mac-nav-item"><span class="mac-nav-label">音乐</span><span class="mac-nav-count tabular">1</span></div>
+          <div class="mac-nav-item"><span class="mac-nav-label">VPN 节点</span><span class="mac-nav-count tabular">3</span></div>
+
+          <div class="mac-nav-group">平台</div>
+          <div class="mac-nav-item"><span class="avatar xs">优</span><span class="mac-nav-label">优酷</span><span class="mac-nav-count tabular">1</span></div>
+          <div class="mac-nav-item"><span class="avatar xs">G</span><span class="mac-nav-label">ChatGPT</span><span class="mac-nav-count tabular">1</span></div>
+          <div class="mac-nav-item"><span class="avatar xs">N</span><span class="mac-nav-label">Netflix</span><span class="mac-nav-count tabular">1</span></div>
+          <div class="mac-nav-item"><span class="avatar xs">C</span><span class="mac-nav-label">Claude</span><span class="mac-nav-count tabular">1</span></div>
+          <div class="mac-nav-item"><span class="avatar xs">VP</span><span class="mac-nav-label">通用机场订阅</span><span class="mac-nav-count tabular">2</span></div>
+          <div class="mac-nav-item"><span class="avatar xs">V2</span><span class="mac-nav-label">V2Board 机场面板</span><span class="mac-nav-count tabular">1</span></div>
+          <div class="mac-nav-item"><span class="avatar xs">DS</span><span class="mac-nav-label">DeepSeek API</span><span class="mac-nav-count tabular">1</span></div>
+        </div>
+
+        <div class="hairline" style="margin: 8px 0;"></div>
+        <div class="mac-nav-item" onclick="switchView('ios-settings')">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.604.852.997 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1Z"/></svg>
+          <span class="mac-nav-label">设置</span>
+          <span class="mac-nav-count">⌘,</span>
+        </div>
+        <div style="padding: 4px 8px 0; font-size:11px; color:var(--text-tertiary);">未登录 · 仅存本机</div>
+      </aside>
+
+      <!-- Middle List Column -->
+      <section class="mac-mid">
+        <div class="mac-toolbar">
+          <span class="mac-toolbar-title">全部订阅</span>
+          <div style="display:flex; align-items:center; gap:6px;">
+            <button class="icon-btn" style="width:28px; height:28px;" title="刷新 ⌘R">
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M21 12a9 9 0 1 1-2.64-6.36L21 8"/><path d="M21 3v5h-5"/></svg>
+            </button>
+            <button class="btn primary" style="height:28px; padding:0 11px; font-size:12px;">+ 添加</button>
+          </div>
+        </div>
+
+        <div class="mac-mid-scroll">
+          <!-- Frameless Hero Spend Header -->
+          <div class="hero mac">
+            <div class="hero-top">
+              <span class="hero-eyebrow" id="mac-hero-label">本月预计支出</span>
+              <div class="seg dense" data-period-group="mac">
+                <button class="seg-item active" data-period="monthly">月度</button>
+                <button class="seg-item" data-period="yearly">年度</button>
+              </div>
+            </div>
+            <div class="hero-amount tabular">
+              <span class="hero-sym">$</span><span id="mac-amount-num">154.98</span>
+            </div>
+            <div class="hero-secondary tabular" id="mac-hero-sec">+ ¥50.33</div>
+            <div class="hero-meta tabular" id="mac-hero-meta">7 项有效 · 按币种汇总</div>
+            <div class="next-strip">
+              <span class="tabular">下一笔扣款 · <strong>ChatGPT</strong> · $20.00</span>
+              <span class="due-badge urgent tabular"><span class="due-dot"></span>2 天后</span>
+            </div>
+          </div>
+
+          <!-- Frameless Editorial Underline Category Rail -->
+          <div class="cat-rail" style="gap:16px;" data-cat-group="mac">
+            <button class="cat-tab active" data-cat="all">全部 <span class="cat-count">11</span></button>
+            <button class="cat-tab" data-cat="ai">AI 工具 <span class="cat-count">3</span></button>
+            <button class="cat-tab" data-cat="video">视频 <span class="cat-count">3</span></button>
+            <button class="cat-tab" data-cat="music">音乐 <span class="cat-count">1</span></button>
+            <button class="cat-tab" data-cat="vpn">VPN 节点 <span class="cat-count">3</span></button>
+          </div>
+
+          <!-- Group: 7 天内 -->
+          <div class="list-group" style="margin-top:16px;">
+            <div class="list-group-hdr urgent"><span>7 天内</span><span class="tabular">3</span></div>
+
+            <div class="mac-row" data-inspector="youku" onclick="selectMacRow(this)">
+              <div class="avatar sm">优</div>
+              <div class="sub-row-main">
+                <div class="sub-title">优酷<span class="sub-acct"> · 主账号</span><span class="perk-tag">附赠</span></div>
+                <div class="sub-desc">88VIP 附赠 · 随 88VIP 附赠</div>
+              </div>
+              <div class="sub-right">
+                <span class="sub-price muted">附赠</span>
+                <span class="due-badge urgent tabular"><span class="due-dot"></span>明天</span>
+              </div>
+            </div>
+
+            <div class="mac-divider"></div>
+
+            <div class="mac-row selected" data-inspector="chatgpt" onclick="selectMacRow(this)">
+              <div class="avatar sm">G</div>
+              <div class="sub-row-main">
+                <div class="sub-title">ChatGPT<span class="sub-acct"> · 工作号</span></div>
+                <div class="sub-desc tabular">Plus · 每月 · 12月19日</div>
+              </div>
+              <div class="sub-right">
+                <span class="sub-price tabular">$20.00</span>
+                <span class="due-badge urgent tabular"><span class="due-dot"></span>2 天后</span>
+              </div>
+            </div>
+
+            <div class="mac-divider"></div>
+
+            <div class="mac-row" data-inspector="netflix" onclick="selectMacRow(this)">
+              <div class="avatar sm">N</div>
+              <div class="sub-row-main">
+                <div class="sub-title">Netflix<span class="sub-acct"> · 家庭</span></div>
+                <div class="sub-desc tabular">Premium · 每月 · 12月23日</div>
+              </div>
+              <div class="sub-right">
+                <span class="sub-price tabular">$22.99</span>
+                <span class="due-badge tabular">6 天后</span>
+              </div>
+            </div>
+          </div>
+
+          <!-- Group: 本月 -->
+          <div class="list-group" style="margin-top:20px;">
+            <div class="list-group-hdr"><span>本月</span><span class="tabular">4</span></div>
+
+            <div class="mac-row" data-inspector="claude" onclick="selectMacRow(this)">
+              <div class="avatar sm">C</div>
+              <div class="sub-row-main">
+                <div class="sub-title">Claude<span class="sub-acct"> · 个人</span></div>
+                <div class="sub-desc tabular">Max (5x) · 每月 · 12月29日</div>
+              </div>
+              <div class="sub-right">
+                <span class="sub-price tabular">$100.00</span>
+                <span class="due-badge tabular">12 天后</span>
+              </div>
+            </div>
+
+            <div class="mac-divider"></div>
+
+            <div class="mac-row" data-inspector="vpn" onclick="selectMacRow(this)">
+              <div class="avatar sm">VP</div>
+              <div class="sub-row-main">
+                <div class="sub-title">通用机场订阅<span class="sub-acct"> · 主力机场</span></div>
+                <div class="sub-desc tabular">500G · 每月 · 1月1日</div>
+                <div class="vpn-meter">
+                  <div class="vpn-track" style="width:92px;"><div class="vpn-fill" style="width:71.6%"></div></div>
+                  <span class="vpn-text tabular">余 358 GB / 500 GB</span>
+                </div>
+              </div>
+              <div class="sub-right">
+                <span class="sub-price tabular">¥28.00</span>
+                <span class="due-badge tabular">15 天后</span>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- Right Detail Inspector (Frameless, zero 2px black border, zero dashed box, zero banner) -->
+      <section class="mac-detail">
+        <div class="mac-detail-inner" id="mac-inspector-content">
+          <!-- Populated dynamically by JS -->
+        </div>
+      </section>
+    </div>
+  </section>
+
+</main>
+
+<script>
+  /* ─── Top-Level View & Theme Switching ─── */
+  function switchView(viewId) {
+    document.querySelectorAll('.view-panel').forEach(p => p.classList.remove('active'));
+    document.querySelectorAll('.studio-tab').forEach(t => t.classList.toggle('active', t.dataset.view === viewId));
+    const el = document.getElementById('view-' + viewId);
+    if (el) el.classList.add('active');
+  }
+  document.querySelectorAll('.studio-tab').forEach(tab => {
+    tab.addEventListener('click', () => switchView(tab.dataset.view));
+  });
+
+  function setTheme(theme) {
+    document.documentElement.setAttribute('data-theme', theme);
+    document.querySelectorAll('.theme-btn').forEach(b => b.classList.toggle('active', b.dataset.setTheme === theme));
+  }
+  document.querySelectorAll('.theme-btn').forEach(btn => {
+    btn.addEventListener('click', () => setTheme(btn.dataset.setTheme));
+  });
+
+  /* ─── Monthly / Yearly Hero Toggle ─── */
+  function applyPeriod(group, period) {
+    const yearly = period === 'yearly';
+    document.querySelectorAll(`[data-period-group="${group}"] .seg-item`).forEach(b => {
+      b.classList.toggle('active', b.dataset.period === period);
+    });
+    document.getElementById(`${group}-hero-label`).textContent = yearly ? '全年预计支出' : '本月预计支出';
+    document.getElementById(`${group}-amount-num`).textContent = yearly ? '1,859.76' : '154.98';
+    document.getElementById(`${group}-hero-sec`).textContent = yearly ? '+ ¥603.96' : '+ ¥50.33';
+    document.getElementById(`${group}-hero-meta`).textContent = yearly ? '7 项有效 · 按年折算 · 按币种汇总' : '7 项有效 · 按币种汇总';
+  }
+  document.querySelectorAll('[data-period-group]').forEach(g => {
+    const name = g.dataset.periodGroup;
+    g.querySelectorAll('.seg-item').forEach(btn => {
+      btn.addEventListener('click', () => applyPeriod(name, btn.dataset.period));
+    });
+  });
+  document.getElementById('ios-hero-amount').addEventListener('click', () => {
+    const isYearly = document.querySelector('[data-period-group="ios"] .seg-item.active').dataset.period === 'yearly';
+    applyPeriod('ios', isYearly ? 'monthly' : 'yearly');
+  });
+
+  /* ─── Category Tab Highlighting ─── */
+  document.querySelectorAll('[data-cat-group]').forEach(rail => {
+    rail.querySelectorAll('.cat-tab').forEach(tab => {
+      tab.addEventListener('click', () => {
+        rail.querySelectorAll('.cat-tab').forEach(t => t.classList.remove('active'));
+        tab.classList.add('active');
+        if (rail.dataset.catGroup === 'picker') {
+          currentPickerCat = tab.dataset.cat;
+          renderPickerList();
+        }
+      });
+    });
+  });
+
+  /* ─── iOS Expandable Row Drawer ─── */
+  function toggleDrawer(rowEl) {
+    const wrap = rowEl.closest('.sub-row-wrap');
+    const wasOpen = wrap.classList.contains('expanded');
+    document.querySelectorAll('#view-ios-home .sub-row-wrap.expanded').forEach(w => w.classList.remove('expanded'));
+    if (!wasOpen) wrap.classList.add('expanded');
+  }
+
+  /* ─── iOS Settings Appearance & Schedule ─── */
+  let dayHour = 7, nightHour = 19;
+  function stepHour(which, delta) {
+    if (which === 'day') {
+      dayHour = (dayHour + delta + 24) % 24;
+      document.getElementById('sched-day').textContent = String(dayHour).padStart(2, '0') + ':00';
+    } else {
+      nightHour = (nightHour + delta + 24) % 24;
+      document.getElementById('sched-night').textContent = String(nightHour).padStart(2, '0') + ':00';
+    }
+  }
+  document.querySelectorAll('#appearance-seg .seg-item').forEach(btn => {
+    btn.addEventListener('click', () => {
+      document.querySelectorAll('#appearance-seg .seg-item').forEach(b => b.classList.remove('active'));
+      btn.classList.add('active');
+      const mode = btn.dataset.mode;
+      document.getElementById('schedule-panel').classList.toggle('open', mode === 'scheduled');
+      if (mode === 'light') setTheme('light');
+      if (mode === 'dark') setTheme('dark');
+    });
+  });
+
+  function toggleSettingsSub(which, triggerBtn) {
+    document.getElementById('settings-sub-main').style.display = which === 'main' ? 'flex' : 'none';
+    document.getElementById('settings-sub-saved').style.display = which === 'saved' ? 'flex' : 'none';
+    const toggleBtns = document.querySelectorAll('#view-ios-settings .sub-toggle button');
+    toggleBtns[0].classList.toggle('active', which === 'main');
+    toggleBtns[1].classList.toggle('active', which === 'saved');
+  }
+
+  /* ─── iOS Add Platform Picker (Single-Column Frameless List) ─── */
+  const platformsData = [
+    { mono: 'G', name: 'ChatGPT', cat: 'ai', cap: '自动读取' },
+    { mono: 'C', name: 'Claude', cat: 'ai', cap: '自动读取' },
+    { mono: 'CR', name: 'Cursor', cat: 'ai', cap: '自动读取' },
+    { mono: 'DS', name: 'DeepSeek API', cat: 'ai', cap: '直连' },
+    { mono: 'MJ', name: 'Midjourney', cat: 'ai', cap: '自动读取' },
+    { mono: 'N', name: 'Netflix', cat: 'video', cap: '自动读取' },
+    { mono: 'S', name: 'Spotify', cat: 'music', cap: '自动读取' },
+    { mono: 'V2', name: 'V2Board 机场面板', cat: 'vpn', cap: '自动读取' },
+    { mono: 'VP', name: '通用机场订阅', cat: 'vpn', cap: '直连' },
+    { mono: '1P', name: '1Password', cat: 'other', cap: '' },
+    { mono: 'AM', name: 'Apple Music', cat: 'music', cap: '' },
+    { mono: 'D+', name: 'Disney+', cat: 'video', cap: '' },
+    { mono: 'EV', name: 'ExpressVPN', cat: 'vpn', cap: '' },
+    { mono: 'MV', name: 'Mullvad VPN', cat: 'vpn', cap: '' },
+    { mono: 'TS', name: 'Tailscale', cat: 'vpn', cap: '' },
+  ];
+  let currentPickerCat = 'all';
+  let currentPickerQuery = '';
+
+  function filterPlatforms(q) {
+    currentPickerQuery = q.trim().toLowerCase();
+    renderPickerList();
+  }
+
+  function renderPickerList() {
+    const container = document.getElementById('picker-list-container');
+    const items = platformsData.filter(p => {
+      const catOk = currentPickerCat === 'all' || p.cat === currentPickerCat;
+      const qOk = !currentPickerQuery || p.name.toLowerCase().includes(currentPickerQuery);
+      return catOk && qOk;
+    });
+    let html = '';
+    items.forEach((p, idx) => {
+      if (idx > 0) html += '<div class="hairline inset-44"></div>';
+      html += `
+        <div class="picker-row" onclick="switchView('ios-add-form')">
+          <div class="avatar sm">${p.mono}</div>
+          <span class="picker-name">${p.name}</span>
+          ${p.cap ? `<span class="cap-tag">${p.cap}</span>` : ''}
+        </div>
+      `;
+    });
+    if (items.length > 0) html += '<div class="hairline inset-44"></div>';
+    html += `
+      <div class="custom-entry-row" onclick="showPickerCustom()">
+        <div class="avatar sm" style="font-size:17px; font-weight:400;">+</div>
+        <div style="flex:1;">
+          <div style="font-size:15px; font-weight:500; color:var(--text-primary);">添加自定义订阅…</div>
+          ${currentPickerQuery && items.length === 0 ? `<div style="font-size:12px; color:var(--text-tertiary); margin-top:1px;">创建「${currentPickerQuery}」</div>` : ''}
+        </div>
+        <svg style="color:var(--text-tertiary);" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"><path d="m9 18 6-6-6-6"/></svg>
+      </div>
+    `;
+    container.innerHTML = html;
+  }
+
+  function showPickerCustom() {
+    document.getElementById('picker-list-view').classList.remove('active');
+    document.getElementById('picker-custom-view').classList.add('active');
+  }
+  function showPickerList() {
+    document.getElementById('picker-custom-view').classList.remove('active');
+    document.getElementById('picker-list-view').classList.add('active');
+  }
+  renderPickerList();
+
+  /* ─── iOS Form Presets & Cycle ─── */
+  document.querySelectorAll('#form-presets .preset-chip').forEach(chip => {
+    chip.addEventListener('click', () => {
+      document.querySelectorAll('#form-presets .preset-chip').forEach(c => c.classList.remove('active'));
+      chip.classList.add('active');
+      document.getElementById('form-plan-input').value = chip.dataset.plan;
+      document.getElementById('form-price-input').value = chip.dataset.price;
+    });
+  });
+  document.querySelectorAll('#cycle-seg .seg-item').forEach(btn => {
+    btn.addEventListener('click', () => {
+      document.querySelectorAll('#cycle-seg .seg-item').forEach(b => b.classList.remove('active'));
+      btn.classList.add('active');
+    });
+  });
+
+  /* ─── macOS Inspector Data & Row Selection ─── */
+  const inspectorData = {
+    chatgpt: {
+      mono: 'G', name: 'ChatGPT', sub: '1 个账号 · 每月 $20.00',
+      privacy: '登录信息仅存本机 · 可登录后自动读取套餐和到期日',
+      accounts: [
+        {
+          label: '工作号', status: '手动记录', statusOk: false,
+          plan: 'Plus · $20.00 / 月', due: '下次扣费 12月19日 · <span class="urgent">2 天后</span>',
+          meta: '手动记录 · 最近修改 今天 23:11',
+          actions: ['连接账号', '编辑', '续费一期']
+        }
+      ]
+    },
+    youku: {
+      mono: '优', name: '优酷', sub: '1 个账号 · 88VIP 附赠',
+      privacy: '仅记录权益与到期提醒，不采集平台密码',
+      accounts: [
+        {
+          label: '主账号', status: '手动记录', statusOk: false,
+          plan: '88VIP 附赠 · 随 88VIP 附赠', due: '到期日期 12月19日 · <span class="urgent">明天</span>',
+          meta: '手动记录 · 最近修改 昨天 18:40',
+          actions: ['编辑', '续费一期']
+        }
+      ]
+    },
+    netflix: {
+      mono: 'N', name: 'Netflix', sub: '1 个账号 · 每月 $22.99',
+      privacy: '登录信息仅存本机 · 不会上传云端，也不会同步到其他设备',
+      accounts: [
+        {
+          label: '家庭', status: '已连接', statusOk: true,
+          plan: 'Premium · $22.99 / 月', due: '下次扣费 12月23日 · 6 天后',
+          meta: 'App 内读取 · 上次读取 今天 09:12',
+          actions: ['立即读取', '编辑', '续费一期']
+        }
+      ]
+    },
+    claude: {
+      mono: 'C', name: 'Claude', sub: '1 个账号 · 每月 $100.00',
+      privacy: '登录信息仅存本机 · 可登录后自动读取套餐和到期日',
+      accounts: [
+        {
+          label: '个人', status: '手动记录', statusOk: false,
+          plan: 'Max (5x) · $100.00 / 月', due: '下次扣费 12月29日 · 12 天后',
+          meta: '手动记录 · 最近修改 3 天前',
+          actions: ['连接账号', '编辑', '续费一期']
+        }
+      ]
+    },
+    vpn: {
+      mono: 'VP', name: '通用机场订阅', sub: '2 个账号 · 每月 ¥43.00',
+      privacy: '订阅链接仅存本机钥匙串，绝不上云',
+      accounts: [
+        {
+          label: '主力机场', status: '已连接', statusOk: true,
+          plan: '500G · ¥28.00 / 月', due: '下次扣费 1月1日 · 15 天后',
+          vpn: { pct: 71.6, label: '余 358 GB / 500 GB' },
+          meta: '订阅链接直读 · 上次读取 今天 21:40',
+          actions: ['刷新余量', '编辑', '续费一期']
+        },
+        {
+          label: '备用机场', status: '手动记录', statusOk: false,
+          plan: '200G · ¥15.00 / 月', due: '下次扣费 1月5日 · 19 天后',
+          meta: '手动记录 · 最近修改 12月10日',
+          actions: ['配置订阅链接', '编辑', '续费一期']
+        }
+      ]
+    }
+  };
+
+  function renderInspector(key) {
+    const d = inspectorData[key] || inspectorData.chatgpt;
+    const el = document.getElementById('mac-inspector-content');
+    let html = `
+      <div class="inspector-hdr">
+        <div class="avatar lg">${d.mono}</div>
+        <div style="flex:1; min-width:0;">
+          <div class="inspector-title">${d.name}</div>
+          <div class="inspector-sub tabular">${d.sub}</div>
+        </div>
+        <button class="btn" style="height:28px; padding:0 11px; font-size:12px;">+ 添加账号</button>
+      </div>
+    `;
+    d.accounts.forEach(a => {
+      html += `
+        <div class="account-block">
+          <div class="account-hdr">
+            <span class="account-name">${a.label}</span>
+            <div style="display:flex; align-items:center; gap:6px;">
+              <span class="status-pill"><span class="status-dot ${a.statusOk ? 'ok' : ''}"></span>${a.status}</span>
+              <button class="icon-btn" style="width:26px; height:26px; color:var(--text-secondary);" title="更多操作">
+                <svg width="15" height="15" viewBox="0 0 24 24" fill="currentColor"><circle cx="5" cy="12" r="1.6"/><circle cx="12" cy="12" r="1.6"/><circle cx="19" cy="12" r="1.6"/></svg>
+              </button>
+            </div>
+          </div>
+          <div class="account-plan tabular">${a.plan}</div>
+          <div class="account-due tabular">${a.due}</div>
+          ${a.vpn ? `
+            <div class="vpn-meter" style="margin-top:10px;">
+              <div class="vpn-track" style="width:140px;"><div class="vpn-fill" style="width:${a.vpn.pct}%"></div></div>
+              <span class="vpn-text tabular">${a.vpn.label}</span>
+            </div>
+          ` : ''}
+          <div class="account-meta">${a.meta}</div>
+          <div class="account-actions">
+            ${a.actions.map(label => `<button class="btn">${label}</button>`).join('')}
+          </div>
+        </div>
+      `;
+    });
+    html += `
+      <div class="inspector-footer">
+        <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect width="18" height="11" x="3" y="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>
+        <span>${d.privacy}</span>
+      </div>
+    `;
+    el.innerHTML = html;
+  }
+
+  function selectMacRow(row) {
+    document.querySelectorAll('.mac-row').forEach(r => r.classList.remove('selected'));
+    row.classList.add('selected');
+    renderInspector(row.dataset.inspector);
+  }
+  renderInspector('chatgpt');
+</script>
+</body>
+</html>

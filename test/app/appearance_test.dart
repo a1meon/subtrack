@@ -25,22 +25,31 @@ void main() {
   setUpAll(tz_data.initializeTimeZones);
 
   group('AppearanceSettings pure domain & boundary logic', () {
-    test('defaults to dark mode with 07:00-19:00 (420-1140) window', () {
+    test('defaults to system mode with 07:00-19:00 (420-1140) window', () {
       const defaults = AppearanceSettings();
-      expect(defaults.mode, AppAppearanceMode.dark);
+      expect(defaults.mode, AppAppearanceMode.system);
       expect(defaults.dayStartMinutes, 420);
       expect(defaults.dayEndMinutes, 1140);
       expect(defaults.toJson(), {
-        'mode': 'dark',
+        'mode': 'system',
         'dayStartMinutes': 420,
         'dayEndMinutes': 1140,
       });
     });
 
-    test('falls back cleanly on null, legacy V1, or corrupted JSON', () {
+    test('falls back cleanly on null, legacy V1/V2, or corrupted JSON', () {
       expect(
         AppearanceSettings.fromJsonOrDefault(null),
         const AppearanceSettings(),
+      );
+      // Explicit persisted "dark" is preserved for existing users.
+      expect(
+        AppearanceSettings.fromJsonOrDefault({'mode': 'dark'}),
+        const AppearanceSettings(
+          mode: AppAppearanceMode.dark,
+          dayStartMinutes: 420,
+          dayEndMinutes: 1140,
+        ),
       );
       // Legacy V1 JSON without schedule bounds.
       expect(
@@ -51,7 +60,7 @@ void main() {
           dayEndMinutes: 1140,
         ),
       );
-      // Corrupt mode & out-of-range bounds fall back to dark & 420..1140.
+      // Corrupt mode & out-of-range bounds fall back to system & 420..1140.
       expect(
         AppearanceSettings.fromJsonOrDefault({
           'mode': 'sepia',
@@ -271,7 +280,7 @@ void main() {
 
         final first = launch();
         await first.read(appearanceProvider.notifier).load();
-        expect(first.read(appearanceProvider), ThemeMode.dark);
+        expect(first.read(appearanceProvider), ThemeMode.system);
         await first.read(appearanceProvider.notifier).set(ThemeMode.light);
         expect(await store.watchJson(appearanceSettingsKey).first, {
           'mode': 'light',
@@ -310,7 +319,7 @@ void main() {
     );
 
     test(
-      'store updates & corrupted JSON fallback to dark in live provider',
+      'store updates & corrupted JSON fallback to system in live provider',
       () async {
         final store = InMemoryDeviceSettingsStore();
         final c = ProviderContainer(
@@ -325,15 +334,15 @@ void main() {
         final sub = c.listen(appearanceProvider, (_, _) {});
         addTearDown(sub.close);
 
-        expect(c.read(appearanceProvider), ThemeMode.dark);
+        expect(c.read(appearanceProvider), ThemeMode.system);
         await store.putJson(appearanceSettingsKey, {'mode': 'light'});
         await pumpEventQueue();
         expect(c.read(appearanceProvider), ThemeMode.light);
 
-        // Corrupt mode falls back to default dark.
+        // Corrupt mode falls back to default system.
         await store.putJson(appearanceSettingsKey, {'mode': 'sepia'});
         await pumpEventQueue();
-        expect(c.read(appearanceProvider), ThemeMode.dark);
+        expect(c.read(appearanceProvider), ThemeMode.system);
       },
     );
 
@@ -370,6 +379,7 @@ void main() {
         await c
             .read(appearanceProvider.notifier)
             .setMode(AppAppearanceMode.scheduled);
+        await pumpEventQueue();
         expect(c.read(appearanceProvider), ThemeMode.dark);
 
         // Switch timezone to Asia/Shanghai (+08:00 -> 09:00 local): becomes light!
@@ -404,13 +414,20 @@ void main() {
       tester,
     ) async {
       final c = await pumpApp(tester, location: '/settings');
-      expect(c.read(appearanceProvider), ThemeMode.dark);
+      expect(c.read(appearanceProvider), ThemeMode.system);
       await tester.tap(find.text('浅色'));
       await tester.pumpAndSettle();
       expect(c.read(appearanceProvider), ThemeMode.light);
       expect(
         await c.read(deviceSettingsStoreProvider).watchJson('appearance').first,
         {'mode': 'light', 'dayStartMinutes': 420, 'dayEndMinutes': 1140},
+      );
+      await tester.tap(find.text('深色'));
+      await tester.pumpAndSettle();
+      expect(c.read(appearanceProvider), ThemeMode.dark);
+      expect(
+        await c.read(deviceSettingsStoreProvider).watchJson('appearance').first,
+        {'mode': 'dark', 'dayStartMinutes': 420, 'dayEndMinutes': 1140},
       );
       await tester.tap(find.text('跟随系统'));
       await tester.pumpAndSettle();

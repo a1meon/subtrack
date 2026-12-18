@@ -22,15 +22,7 @@ class AppElevation {
   final List<BoxShadow> thumb;
 
   static const AppElevation light = AppElevation(
-    card: [
-      BoxShadow(color: Color(0x0609090B), offset: Offset(0, 1), blurRadius: 2),
-      BoxShadow(
-        color: Color(0x0809090B),
-        offset: Offset(0, 8),
-        blurRadius: 24,
-        spreadRadius: -6,
-      ),
-    ],
+    card: [],
     overlay: [
       BoxShadow(
         color: Color(0x2409090B),
@@ -41,8 +33,12 @@ class AppElevation {
       BoxShadow(color: Color(0x0F09090B), offset: Offset(0, 2), blurRadius: 8),
     ],
     thumb: [
-      BoxShadow(color: Color(0x0F09090B), offset: Offset(0, 1), blurRadius: 2),
-      BoxShadow(color: Color(0x0A09090B), offset: Offset(0, 2), blurRadius: 6),
+      BoxShadow(color: Color(0x0F000000), offset: Offset(0, 1), blurRadius: 3),
+      BoxShadow(
+        color: Color(0x08000000),
+        offset: Offset(0, 0.5),
+        blurRadius: 1,
+      ),
     ],
   );
 
@@ -57,7 +53,7 @@ class AppElevation {
       ),
     ],
     thumb: [
-      BoxShadow(color: Color(0x59000000), offset: Offset(0, 2), blurRadius: 6),
+      BoxShadow(color: Color(0x40000000), offset: Offset(0, 1), blurRadius: 3),
     ],
   );
 

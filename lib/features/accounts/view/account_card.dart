@@ -14,7 +14,6 @@ import '../../../domain/entities/subscription_view.dart';
 import '../../../shared/format.dart';
 import '../../../shared/quota_format.dart';
 import '../../../shared/widgets/app_button.dart';
-import '../../../shared/widgets/app_card.dart';
 import '../../../shared/widgets/connection_chip.dart';
 import '../../../shared/widgets/local_only_badge.dart';
 import '../../subscriptions/subscription_actions.dart';
@@ -166,17 +165,9 @@ class _AccountCardState extends ConsumerState<AccountCard> {
     };
 
     final footer = a.readStatus == ReadStatus.never
-        ? Row(
-            children: [
-              Icon(Icons.edit_outlined, size: 13, color: t.colors.textTertiary),
-              SizedBox(width: t.space.s1),
-              Expanded(
-                child: Text(
-                  '手动记录 · 最近修改 ${formatTimestamp(a.localUpdatedAt, today)}',
-                  style: t.text.footnote.copyWith(color: t.colors.textTertiary),
-                ),
-              ),
-            ],
+        ? Text(
+            '手动记录 · 最近修改 ${formatTimestamp(a.localUpdatedAt, today)}',
+            style: t.text.footnote.copyWith(color: t.colors.textTertiary),
           )
         : LocalOnlyBadge(
             suffix: a.lastReadAt == null
@@ -184,108 +175,98 @@ class _AccountCardState extends ConsumerState<AccountCard> {
                 : '上次读取 ${formatTimestamp(a.lastReadAt!, today)}',
           );
 
-    return AnimatedContainer(
-      duration: t.motion.base,
-      decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(t.radius.md + 2),
-        border: Border.all(
-          color: highlighted ? t.colors.accent : Colors.transparent,
-          width: 2,
-        ),
-      ),
-      child: AppCard(
-        padding: EdgeInsets.fromLTRB(
-          t.isDesktop ? t.space.s5 : t.space.s4,
-          t.space.s3,
-          t.space.s2,
-          t.space.s4,
-        ),
-        child: Padding(
-          padding: EdgeInsets.only(right: t.space.s2),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
+    final showFocusBar = highlighted && widget.siblings.length > 1;
+
+    return Padding(
+      padding: EdgeInsets.symmetric(vertical: t.space.s5),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
             children: [
-              Row(
-                children: [
-                  Expanded(
-                    child: Semantics(
-                      header: true,
-                      child: Text(a.label, style: t.text.headline),
-                    ),
+              if (showFocusBar) ...[
+                Container(
+                  width: 2,
+                  height: 18,
+                  margin: EdgeInsets.only(right: t.space.s2),
+                  decoration: BoxDecoration(
+                    color: t.colors.accent,
+                    borderRadius: BorderRadius.circular(1),
                   ),
-                  ConnectionChip(state: state),
-                  AccountMenuButton(
-                    platform: widget.platform,
-                    account: a,
-                    siblings: widget.siblings,
-                  ),
-                ],
+                ),
+              ],
+              Expanded(
+                child: Semantics(
+                  header: true,
+                  child: Text(a.label, style: t.text.title2),
+                ),
               ),
-              if (widget.subscriptions.isEmpty)
-                Padding(
-                  padding: EdgeInsets.only(top: t.space.s1),
-                  child: Text(
-                    '还没有订阅',
-                    style: t.text.callout.copyWith(
-                      color: t.colors.textSecondary,
-                    ),
-                  ),
-                ),
-              for (final v in widget.subscriptions)
-                AccountSubscriptionLine(
-                  view: v,
-                  showEdit: widget.subscriptions.length > 1,
-                ),
-              for (final c in _conflicts)
-                ConflictRow(
-                  conflict: c,
-                  onResolved: () => setState(
-                    () => _conflicts = [
-                      for (final x in _conflicts)
-                        if (x != c) x,
-                    ],
-                  ),
-                ),
-              Padding(
-                padding: EdgeInsets.symmetric(vertical: t.space.s3),
-                child: const Divider(),
-              ),
-              footer,
-              SizedBox(height: t.space.s3),
-              Wrap(
-                spacing: t.space.s2,
-                runSpacing: t.space.s2,
-                children: [
-                  ?primary,
-                  if (first == null)
-                    AppButton(
-                      label: '添加订阅',
-                      icon: Icons.add_rounded,
-                      onPressed: () => openSubscriptionEditor(
-                        context,
-                        platformId: widget.platform.id,
-                        accountId: a.id,
-                      ),
-                    )
-                  else if (widget.subscriptions.length == 1) ...[
-                    AppButton(
-                      label: '编辑',
-                      onPressed: () => openSubscriptionEditor(
-                        context,
-                        subscriptionId: first.subscription.id,
-                      ),
-                    ),
-                    if (!first.subscription.noExpiry)
-                      AppButton(
-                        label: '续费一期',
-                        onPressed: () => renewOnePeriod(context, ref, first),
-                      ),
-                  ],
-                ],
+              ConnectionChip(state: state),
+              AccountMenuButton(
+                platform: widget.platform,
+                account: a,
+                siblings: widget.siblings,
               ),
             ],
           ),
-        ),
+          if (widget.subscriptions.isEmpty)
+            Padding(
+              padding: EdgeInsets.only(top: t.space.s2),
+              child: Text(
+                '还没有订阅',
+                style: t.text.callout.copyWith(color: t.colors.textSecondary),
+              ),
+            ),
+          for (final v in widget.subscriptions)
+            AccountSubscriptionLine(
+              view: v,
+              showEdit: widget.subscriptions.length > 1,
+            ),
+          for (final c in _conflicts)
+            ConflictRow(
+              conflict: c,
+              onResolved: () => setState(
+                () => _conflicts = [
+                  for (final x in _conflicts)
+                    if (x != c) x,
+                ],
+              ),
+            ),
+          SizedBox(height: t.space.s3),
+          footer,
+          SizedBox(height: t.space.s3),
+          Wrap(
+            spacing: t.space.s2,
+            runSpacing: t.space.s2,
+            children: [
+              ?primary,
+              if (first == null)
+                AppButton(
+                  label: '添加订阅',
+                  icon: Icons.add_rounded,
+                  onPressed: () => openSubscriptionEditor(
+                    context,
+                    platformId: widget.platform.id,
+                    accountId: a.id,
+                  ),
+                )
+              else if (widget.subscriptions.length == 1) ...[
+                AppButton(
+                  label: '编辑',
+                  onPressed: () => openSubscriptionEditor(
+                    context,
+                    subscriptionId: first.subscription.id,
+                  ),
+                ),
+                if (!first.subscription.noExpiry)
+                  AppButton(
+                    label: '续费一期',
+                    onPressed: () => renewOnePeriod(context, ref, first),
+                  ),
+              ],
+            ],
+          ),
+        ],
       ),
     );
   }

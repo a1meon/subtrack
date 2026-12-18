@@ -23,16 +23,8 @@ class SyncStatusText extends ConsumerWidget {
     final now = ref.watch(clockProvider).now();
     final (text, icon, toneColor) = switch (state) {
       null => ('', null, null),
-      SyncNotConfigured() => (
-        '未配置，仅本地使用',
-        Icons.phone_iphone_rounded,
-        c.textTertiary,
-      ),
-      SyncSignedOut() => (
-        '未登录 · 仅存本机',
-        Icons.phone_iphone_rounded,
-        c.textTertiary,
-      ),
+      SyncNotConfigured() => ('未配置，仅本地使用', null, c.textTertiary),
+      SyncSignedOut() => ('未登录 · 仅存本机', null, c.textTertiary),
       SyncIdle(:final lastSyncedAt) => (
         formatLastSyncedCompact(lastSyncedAt, now),
         Icons.check_rounded,

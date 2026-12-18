@@ -2,7 +2,6 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../../app/theme/app_tokens.dart';
 import '../../../shared/widgets/app_button.dart';
-import '../../../shared/widgets/app_card.dart';
 
 /// Visual tone for [SyncStatusCard].
 enum SyncCardTone { neutral, accent, ok, warning, danger }
@@ -42,74 +41,80 @@ class SyncStatusCard extends StatelessWidget {
       SyncCardTone.warning => (c.warningBg, c.warningFg),
       SyncCardTone.danger => (c.dangerBg, c.dangerFg),
     };
-    final padding = t.isDesktop ? t.space.s5 : t.space.s4;
-
     return Semantics(
       liveRegion: true,
       container: true,
-      child: AppCard(
-        padding: EdgeInsets.all(padding),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Padding(
+            padding: EdgeInsets.only(bottom: t.space.s4),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                Container(
-                  width: t.isDesktop ? 36 : 42,
-                  height: t.isDesktop ? 36 : 42,
-                  decoration: BoxDecoration(
-                    color: badgeBg,
-                    borderRadius: BorderRadius.circular(t.radius.sm),
-                  ),
-                  alignment: Alignment.center,
-                  child: spinning
-                      ? SizedBox.square(
-                          dimension: 18,
-                          child: CircularProgressIndicator(
-                            strokeWidth: 2,
-                            color: badgeFg,
-                          ),
-                        )
-                      : ExcludeSemantics(
-                          child: Icon(icon, size: 20, color: badgeFg),
-                        ),
-                ),
-                SizedBox(width: t.space.s3),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(title, style: t.text.headline),
-                      SizedBox(height: t.space.s1),
-                      Text(
-                        subtitle,
-                        style: t.text.subhead.copyWith(color: c.textSecondary),
+                Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Container(
+                      width: t.isDesktop ? 36 : 40,
+                      height: t.isDesktop ? 36 : 40,
+                      decoration: BoxDecoration(
+                        color: badgeBg,
+                        borderRadius: BorderRadius.circular(t.radius.sm),
                       ),
-                    ],
-                  ),
+                      alignment: Alignment.center,
+                      child: spinning
+                          ? SizedBox.square(
+                              dimension: 18,
+                              child: CircularProgressIndicator(
+                                strokeWidth: 2,
+                                color: badgeFg,
+                              ),
+                            )
+                          : ExcludeSemantics(
+                              child: Icon(icon, size: 20, color: badgeFg),
+                            ),
+                    ),
+                    SizedBox(width: t.space.s3),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(title, style: t.text.headline),
+                          SizedBox(height: t.space.s1),
+                          Text(
+                            subtitle,
+                            style: t.text.subhead.copyWith(
+                              color: c.textSecondary,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
                 ),
+                if (actionLabel != null) ...[
+                  SizedBox(height: t.space.s4),
+                  Align(
+                    alignment: t.isDesktop
+                        ? AlignmentDirectional.centerEnd
+                        : AlignmentDirectional.center,
+                    child: AppButton(
+                      label: actionLabel!,
+                      variant: tone == SyncCardTone.danger
+                          ? AppButtonVariant.destructive
+                          : AppButtonVariant.tinted,
+                      loading: actionLoading,
+                      expand: !t.isDesktop,
+                      onPressed: onAction,
+                    ),
+                  ),
+                ],
               ],
             ),
-            if (actionLabel != null) ...[
-              SizedBox(height: t.space.s4),
-              Align(
-                alignment: t.isDesktop
-                    ? AlignmentDirectional.centerEnd
-                    : AlignmentDirectional.center,
-                child: AppButton(
-                  label: actionLabel!,
-                  variant: tone == SyncCardTone.danger
-                      ? AppButtonVariant.destructive
-                      : AppButtonVariant.tinted,
-                  loading: actionLoading,
-                  expand: !t.isDesktop,
-                  onPressed: onAction,
-                ),
-              ),
-            ],
-          ],
-        ),
+          ),
+          const Divider(),
+        ],
       ),
     );
   }

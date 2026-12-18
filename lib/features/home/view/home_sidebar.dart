@@ -51,18 +51,41 @@ class HomeSidebar extends ConsumerWidget {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            TextField(
-              focusNode: searchFocus,
-              onChanged: ref.read(homeSearchProvider.notifier).set,
-              style: t.text.body,
-              decoration: InputDecoration(
-                hintText: '搜索 ⌘F',
-                prefixIcon: Icon(
-                  Icons.search_rounded,
-                  size: 16,
-                  color: t.colors.textTertiary,
+            SizedBox(
+              height: 30,
+              child: TextField(
+                focusNode: searchFocus,
+                onChanged: ref.read(homeSearchProvider.notifier).set,
+                style: t.text.body,
+                decoration: InputDecoration(
+                  hintText: '搜索 ⌘F',
+                  isDense: true,
+                  contentPadding: const EdgeInsets.symmetric(
+                    horizontal: 8,
+                    vertical: 6,
+                  ),
+                  border: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(8),
+                    borderSide: BorderSide.none,
+                  ),
+                  enabledBorder: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(8),
+                    borderSide: BorderSide.none,
+                  ),
+                  focusedBorder: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(8),
+                    borderSide: BorderSide(
+                      color: t.colors.borderStrong,
+                      width: 1,
+                    ),
+                  ),
+                  prefixIcon: Icon(
+                    Icons.search_rounded,
+                    size: 15,
+                    color: t.colors.textTertiary,
+                  ),
+                  prefixIconConstraints: const BoxConstraints(minWidth: 28),
                 ),
-                prefixIconConstraints: const BoxConstraints(minWidth: 28),
               ),
             ),
             SizedBox(height: t.space.s3),

@@ -86,7 +86,7 @@ DateTime? nextAppearanceTransition(
 }
 
 /// Device-level 4-mode appearance settings provider (docs/architecture.md
-/// §13.2.1, §16.13): `dark` (default) | `light` | `system` | `scheduled`,
+/// §13.2.1, §16.13): `system` (default) | `light` | `dark` | `scheduled`,
 /// persisted only in [DeviceSettingsStore] under `'appearance'`.
 @Riverpod(keepAlive: true)
 class AppearanceSettingsController extends _$AppearanceSettingsController {
@@ -160,7 +160,7 @@ class AppearanceSettingsController extends _$AppearanceSettingsController {
 /// Effective Flutter [ThemeMode] watched by `SubTrackApp`
 /// (docs/architecture.md §13.2.1, §16.13).
 ///
-/// Factory default is [ThemeMode.dark] (Obsidian Dark Pro). In
+/// Factory default is [ThemeMode.system] (follows OS appearance). In
 /// [AppAppearanceMode.scheduled] mode, automatically recalculates on
 /// `DeviceTimeZone` updates, OS time/timezone change events, and the next
 /// scheduled boundary (`dayStartMinutes` / `dayEndMinutes`).

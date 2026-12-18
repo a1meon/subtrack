@@ -399,26 +399,18 @@ void main() {
     );
   }
 
-  testWidgets('SubscriptionRow tooltip formats UTC lastReadAt in local time', (
+  testWidgets('SubscriptionRow omits noisy pencil source-mark icon', (
     tester,
   ) async {
-    final c = await pumpApp(tester);
-    final store = c.read(inMemoryStoreProvider);
-    final idx = store.accounts.indexWhere(
-      (a) => a.id == 'acc-chatgpt-personal',
-    );
-    store.accounts[idx] = store.accounts[idx].copyWith(
-      readStatus: ReadStatus.ok,
-      lastReadAt: DateTime(2026, 12, 17, 9, 12).toUtc(),
-    );
-    store.notify();
-    await tester.pumpAndSettle();
-
+    await pumpApp(tester);
     final rowFinder = find.byKey(const ValueKey('sub-2'));
-    final tooltip = tester.widget<Tooltip>(
-      find.descendant(of: rowFinder, matching: find.byType(Tooltip)),
+    expect(
+      find.descendant(
+        of: rowFinder,
+        matching: find.byIcon(Icons.edit_outlined),
+      ),
+      findsNothing,
     );
-    expect(tooltip.message, contains('上次读取：今天 09:12'));
   });
 
   testWidgets('refresh saves what was read, not just the read status', (

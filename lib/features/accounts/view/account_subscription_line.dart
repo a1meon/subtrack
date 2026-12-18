@@ -88,7 +88,6 @@ class AccountSubscriptionLine extends ConsumerWidget {
                           decoration: BoxDecoration(
                             color: c.bgSubtle,
                             borderRadius: BorderRadius.circular(4),
-                            border: Border.all(color: c.borderHairline),
                           ),
                           child: Text(
                             s.bundledWith != null &&

@@ -2,7 +2,6 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../app/theme/app_tokens.dart';
 import 'adaptive.dart';
-import 'app_card.dart';
 
 /// First-load placeholder (docs/design/02 §12): grey `bg.subtle` blocks
 /// with a 1.2s shimmer; static when reduce-motion is on.
@@ -71,48 +70,53 @@ class _SkeletonListState extends State<SkeletonList>
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
                 if (widget.showSummary) ...[
-                  AppCard(
-                    radius: t.radius.lg,
-                    padding: EdgeInsets.all(t.space.s4),
+                  Padding(
+                    padding: EdgeInsets.symmetric(vertical: t.space.s3),
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         box(96, 12),
                         SizedBox(height: t.space.s3),
-                        box(180, 36),
+                        box(180, 38),
+                        SizedBox(height: t.space.s3),
+                        box(130, 12),
                         SizedBox(height: t.space.s4),
-                        box(double.infinity, 6, r: t.radius.full),
+                        const Divider(),
                       ],
                     ),
                   ),
-                  SizedBox(height: t.space.s5),
+                  SizedBox(height: t.space.s3),
                 ],
-                AppCard(
-                  child: Column(
-                    children: [
-                      for (var i = 0; i < widget.rows; i++)
-                        Padding(
-                          padding: EdgeInsets.all(t.space.s4),
-                          child: Row(
-                            children: [
-                              box(40, 40, r: t.radius.icon(40)),
-                              SizedBox(width: t.space.s3),
-                              Expanded(
-                                child: Column(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  children: [
-                                    box(140, 12),
-                                    SizedBox(height: t.space.s2),
-                                    box(100, 10),
-                                  ],
-                                ),
-                              ),
-                              box(48, 14),
-                            ],
-                          ),
+                Column(
+                  children: [
+                    for (var i = 0; i < widget.rows; i++) ...[
+                      if (i > 0)
+                        const Padding(
+                          padding: EdgeInsetsDirectional.only(start: 48),
+                          child: Divider(),
                         ),
+                      Padding(
+                        padding: EdgeInsets.symmetric(vertical: t.space.s3),
+                        child: Row(
+                          children: [
+                            box(36, 36, r: t.radius.icon(36)),
+                            SizedBox(width: t.space.s3),
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  box(140, 12),
+                                  SizedBox(height: t.space.s2),
+                                  box(100, 10),
+                                ],
+                              ),
+                            ),
+                            box(48, 14),
+                          ],
+                        ),
+                      ),
                     ],
-                  ),
+                  ],
                 ),
               ],
             );

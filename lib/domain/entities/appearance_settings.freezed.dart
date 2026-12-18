@@ -214,7 +214,7 @@ return $default(_that.mode,_that.dayStartMinutes,_that.dayEndMinutes);case _:
 
 
 class _AppearanceSettings extends AppearanceSettings {
-  const _AppearanceSettings({this.mode = AppAppearanceMode.dark, this.dayStartMinutes = defaultAppearanceDayStartMinutes, this.dayEndMinutes = defaultAppearanceDayEndMinutes}): assert(dayStartMinutes >= 0 && dayStartMinutes < minutesPerDay, 'dayStartMinutes must be in 0..1439'),assert(dayEndMinutes >= 0 && dayEndMinutes < minutesPerDay, 'dayEndMinutes must be in 0..1439'),super._();
+  const _AppearanceSettings({this.mode = AppAppearanceMode.system, this.dayStartMinutes = defaultAppearanceDayStartMinutes, this.dayEndMinutes = defaultAppearanceDayEndMinutes}): assert(dayStartMinutes >= 0 && dayStartMinutes < minutesPerDay, 'dayStartMinutes must be in 0..1439'),assert(dayEndMinutes >= 0 && dayEndMinutes < minutesPerDay, 'dayEndMinutes must be in 0..1439'),super._();
   
 
 @override@JsonKey() final  AppAppearanceMode mode;

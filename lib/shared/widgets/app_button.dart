@@ -71,13 +71,9 @@ class AppButton extends StatelessWidget {
       AppButtonVariant.secondary => (
         c.bgSubtle,
         c.textPrimary,
-        BorderSide(color: c.borderDefault),
+        BorderSide.none,
       ),
-      AppButtonVariant.tinted => (
-        c.accentSoft,
-        c.textPrimary,
-        BorderSide(color: c.borderHairline),
-      ),
+      AppButtonVariant.tinted => (c.bgSubtle, c.textPrimary, BorderSide.none),
       AppButtonVariant.destructive => (c.dangerBg, c.dangerFg, BorderSide.none),
       AppButtonVariant.destructiveSolid => (
         c.dangerSolid,

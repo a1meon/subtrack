@@ -266,7 +266,7 @@ void main() {
   );
 
   testWidgets(
-    'deep-linking first account keeps 64px platform avatar visible at top',
+    'deep-linking first account keeps 48px platform avatar visible at top',
     (tester) async {
       // acc-chatgpt-personal is the first account card (due in 2 days < 12 days).
       await pumpApp(
@@ -280,7 +280,7 @@ void main() {
 
       final scrollRect = tester.getRect(find.byType(SingleChildScrollView));
       final avatarRect = tester.getRect(find.byType(PlatformAvatar).first);
-      expect(avatarRect.height, 64);
+      expect(avatarRect.height, 48);
       expect(avatarRect.top, greaterThanOrEqualTo(scrollRect.top));
       expect(avatarRect.bottom, lessThanOrEqualTo(scrollRect.bottom));
 

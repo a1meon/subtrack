@@ -12,7 +12,7 @@ double _contrast(Color a, Color b) {
 }
 
 void main() {
-  test('Obsidian dark and Porcelain light themes carry V2 tokens', () {
+  test('Quiet Obsidian dark and Editorial Paper light carry V2.1 tokens', () {
     final light = buildAppTheme(
       Brightness.light,
       platform: TargetPlatform.iOS,
@@ -22,29 +22,35 @@ void main() {
       platform: TargetPlatform.iOS,
     ).extension<AppTokens>()!;
 
-    expect(dark.colors.bgCanvas, const Color(0xFF09090B));
-    expect(dark.colors.bgSurface, const Color(0xFF111114));
-    expect(dark.colors.accent, const Color(0xFFFAFAFA));
-    expect(dark.colors.textOnAccent, const Color(0xFF09090B));
+    expect(dark.colors.bgCanvas, const Color(0xFF0A0A0C));
+    expect(dark.colors.bgSurface, const Color(0xFF131317));
+    expect(dark.colors.borderPane, const Color(0x12FFFFFF));
+    expect(dark.colors.accent, const Color(0xFFF4F4F6));
+    expect(dark.colors.textOnAccent, const Color(0xFF0A0A0C));
     expect(dark.colors.dangerDot, const Color(0xFFFF6166));
     expect(
       dark.elevation.card,
       isEmpty,
-      reason: 'Obsidian dark cards rely on 1px hairline + specular rim, not drop shadows',
+      reason: 'V2.1 frameless editorial layout eliminates page card shadows',
     );
 
-    expect(light.colors.bgCanvas, const Color(0xFFFAFAFA));
+    expect(light.colors.bgCanvas, const Color(0xFFFFFFFF));
     expect(light.colors.bgSurface, const Color(0xFFFFFFFF));
-    expect(light.colors.accent, const Color(0xFF18181B));
+    expect(light.colors.borderPane, const Color(0xFFECECEE));
+    expect(light.colors.accent, const Color(0xFF111113));
     expect(light.colors.textOnAccent, const Color(0xFFFFFFFF));
     expect(light.colors.dangerDot, const Color(0xFFE5484D));
-    expect(light.elevation.card, isNotEmpty);
+    expect(
+      light.elevation.card,
+      isEmpty,
+      reason: 'V2.1 frameless editorial layout eliminates page card shadows',
+    );
 
     expect(light.radius.iconRatio, 0.26);
     expect(light.layout.breakpointExpanded, 1024);
   });
 
-  test('type scale: mobile body 17, Mac body 13, display w600 tabular', () {
+  test('type scale: mobile body 15.5, Mac body 13, display w600 tabular', () {
     final mobile = buildAppTheme(
       Brightness.light,
       platform: TargetPlatform.iOS,
@@ -53,8 +59,10 @@ void main() {
       Brightness.light,
       platform: TargetPlatform.macOS,
     ).extension<AppTokens>()!;
-    expect(mobile.text.body.fontSize, 17);
+    expect(mobile.text.body.fontSize, 15.5);
+    expect(mobile.text.display.fontSize, 42);
     expect(mac.text.body.fontSize, 13);
+    expect(mac.text.display.fontSize, 36);
     expect(mac.text.display.fontWeight, FontWeight.w600);
     expect(mac.text.display.letterSpacing, lessThan(0));
     expect(

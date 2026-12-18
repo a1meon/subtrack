@@ -1,11 +1,16 @@
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../shared/widgets/grouped_section.dart';
+import '../../../shared/widgets/spring_expander.dart';
+import '../../settings/reminder_controller.dart';
+import '../../settings/view/settings_page.dart';
 import '../subscription_form_model.dart';
 
-/// 提醒 group: use the device-wide settings, or this subscription's own
-/// "提前 3 天 / 1 天 / 当天" (docs/design/04 §3).
-class FormReminderSection extends StatelessWidget {
+/// Compact reminder row + expandable custom offsets (V2.1):
+/// single line showing `跟随全局 · 3天、1天前` (or custom summary) with toggle
+/// to reveal `提前 3 天 / 1 天 / 当天`.
+class FormReminderSection extends ConsumerWidget {
   const FormReminderSection({
     super.key,
     required this.model,
@@ -16,8 +21,13 @@ class FormReminderSection extends StatelessWidget {
   final VoidCallback onChanged;
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final m = model;
+    final global = ref.watch(reminderSettingsProvider).value;
+    final globalSummary = global == null
+        ? '跟随全局'
+        : '跟随全局 · ${formatReminderSummary(global).split(' · ').first}';
+
     Widget offset(int days, String label) => FormRow(
       label: label,
       trailing: Switch.adaptive(
@@ -28,14 +38,13 @@ class FormReminderSection extends StatelessWidget {
         },
       ),
     );
-    return GroupedSection(
-      title: '提醒',
-      footer: m.useGlobalReminders
-          ? '按「设置 › 提醒」里的时间点提醒。'
-          : (m.offsets.isEmpty ? '没有选择任何时间点，这个订阅不会提醒。' : null),
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         FormRow(
-          label: '使用全局提醒设置',
+          label: '提醒',
+          value: m.useGlobalReminders ? globalSummary : '自定义',
           trailing: Switch.adaptive(
             value: m.useGlobalReminders,
             onChanged: (v) {
@@ -44,11 +53,20 @@ class FormReminderSection extends StatelessWidget {
             },
           ),
         ),
-        if (!m.useGlobalReminders) ...[
-          offset(3, '提前 3 天'),
-          offset(1, '提前 1 天'),
-          offset(0, '到期当天'),
-        ],
+        SpringExpander(
+          expanded: !m.useGlobalReminders,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              const Divider(),
+              offset(3, '提前 3 天'),
+              const Divider(),
+              offset(1, '提前 1 天'),
+              const Divider(),
+              offset(0, '到期当天'),
+            ],
+          ),
+        ),
       ],
     );
   }

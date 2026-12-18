@@ -185,9 +185,17 @@ class _HomeWideState extends ConsumerState<HomeWide> {
                   )
                 else
                   const HomeRail(),
-                const VerticalDivider(width: 1),
+                VerticalDivider(
+                  width: 1,
+                  thickness: 1,
+                  color: t.colors.borderPane,
+                ),
                 SizedBox(width: listWidth, child: list),
-                const VerticalDivider(width: 1),
+                VerticalDivider(
+                  width: 1,
+                  thickness: 1,
+                  color: t.colors.borderPane,
+                ),
                 Expanded(
                   child: ColoredBox(
                     color: t.colors.bgCanvas,
@@ -242,7 +250,7 @@ class _Toolbar extends StatelessWidget {
       constraints: const BoxConstraints(minHeight: 50),
       padding: EdgeInsets.symmetric(horizontal: t.space.s4),
       decoration: BoxDecoration(
-        border: Border(bottom: BorderSide(color: t.colors.borderHairline)),
+        border: Border(bottom: BorderSide(color: t.colors.borderPane)),
       ),
       child: Row(
         children: [

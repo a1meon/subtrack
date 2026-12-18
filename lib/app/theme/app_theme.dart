@@ -109,8 +109,8 @@ ThemeData buildAppTheme(Brightness brightness, {TargetPlatform? platform}) {
     iconTheme: IconThemeData(color: c.textSecondary, size: 20),
     dividerTheme: DividerThemeData(
       color: c.borderHairline,
-      thickness: 1,
-      space: 1,
+      thickness: tokens.isDesktop ? 1 : 0.5,
+      space: tokens.isDesktop ? 1 : 0.5,
     ),
     filledButtonTheme: FilledButtonThemeData(
       style: FilledButton.styleFrom(
@@ -133,12 +133,13 @@ ThemeData buildAppTheme(Brightness brightness, {TargetPlatform? platform}) {
     ),
     outlinedButtonTheme: OutlinedButtonThemeData(
       style: OutlinedButton.styleFrom(
+        backgroundColor: c.bgSubtle,
         foregroundColor: c.textPrimary,
         textStyle: t.headline,
         minimumSize: buttonSize,
         padding: buttonPadding,
         shape: buttonShape,
-        side: BorderSide(color: c.borderDefault),
+        side: BorderSide.none,
       ),
     ),
     iconButtonTheme: IconButtonThemeData(
@@ -161,11 +162,11 @@ ThemeData buildAppTheme(Brightness brightness, {TargetPlatform? platform}) {
       ),
       border: OutlineInputBorder(
         borderRadius: BorderRadius.circular(r.sm),
-        borderSide: BorderSide(color: c.borderHairline),
+        borderSide: BorderSide.none,
       ),
       enabledBorder: OutlineInputBorder(
         borderRadius: BorderRadius.circular(r.sm),
-        borderSide: BorderSide(color: c.borderHairline),
+        borderSide: BorderSide.none,
       ),
       focusedBorder: OutlineInputBorder(
         borderRadius: BorderRadius.circular(r.sm),

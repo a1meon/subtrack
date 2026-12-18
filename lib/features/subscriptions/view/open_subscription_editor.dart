@@ -310,10 +310,7 @@ class _SpringBottomDrawerState extends State<_SpringBottomDrawer>
         ),
         child: Material(
           color: c.bgCanvas,
-          shape: RoundedRectangleBorder(
-            borderRadius: radius,
-            side: BorderSide(color: c.borderDefault),
-          ),
+          shape: RoundedRectangleBorder(borderRadius: radius),
           clipBehavior: Clip.antiAlias,
           child: SizedBox(
             width: double.infinity,
