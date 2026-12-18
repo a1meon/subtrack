@@ -6,8 +6,9 @@ import '../../../shared/widgets/app_button.dart';
 import '../../accounts/view/conflict_row.dart';
 import '../read_failure.dart';
 
-/// ⑤ 失败与降级 (docs/design/04 §4): message and actions per failure.
-/// Every failure offers「手动填写」.
+/// ⑤ 失败与降级 (V2.1 Editorial & Frameless Craft):
+/// Restrained borderless icon block, clear reason, solid primary action, and
+/// soft borderless fallback actions.
 class ReadFailureView extends StatelessWidget {
   const ReadFailureView({
     super.key,
@@ -26,7 +27,7 @@ class ReadFailureView extends StatelessWidget {
   final VoidCallback onRelogin;
   final VoidCallback onManual;
 
-  /// 「稍后重试」/「取消」.
+  /// 「稍后重试」/「返回」.
   final VoidCallback onClose;
 
   /// 「仍保存账号」 (no subscription).
@@ -58,6 +59,12 @@ class ReadFailureView extends StatelessWidget {
           onPressed: onRetry,
         ),
         manual,
+        AppButton(
+          label: '返回',
+          variant: AppButtonVariant.text,
+          expand: true,
+          onPressed: onClose,
+        ),
       ],
       ReadFailure.ruleError => [
         manualPrimary,
@@ -87,20 +94,19 @@ class ReadFailureView extends StatelessWidget {
         ),
         manual,
       ],
-      ReadFailure.unsupported => [manualPrimary],
+      ReadFailure.unsupported => [
+        manualPrimary,
+        AppButton(label: '返回', large: true, expand: true, onPressed: onClose),
+      ],
     };
-    final (icon, fg, bg) = switch (failure) {
+    final (icon, fg) = switch (failure) {
       ReadFailure.noSubscription => (
         Icons.info_outline_rounded,
         c.textSecondary,
-        c.bgSubtle,
       ),
-      ReadFailure.ruleError || ReadFailure.unsupported => (
-        Icons.build_circle_outlined,
-        c.warningFg,
-        c.warningBg,
-      ),
-      _ => (Icons.wifi_off_rounded, c.dangerFg, c.dangerBg),
+      ReadFailure.ruleError ||
+      ReadFailure.unsupported => (Icons.build_circle_outlined, c.warningFg),
+      _ => (Icons.wifi_off_rounded, c.textSecondary),
     };
     return Center(
       child: SingleChildScrollView(
@@ -113,10 +119,13 @@ class ReadFailureView extends StatelessWidget {
             children: [
               Center(
                 child: Container(
-                  width: 64,
-                  height: 64,
-                  decoration: BoxDecoration(color: bg, shape: BoxShape.circle),
-                  child: Icon(icon, size: 30, color: fg),
+                  width: 52,
+                  height: 52,
+                  decoration: BoxDecoration(
+                    color: c.bgSubtle,
+                    borderRadius: BorderRadius.circular(14),
+                  ),
+                  child: Icon(icon, size: 24, color: fg),
                 ),
               ),
               SizedBox(height: t.space.s4),
@@ -151,7 +160,7 @@ class ReadFailureView extends StatelessWidget {
 }
 
 /// Saved, but some manually edited fields differ from the read values:
-/// the user picks「用读取的 / 保留我的」for each before finishing.
+/// frameless hairline list with single-layer choice controls.
 class ReadSavedView extends StatefulWidget {
   const ReadSavedView({
     super.key,
@@ -172,39 +181,67 @@ class _ReadSavedViewState extends State<ReadSavedView> {
   @override
   Widget build(BuildContext context) {
     final t = context.tokens;
-    return ListView(
-      padding: EdgeInsets.fromLTRB(
-        t.space.s5,
-        t.space.s6,
-        t.space.s5,
-        t.space.s6,
-      ),
+    final c = t.colors;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Semantics(
-          header: true,
-          child: Text('已保存，有几项需要你确认', style: t.text.title2),
-        ),
-        SizedBox(height: t.space.s1),
-        Text(
-          '这些项你之前手动改过，读取结果不会直接覆盖。',
-          style: t.text.subhead.copyWith(color: t.colors.textSecondary),
-        ),
-        for (final c in _open)
-          ConflictRow(
-            conflict: c,
-            onResolved: () => setState(
-              () => _open = [
-                for (final x in _open)
-                  if (x != c) x,
+        Expanded(
+          child: ListView(
+            padding: EdgeInsets.fromLTRB(
+              t.space.s5,
+              t.space.s5,
+              t.space.s5,
+              t.space.s4,
+            ),
+            children: [
+              Semantics(
+                header: true,
+                child: Text('已保存，有几项需要你确认', style: t.text.title1),
+              ),
+              SizedBox(height: t.space.s1),
+              Text(
+                '这些项你之前手动改过，读取结果不会直接覆盖。',
+                style: t.text.subhead.copyWith(color: c.textSecondary),
+              ),
+              SizedBox(height: t.space.s4),
+              if (_open.isNotEmpty) const Divider(),
+              for (var i = 0; i < _open.length; i++) ...[
+                if (i > 0) const Divider(),
+                ConflictRow(
+                  conflict: _open[i],
+                  onResolved: () => setState(
+                    () => _open = [
+                      for (final x in _open)
+                        if (x != _open[i]) x,
+                    ],
+                  ),
+                ),
               ],
+            ],
+          ),
+        ),
+        Container(
+          padding: EdgeInsets.fromLTRB(
+            t.space.s5,
+            t.space.s3,
+            t.space.s5,
+            t.space.s4 + MediaQuery.paddingOf(context).bottom,
+          ),
+          decoration: BoxDecoration(
+            color: c.bgCanvas,
+            border: Border(
+              top: BorderSide(
+                color: c.borderHairline,
+                width: t.isDesktop ? 1 : 0.5,
+              ),
             ),
           ),
-        SizedBox(height: t.space.s5),
-        AppButton.primary(
-          label: _open.isEmpty ? '完成' : '稍后再说',
-          large: true,
-          expand: true,
-          onPressed: widget.onDone,
+          child: AppButton.primary(
+            label: _open.isEmpty ? '完成' : '稍后再说',
+            large: true,
+            expand: true,
+            onPressed: widget.onDone,
+          ),
         ),
       ],
     );

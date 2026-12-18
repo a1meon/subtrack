@@ -37,14 +37,28 @@ class FakeLoginWebView extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final t = context.tokens;
+    final c = t.colors;
     final host = spec.loginUrl.host;
     InputDecoration field(String hint) => InputDecoration(
       hintText: hint,
       isDense: true,
-      border: const OutlineInputBorder(),
+      filled: true,
+      fillColor: c.bgSubtle,
+      border: OutlineInputBorder(
+        borderRadius: BorderRadius.circular(10),
+        borderSide: BorderSide.none,
+      ),
+      enabledBorder: OutlineInputBorder(
+        borderRadius: BorderRadius.circular(10),
+        borderSide: BorderSide.none,
+      ),
+      focusedBorder: OutlineInputBorder(
+        borderRadius: BorderRadius.circular(10),
+        borderSide: BorderSide(color: c.borderStrong),
+      ),
     );
     return ColoredBox(
-      color: t.colors.bgSurface,
+      color: c.bgCanvas,
       child: Center(
         child: SingleChildScrollView(
           padding: EdgeInsets.all(t.space.s6),
@@ -62,7 +76,7 @@ class FakeLoginWebView extends StatelessWidget {
                 Text(
                   '演示登录页（假实现，不联网）',
                   textAlign: TextAlign.center,
-                  style: t.text.footnote.copyWith(color: t.colors.textTertiary),
+                  style: t.text.footnote.copyWith(color: c.textTertiary),
                 ),
                 SizedBox(height: t.space.s5),
                 TextField(decoration: field('邮箱')),

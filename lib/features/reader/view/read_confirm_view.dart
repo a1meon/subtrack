@@ -3,17 +3,19 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../../app/di.dart';
 import '../../../app/theme/app_tokens.dart';
+import '../../../domain/entities/quota_unit.dart';
 import '../../../domain/entities/subscription_snapshot.dart';
 import '../../../domain/entities/subscription_view.dart';
 import '../../../domain/value_objects/local_date.dart';
 import '../../../domain/value_objects/money.dart';
 import '../../../shared/format.dart';
+import '../../../shared/quota_format.dart';
 import '../../../shared/widgets/app_button.dart';
-import '../../../shared/widgets/app_card.dart';
 
-/// ④ 确认结果 (docs/design/04 §4): read fields with a 🔗 source mark;
-/// fields that were not found become inputs; with an existing
-/// subscription each changed field shows what it was before.
+/// ④ 确认结果 (V2.1 Editorial & Frameless Craft):
+/// Frameless inset-hairline key-value list directly on `bgCanvas` (zero
+/// `AppCard` borders), inline inputs for missing fields, quiet diff hints, and
+/// sticky high-contrast confirm button.
 class ReadConfirmView extends ConsumerStatefulWidget {
   const ReadConfirmView({
     super.key,
@@ -92,6 +94,39 @@ class _ReadConfirmViewState extends ConsumerState<ReadConfirmView> {
     );
   }
 
+  String? _formatSnapshotQuota() {
+    final unit = _read.quotaUnit;
+    if (unit == null) return null;
+    switch (unit) {
+      case QuotaUnit.bytes:
+        final total = _read.quotaTotal;
+        if (total != null && total > 0) {
+          final remaining = remainingQuotaBytes(_read.quotaUsed, total);
+          return '余 ${formatBytes(remaining)} / ${formatBytes(total)}';
+        }
+        final used = _read.quotaUsed;
+        if (used != null) return '已用 ${formatBytes(used)}';
+        return null;
+      case QuotaUnit.balanceMinor:
+        final currency = _read.quotaCurrency;
+        final balance = _read.quotaTotal ?? _read.quotaUsed;
+        if (currency == null || balance == null) return null;
+        return formatMoney(Money(priceMinor: balance, currency: currency));
+      case QuotaUnit.credits:
+        final total = _read.quotaTotal;
+        final used = _read.quotaUsed;
+        if (total != null && total > 0) {
+          if (used != null) {
+            final remaining = (total - used).clamp(0, total);
+            return '余 $remaining / $total 点';
+          }
+          return '$total 点';
+        }
+        if (used != null) return '已用 $used 点';
+        return null;
+    }
+  }
+
   Future<void> _pickDue(LocalDate today) async {
     final picked = await showDatePicker(
       context: context,
@@ -107,30 +142,56 @@ class _ReadConfirmViewState extends ConsumerState<ReadConfirmView> {
     setState(() => _due = LocalDate.fromDateTime(picked));
   }
 
+  InputDecoration _subtleInputDecoration(
+    BuildContext context, {
+    required String hintText,
+    String? errorText,
+  }) {
+    final c = context.tokens.colors;
+    return InputDecoration(
+      hintText: hintText,
+      isDense: true,
+      errorText: errorText,
+      filled: true,
+      fillColor: c.bgSubtle,
+      border: OutlineInputBorder(
+        borderRadius: BorderRadius.circular(10),
+        borderSide: BorderSide.none,
+      ),
+      enabledBorder: OutlineInputBorder(
+        borderRadius: BorderRadius.circular(10),
+        borderSide: BorderSide.none,
+      ),
+      focusedBorder: OutlineInputBorder(
+        borderRadius: BorderRadius.circular(10),
+        borderSide: BorderSide(color: c.borderStrong),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final t = context.tokens;
+    final c = t.colors;
     final today = ref.watch(clockProvider).today();
     final prev = widget.previous?.subscription;
     final per = prev == null ? '' : ' ${formatPerCycle(prev.cycle)}';
     final readPrice = _priceRead
         ? Money(priceMinor: _read.priceMinor!, currency: _read.currency!)
         : null;
+    final quotaText = _formatSnapshotQuota();
 
     String? before(Object? now, Object? old, String Function() show) =>
         prev == null || now == null || now == old ? null : show();
 
-    final rows = <Widget>[
+    final rows = <_FieldLine>[
       _FieldLine(
         label: '套餐',
         value: _read.planName,
         before: before(_read.planName, prev?.planName, () => prev!.planName),
         input: TextField(
           controller: _plan,
-          decoration: const InputDecoration(
-            hintText: '如 Plus（选填）',
-            isDense: true,
-          ),
+          decoration: _subtleInputDecoration(context, hintText: '如 Plus（选填）'),
         ),
       ),
       _FieldLine(
@@ -148,13 +209,13 @@ class _ReadConfirmViewState extends ConsumerState<ReadConfirmView> {
             PopupMenuButton<String>(
               tooltip: '币种',
               initialValue: _currency,
-              onSelected: (c) => setState(() => _currency = c),
+              onSelected: (cur) => setState(() => _currency = cur),
               itemBuilder: (_) => [
-                for (final c in supportedCurrencies)
+                for (final cur in supportedCurrencies)
                   PopupMenuItem(
-                    value: c,
+                    value: cur,
                     child: Text(
-                      '${currencySymbol(c)}  $c · ${currencyName(c)}',
+                      '${currencySymbol(cur)}  $cur · ${currencyName(cur)}',
                     ),
                   ),
               ],
@@ -162,7 +223,10 @@ class _ReadConfirmViewState extends ConsumerState<ReadConfirmView> {
                 padding: EdgeInsets.only(right: t.space.s2),
                 child: Text(
                   '${currencySymbol(_currency)} $_currency ▾',
-                  style: t.text.body.copyWith(color: t.colors.accent),
+                  style: t.text.body.copyWith(
+                    color: c.textPrimary,
+                    fontWeight: FontWeight.w500,
+                  ),
                 ),
               ),
             ),
@@ -172,9 +236,9 @@ class _ReadConfirmViewState extends ConsumerState<ReadConfirmView> {
                 keyboardType: const TextInputType.numberWithOptions(
                   decimal: true,
                 ),
-                decoration: InputDecoration(
+                decoration: _subtleInputDecoration(
+                  context,
                   hintText: '金额（选填）',
-                  isDense: true,
                   errorText: _amountError,
                 ),
               ),
@@ -183,7 +247,7 @@ class _ReadConfirmViewState extends ConsumerState<ReadConfirmView> {
         ),
       ),
       _FieldLine(
-        label: '下次扣费',
+        label: '到期日',
         value: _noExpiry
             ? '不限时'
             : _read.nextDueDate == null
@@ -196,7 +260,7 @@ class _ReadConfirmViewState extends ConsumerState<ReadConfirmView> {
           () => formatMonthDay(prev!.nextDueDate, today: today),
         ),
         input: Align(
-          alignment: Alignment.centerLeft,
+          alignment: AlignmentDirectional.centerEnd,
           child: AppButton(
             label: _due == null
                 ? (prev == null ? '选择日期（必填）' : '选择日期')
@@ -206,6 +270,15 @@ class _ReadConfirmViewState extends ConsumerState<ReadConfirmView> {
           ),
         ),
       ),
+      if (quotaText != null)
+        _FieldLine(
+          label: _read.quotaUnit == QuotaUnit.bytes
+              ? '剩余流量'
+              : _read.quotaUnit == QuotaUnit.balanceMinor
+              ? '当前余额'
+              : '剩余点数',
+          value: quotaText,
+        ),
       if (_read.autoRenew != null)
         _FieldLine(
           label: '自动续费',
@@ -217,79 +290,122 @@ class _ReadConfirmViewState extends ConsumerState<ReadConfirmView> {
           ),
         ),
     ];
-    final changes = rows
-        .whereType<_FieldLine>()
-        .where((r) => r.before != null)
-        .length;
 
-    return ListView(
-      padding: EdgeInsets.fromLTRB(
-        t.space.s5,
-        t.space.s6,
-        t.space.s5,
-        t.space.s6,
-      ),
+    final changes = rows.where((r) => r.before != null).length;
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Semantics(
-          header: true,
-          child: Text('读取到以下信息，请确认', style: t.text.title2),
-        ),
-        if (prev != null) ...[
-          SizedBox(height: t.space.s1),
-          Text(
-            changes == 0 ? '与之前相比没有变化' : '与之前相比，有 $changes 项变化',
-            style: t.text.subhead.copyWith(color: t.colors.textSecondary),
-          ),
-        ],
-        SizedBox(height: t.space.s4),
-        AppCard(
-          padding: EdgeInsets.symmetric(
-            horizontal: t.space.s4,
-            vertical: t.space.s2,
-          ),
-          child: Column(
+        Expanded(
+          child: ListView(
+            padding: EdgeInsets.fromLTRB(
+              t.space.s5,
+              t.space.s5,
+              t.space.s5,
+              t.space.s4,
+            ),
             children: [
+              Semantics(
+                header: true,
+                child: Text('读取到以下信息，请确认', style: t.text.title1),
+              ),
+              if (prev != null) ...[
+                SizedBox(height: t.space.s1),
+                Text(
+                  changes == 0 ? '与之前相比没有变化' : '与之前相比，有 $changes 项变化',
+                  style: t.text.subhead.copyWith(color: c.textSecondary),
+                ),
+              ],
+              SizedBox(height: t.space.s4),
+              const Divider(),
               for (var i = 0; i < rows.length; i++) ...[
-                if (i > 0) const Divider(height: 1),
+                if (i > 0) const Divider(),
                 rows[i],
               ],
+              const Divider(),
+              SizedBox(height: t.space.s3),
+              Row(
+                children: [
+                  Icon(Icons.link_rounded, size: 13.5, color: c.textTertiary),
+                  SizedBox(width: t.space.s1),
+                  Expanded(
+                    child: Text(
+                      '从网页读取 · 未读取到的项可在此补填',
+                      style: t.text.footnote.copyWith(color: c.textTertiary),
+                    ),
+                  ),
+                ],
+              ),
             ],
           ),
         ),
-        SizedBox(height: t.space.s2),
-        Row(
-          children: [
-            Icon(Icons.link_rounded, size: 14, color: t.colors.textTertiary),
-            SizedBox(width: t.space.s1),
-            Expanded(
-              child: Text(
-                '= 从网页读取。读取不到的项可以在这里补填。',
-                style: t.text.footnote.copyWith(color: t.colors.textTertiary),
+        Container(
+          padding: EdgeInsets.fromLTRB(
+            t.space.s5,
+            t.space.s3,
+            t.space.s5,
+            t.space.s4 + MediaQuery.paddingOf(context).bottom,
+          ),
+          decoration: BoxDecoration(
+            color: c.bgCanvas,
+            border: Border(
+              top: BorderSide(
+                color: c.borderHairline,
+                width: t.isDesktop ? 1 : 0.5,
               ),
             ),
-          ],
-        ),
-        SizedBox(height: t.space.s5),
-        AppButton.primary(
-          label: '保存',
-          large: true,
-          expand: true,
-          loading: widget.busy,
-          onPressed: _canSave ? () => widget.onSave(_result()) : null,
-        ),
-        SizedBox(height: t.space.s2),
-        AppButton(
-          label: '修改后保存',
-          large: true,
-          expand: true,
-          onPressed: _canSave ? () => widget.onEditAfter(_result()) : null,
+          ),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              SizedBox(
+                height: t.isDesktop ? 40 : 48,
+                child: FilledButton(
+                  onPressed: _canSave ? () => widget.onSave(_result()) : null,
+                  style: FilledButton.styleFrom(
+                    backgroundColor: c.accent,
+                    foregroundColor: c.textOnAccent,
+                    disabledBackgroundColor: c.accent.withValues(alpha: 0.35),
+                    disabledForegroundColor: c.textOnAccent,
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(12),
+                    ),
+                    textStyle: t.text.body.copyWith(
+                      fontSize: t.isDesktop ? 14 : 15.5,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                  child: widget.busy
+                      ? SizedBox.square(
+                          dimension: 18,
+                          child: CircularProgressIndicator(
+                            strokeWidth: 2,
+                            color: c.textOnAccent,
+                          ),
+                        )
+                      : const Text('保存'),
+                ),
+              ),
+              SizedBox(height: t.space.s2),
+              AppButton(
+                label: '修改后保存',
+                large: !t.isDesktop,
+                expand: true,
+                onPressed: _canSave
+                    ? () => widget.onEditAfter(_result())
+                    : null,
+              ),
+            ],
+          ),
         ),
       ],
     );
   }
 }
 
-/// One confirmed field: label, read value with 🔗, or「未读取到」+ input.
+/// One frameless hairline key-value row: label left, read value right (or
+/// missing-field input cleanly below).
 class _FieldLine extends StatelessWidget {
   const _FieldLine({
     required this.label,
@@ -312,75 +428,82 @@ class _FieldLine extends StatelessWidget {
     final t = context.tokens;
     final c = t.colors;
     final read = value;
+    if (read == null) {
+      return Padding(
+        padding: EdgeInsets.symmetric(vertical: t.space.s3),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Row(
+              children: [
+                Text(
+                  label,
+                  style: t.text.body.copyWith(color: c.textSecondary),
+                ),
+                const Spacer(),
+                Text(
+                  '未读取到',
+                  style: t.text.footnote.copyWith(color: c.warningFg),
+                ),
+              ],
+            ),
+            if (input != null) ...[SizedBox(height: t.space.s2), input!],
+          ],
+        ),
+      );
+    }
+
     return Padding(
-      padding: EdgeInsets.symmetric(vertical: t.space.s3),
+      padding: EdgeInsets.symmetric(vertical: t.space.s3 + 2),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           SizedBox(
-            width: 76,
+            width: 84,
             child: Text(
               label,
               style: t.text.body.copyWith(color: c.textSecondary),
             ),
           ),
           Expanded(
-            child: read == null
-                ? Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        '未读取到',
-                        style: t.text.footnote.copyWith(color: c.warningFg),
-                      ),
-                      if (input != null) ...[
-                        SizedBox(height: t.space.s1),
-                        input!,
-                      ],
-                    ],
-                  )
-                : Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Row(
-                        children: [
-                          Flexible(
-                            child: Text(
-                              read,
-                              style: t.text.body.copyWith(
-                                fontWeight: FontWeight.w600,
-                              ),
-                            ),
-                          ),
-                          SizedBox(width: t.space.s1),
-                          Semantics(
-                            label: '从网页读取',
-                            child: Icon(
-                              Icons.link_rounded,
-                              size: 15,
-                              color: c.accent,
-                            ),
-                          ),
-                        ],
-                      ),
-                      if (before != null)
-                        Container(
-                          margin: EdgeInsets.only(top: t.space.s1),
-                          padding: EdgeInsets.symmetric(
-                            horizontal: t.space.s2,
-                            vertical: 2,
-                          ),
-                          decoration: BoxDecoration(
-                            color: c.accentSoft,
-                            borderRadius: BorderRadius.circular(t.radius.xs),
-                          ),
-                          child: Text(
-                            '之前：$before',
-                            style: t.text.footnote.copyWith(color: c.accent),
-                          ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.end,
+              children: [
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.end,
+                  children: [
+                    Flexible(
+                      child: Text(
+                        read,
+                        textAlign: TextAlign.end,
+                        style: t.text.body.copyWith(
+                          fontWeight: FontWeight.w600,
+                          color: c.textPrimary,
+                          fontFeatures: const [FontFeature.tabularFigures()],
                         ),
-                    ],
+                      ),
+                    ),
+                    const SizedBox(width: 5),
+                    Semantics(
+                      label: '从网页读取',
+                      child: Icon(
+                        Icons.link_rounded,
+                        size: 13.5,
+                        color: c.textTertiary,
+                      ),
+                    ),
+                  ],
+                ),
+                if (before != null) ...[
+                  const SizedBox(height: 3),
+                  Text(
+                    '之前：$before',
+                    textAlign: TextAlign.end,
+                    style: t.text.footnote.copyWith(color: c.textTertiary),
                   ),
+                ],
+              ],
+            ),
           ),
         ],
       ),

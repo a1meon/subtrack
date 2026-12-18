@@ -3,11 +3,13 @@ import 'package:material_ui/material_ui.dart';
 import '../../../app/theme/app_tokens.dart';
 import '../../../domain/entities/account.dart';
 import '../../../domain/entities/platform.dart';
-import '../../../shared/widgets/app_button.dart';
+import '../../../shared/widgets/local_only_badge.dart';
 import '../../../shared/widgets/platform_avatar.dart';
 
-/// ① 说明页 (docs/design/04 §4): what is read, where the login lives,
-/// how to disconnect; asks for the account label of a new account.
+/// ① 说明页 (V2.1 Editorial & Frameless Craft):
+/// Unified frameless platform header, calm hairline list of guarantees,
+/// borderless `bgSubtle` account label input for new accounts, high-contrast
+/// primary CTA, and quiet bottom local-only note.
 class ReadIntroView extends StatefulWidget {
   const ReadIntroView({
     super.key,
@@ -60,6 +62,7 @@ class _ReadIntroViewState extends State<ReadIntroView> {
   @override
   Widget build(BuildContext context) {
     final t = context.tokens;
+    final c = t.colors;
     final p = widget.platform;
     final isNew = widget.account == null;
     final other = widget.siblings
@@ -70,11 +73,19 @@ class _ReadIntroViewState extends State<ReadIntroView> {
         (!isNew || (_label.text.trim().isNotEmpty && _labelError == null));
 
     Widget point(IconData icon, String title, String body) => Padding(
-      padding: EdgeInsets.only(bottom: t.space.s4),
+      padding: EdgeInsets.symmetric(vertical: t.space.s3),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Icon(icon, size: 20, color: t.colors.accent),
+          Container(
+            width: 30,
+            height: 30,
+            decoration: BoxDecoration(
+              color: c.bgSubtle,
+              borderRadius: BorderRadius.circular(8),
+            ),
+            child: Icon(icon, size: 16, color: c.textSecondary),
+          ),
           SizedBox(width: t.space.s3),
           Expanded(
             child: Column(
@@ -84,7 +95,7 @@ class _ReadIntroViewState extends State<ReadIntroView> {
                 const SizedBox(height: 2),
                 Text(
                   body,
-                  style: t.text.subhead.copyWith(color: t.colors.textSecondary),
+                  style: t.text.subhead.copyWith(color: c.textSecondary),
                 ),
               ],
             ),
@@ -93,87 +104,197 @@ class _ReadIntroViewState extends State<ReadIntroView> {
       ),
     );
 
-    return ListView(
-      padding: EdgeInsets.fromLTRB(
-        t.space.s5,
-        t.space.s6,
-        t.space.s5,
-        t.space.s6,
+    final points = <Widget>[
+      point(
+        Icons.lock_outline_rounded,
+        '登录信息只保存在这台设备',
+        '保存在系统钥匙串和本账号独立的网页存储里，不上传云端，也不会同步到其他设备。',
       ),
+      point(Icons.visibility_outlined, '只读取订阅信息', '仅读取套餐、价格和到期时间，不做任何修改或付款操作。'),
+      point(Icons.replay_rounded, '随时断开', '在账号详情或设置里退出，本机登录数据立即清除。'),
+      if (other != null)
+        point(
+          Icons.people_outline_rounded,
+          '多个账号互不影响',
+          '这个账号的登录和「${other.label}」完全分开。',
+        ),
+    ];
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Center(child: PlatformAvatar(platform: p, size: 64)),
-        SizedBox(height: t.space.s3),
-        Semantics(
-          header: true,
-          child: Text(
-            '连接 ${p.name}',
-            textAlign: TextAlign.center,
-            style: t.text.title1,
+        Expanded(
+          child: ListView(
+            padding: EdgeInsets.fromLTRB(
+              t.space.s5,
+              t.space.s5,
+              t.space.s5,
+              t.space.s4,
+            ),
+            children: [
+              Row(
+                children: [
+                  PlatformAvatar(platform: p, size: 44),
+                  SizedBox(width: t.space.s3),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Semantics(
+                          header: true,
+                          child: Text(
+                            '连接 ${p.name}',
+                            style: t.text.title1.copyWith(
+                              fontSize: t.isDesktop ? 19 : 21,
+                            ),
+                          ),
+                        ),
+                        const SizedBox(height: 2),
+                        Text(
+                          '登录后自动读取套餐、价格和下次扣费日期',
+                          style: t.text.subhead.copyWith(
+                            color: c.textSecondary,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+              SizedBox(height: t.space.s4),
+              const Divider(),
+              for (var i = 0; i < points.length; i++) ...[
+                if (i > 0)
+                  const Padding(
+                    padding: EdgeInsetsDirectional.only(start: 42),
+                    child: Divider(),
+                  ),
+                points[i],
+              ],
+              SizedBox(height: t.space.s4),
+              if (isNew) ...[
+                Text(
+                  '账号备注',
+                  style: t.text.footnote.copyWith(
+                    fontWeight: FontWeight.w500,
+                    color: c.textTertiary,
+                  ),
+                ),
+                SizedBox(height: t.space.s1 + 2),
+                TextField(
+                  controller: _label,
+                  autofocus: true,
+                  maxLength: 60,
+                  textInputAction: TextInputAction.done,
+                  onSubmitted: (_) => canContinue ? _continue() : null,
+                  decoration: InputDecoration(
+                    hintText: '如 工作号、邮箱前缀',
+                    helperText: '用来区分同平台的多个账号',
+                    errorText: _labelError,
+                    counterText: '',
+                    filled: true,
+                    fillColor: c.bgSubtle,
+                    border: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(10),
+                      borderSide: BorderSide.none,
+                    ),
+                    enabledBorder: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(10),
+                      borderSide: BorderSide.none,
+                    ),
+                    focusedBorder: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(10),
+                      borderSide: BorderSide(color: c.borderStrong),
+                    ),
+                  ),
+                ),
+              ] else ...[
+                const Divider(),
+                Padding(
+                  padding: EdgeInsets.symmetric(vertical: t.space.s3),
+                  child: Row(
+                    children: [
+                      Text(
+                        '账号',
+                        style: t.text.body.copyWith(color: c.textSecondary),
+                      ),
+                      const Spacer(),
+                      Text(
+                        widget.account!.label,
+                        style: t.text.headline.copyWith(
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+              SizedBox(height: t.space.s2),
+              CheckboxListTile(
+                value: _hide,
+                onChanged: (v) => setState(() => _hide = v ?? false),
+                controlAffinity: ListTileControlAffinity.leading,
+                contentPadding: EdgeInsets.zero,
+                dense: true,
+                title: Text(
+                  '下次连接 ${p.name} 时不再显示',
+                  style: t.text.subhead.copyWith(color: c.textSecondary),
+                ),
+              ),
+            ],
           ),
         ),
-        SizedBox(height: t.space.s2),
-        Text(
-          '登录后，SubTrack 会读取你的套餐、价格和下次扣费日期。',
-          textAlign: TextAlign.center,
-          style: t.text.callout.copyWith(color: t.colors.textSecondary),
-        ),
-        SizedBox(height: t.space.s6),
-        point(
-          Icons.lock_rounded,
-          '登录信息只保存在这台设备',
-          '保存在系统钥匙串和本账号独立的网页存储里，不上传云端，也不会同步到你的其他设备。',
-        ),
-        point(
-          Icons.visibility_outlined,
-          '只读取订阅信息',
-          '不读取聊天记录或其他内容，不做任何修改或付款操作。',
-        ),
-        point(Icons.replay_rounded, '随时断开', '在账号卡或设置里退出，本机登录数据立即清除。'),
-        if (other != null)
-          point(
-            Icons.people_outline_rounded,
-            '多个账号互不影响',
-            '这个账号的登录和「${other.label}」完全分开。',
+        Container(
+          padding: EdgeInsets.fromLTRB(
+            t.space.s5,
+            t.space.s3,
+            t.space.s5,
+            t.space.s4 + MediaQuery.paddingOf(context).bottom,
           ),
-        if (isNew) ...[
-          SizedBox(height: t.space.s2),
-          TextField(
-            controller: _label,
-            autofocus: true,
-            maxLength: 60,
-            textInputAction: TextInputAction.done,
-            onSubmitted: (_) => canContinue ? _continue() : null,
-            decoration: InputDecoration(
-              labelText: '账号备注',
-              hintText: '如 工作号、邮箱前缀',
-              helperText: '用来区分同平台的多个账号',
-              errorText: _labelError,
-              counterText: '',
+          decoration: BoxDecoration(
+            color: c.bgCanvas,
+            border: Border(
+              top: BorderSide(
+                color: c.borderHairline,
+                width: t.isDesktop ? 1 : 0.5,
+              ),
             ),
           ),
-        ] else
-          Text(
-            '账号：${widget.account!.label}',
-            style: t.text.callout.copyWith(color: t.colors.textSecondary),
-          ),
-        SizedBox(height: t.space.s4),
-        AppButton.primary(
-          label: '继续登录',
-          large: true,
-          expand: true,
-          loading: widget.busy,
-          onPressed: canContinue ? _continue : null,
-        ),
-        SizedBox(height: t.space.s2),
-        CheckboxListTile(
-          value: _hide,
-          onChanged: (v) => setState(() => _hide = v ?? false),
-          controlAffinity: ListTileControlAffinity.leading,
-          contentPadding: EdgeInsets.zero,
-          dense: true,
-          title: Text(
-            '下次连接 ${p.name} 时不再显示',
-            style: t.text.subhead.copyWith(color: t.colors.textSecondary),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              SizedBox(
+                height: t.isDesktop ? 40 : 48,
+                child: FilledButton(
+                  onPressed: canContinue ? _continue : null,
+                  style: FilledButton.styleFrom(
+                    backgroundColor: c.accent,
+                    foregroundColor: c.textOnAccent,
+                    disabledBackgroundColor: c.accent.withValues(alpha: 0.35),
+                    disabledForegroundColor: c.textOnAccent,
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(12),
+                    ),
+                    textStyle: t.text.body.copyWith(
+                      fontSize: t.isDesktop ? 14 : 15.5,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                  child: widget.busy
+                      ? SizedBox.square(
+                          dimension: 18,
+                          child: CircularProgressIndicator(
+                            strokeWidth: 2,
+                            color: c.textOnAccent,
+                          ),
+                        )
+                      : const Text('继续登录'),
+                ),
+              ),
+              SizedBox(height: t.space.s2),
+              const LocalOnlyBadge(suffix: '本机独立会话 · 不上传密码'),
+            ],
           ),
         ),
       ],

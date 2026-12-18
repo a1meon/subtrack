@@ -164,7 +164,7 @@ void main() {
           find.byKey(const ValueKey('credential_save_bar')),
           findsOneWidget,
         );
-        expect(find.text('保存账号密码到本机钥匙串？'), findsOneWidget);
+        expect(find.text('保存登录密码到本机钥匙串？'), findsOneWidget);
         // Never leak plaintext password to UI.
         expect(find.textContaining('TopSecret#123'), findsNothing);
         // Vault MUST still be empty before tapping 保存!

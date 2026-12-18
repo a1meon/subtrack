@@ -28,6 +28,7 @@ Future<ProviderContainer> pumpWidgetInApp(
   Brightness brightness = Brightness.dark,
   TargetPlatform platform = TargetPlatform.iOS,
   LoginWebViewBuilder? loginWebViewBuilder,
+  ReaderService Function(InMemoryStore store)? readerBuilder,
   List<Object> overrides = const [],
 }) async {
   tester.view.physicalSize = size;
@@ -45,7 +46,7 @@ Future<ProviderContainer> pumpWidgetInApp(
       }),
       readerServiceProvider.overrideWith((ref) {
         final store = ref.watch(inMemoryStoreProvider);
-        return InMemoryReaderService(store);
+        return readerBuilder?.call(store) ?? InMemoryReaderService(store);
       }),
       loginWebViewBuilderProvider.overrideWithValue(
         loginWebViewBuilder ?? fakeLoginWebView,
@@ -85,6 +86,7 @@ Future<ProviderContainer> pumpApp(
   double textScale = 1,
   FakeReadOutcome readOutcome = FakeReadOutcome.ok,
   ReaderService Function(InMemoryStore store)? readerBuilder,
+  LoginWebViewBuilder? loginWebViewBuilder,
   List<Object> overrides = const [],
 }) async {
   tester.view.physicalSize = size;
@@ -107,7 +109,9 @@ Future<ProviderContainer> pumpApp(
         return readerBuilder?.call(store) ??
             InMemoryReaderService(store, outcome: readOutcome);
       }),
-      loginWebViewBuilderProvider.overrideWithValue(fakeLoginWebView),
+      loginWebViewBuilderProvider.overrideWithValue(
+        loginWebViewBuilder ?? fakeLoginWebView,
+      ),
       ...overrides.cast(),
     ],
   );

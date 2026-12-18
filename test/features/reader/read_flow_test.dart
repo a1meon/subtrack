@@ -46,9 +46,12 @@ void main() {
       await tester.tap(find.text('继续登录'));
       await tester.pumpAndSettle();
 
-      // Fake login page shows host and privacy strip.
+      // Single-layer V2.1 editorial top bar shows platform, host, and back
+      // without the removed persistent shield strip.
+      expect(find.text('连接 Claude'), findsOneWidget);
       expect(find.text('claude.ai'), findsOneWidget);
-      expect(find.text('在此登录不会把密码发给 SubTrack'), findsOneWidget);
+      expect(find.text('返回'), findsOneWidget);
+      expect(find.text('在此登录不会把密码发给 SubTrack'), findsNothing);
 
       // Tapping 登录 triggers URL change -> green bar -> reading -> confirm.
       await tester.tap(find.text('登录'));

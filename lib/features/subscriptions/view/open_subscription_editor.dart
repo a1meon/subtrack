@@ -5,21 +5,19 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../../app/theme/app_motion.dart';
 import '../../../app/theme/app_tokens.dart';
-import '../../../domain/entities/platform.dart';
-import '../../accounts/view/direct_secret_sheet.dart';
-import '../../reader/open_read_flow.dart';
 import 'subscription_editor.dart';
 
-/// Popped by the form when the user picks「登录并自动读取」 in step 2.
-class ReadFlowRequest {
-  const ReadFlowRequest(this.platformId);
-  final String platformId;
-}
+/// Popped by the editor when the user chose「修改后保存」inside the read flow.
+class EditAfterReadRequest {
+  const EditAfterReadRequest({
+    required this.subscriptionId,
+    required this.platformId,
+    required this.accountId,
+  });
 
-/// Popped by the form when the user picks「配置订阅链接 / API Key 并自动读取」.
-class DirectSecretRequest {
-  const DirectSecretRequest(this.platform);
-  final Platform platform;
+  final String? subscriptionId;
+  final String platformId;
+  final String? accountId;
 }
 
 /// Opens the add/edit subscription panel:
@@ -56,11 +54,14 @@ Future<void> openSubscriptionEditor(
           reduced: reduced,
         );
 
-  // 「登录并自动读取」 or 「配置直连凭据」 in step 2 closed the form: continue.
-  if (result is ReadFlowRequest && context.mounted) {
-    await openReadFlow(context, platformId: result.platformId);
-  } else if (result is DirectSecretRequest && context.mounted) {
-    await openDirectSecretDialog(context, platform: result.platform);
+  if (result is EditAfterReadRequest && context.mounted) {
+    final subscriptionId = result.subscriptionId;
+    await openSubscriptionEditor(
+      context,
+      subscriptionId: subscriptionId,
+      platformId: subscriptionId == null ? result.platformId : null,
+      accountId: subscriptionId == null ? result.accountId : null,
+    );
   }
 }
 

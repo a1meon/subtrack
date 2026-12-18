@@ -27,9 +27,19 @@ import 'field_row.dart';
 /// - Custom platform collapsed into a single `+ 添加自定义订阅…` row at the
 ///   bottom, transitioning cleanly to a dedicated custom-platform sub-view.
 class PlatformPicker extends ConsumerStatefulWidget {
-  const PlatformPicker({super.key, required this.onPicked});
+  const PlatformPicker({
+    super.key,
+    required this.onPicked,
+    this.creatingCustom,
+    this.onCreatingCustomChanged,
+  });
 
   final ValueChanged<Platform> onPicked;
+
+  /// Optional externally controlled flag for the custom-platform sub-view so
+  /// [SubscriptionEditor] can render `‹ 返回` in [EditorTopBar].
+  final bool? creatingCustom;
+  final ValueChanged<bool>? onCreatingCustomChanged;
 
   @override
   ConsumerState<PlatformPicker> createState() => _PlatformPickerState();
@@ -43,10 +53,21 @@ class _PlatformPickerState extends ConsumerState<PlatformPicker> {
   UiCategoryFilter _category = UiCategoryFilter.all;
   PlatformCategory _customCategory = PlatformCategory.other;
   ReadChannel? _customChannel;
-  bool _creatingCustom = false;
+  bool _localCreatingCustom = false;
   bool _adding = false;
   String? _customError;
   String? _panelError;
+
+  bool get _creatingCustom => widget.creatingCustom ?? _localCreatingCustom;
+
+  void _setCreatingCustom(bool value) {
+    if (widget.onCreatingCustomChanged != null) {
+      widget.onCreatingCustomChanged!(value);
+    }
+    if (widget.creatingCustom == null) {
+      setState(() => _localCreatingCustom = value);
+    }
+  }
 
   bool get _isPanel => _customChannel == ReadChannel.tplV2board;
 
@@ -67,12 +88,12 @@ class _PlatformPickerState extends ConsumerState<PlatformPicker> {
       return;
     }
     setState(() {
-      _creatingCustom = true;
       _customChannel = ReadChannel.tplV2board;
       _customCategory = PlatformCategory.vpn;
       _panelError = null;
       _customError = null;
     });
+    _setCreatingCustom(true);
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) _panelFocus.requestFocus();
     });
@@ -84,10 +105,10 @@ class _PlatformPickerState extends ConsumerState<PlatformPicker> {
       _custom.text = trimmed;
     }
     setState(() {
-      _creatingCustom = true;
       _customError = null;
       _panelError = null;
     });
+    _setCreatingCustom(true);
   }
 
   void _setChannel(ReadChannel? channel) => setState(() {
@@ -317,27 +338,30 @@ class _PlatformPickerState extends ConsumerState<PlatformPicker> {
   Widget _buildCustomSubView(BuildContext context, List<Platform> all) {
     final t = context.tokens;
     final c = t.colors;
+    final managedByParent = widget.onCreatingCustomChanged != null;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Align(
-          alignment: AlignmentDirectional.centerStart,
-          child: TextButton.icon(
-            onPressed: () => setState(() => _creatingCustom = false),
-            style: TextButton.styleFrom(
-              foregroundColor: c.textSecondary,
-              padding: const EdgeInsets.symmetric(horizontal: 2, vertical: 4),
-              minimumSize: const Size(0, 30),
-              tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-            ),
-            icon: const Icon(Icons.chevron_left_rounded, size: 18),
-            label: Text(
-              '返回平台列表',
-              style: t.text.subhead.copyWith(color: c.textSecondary),
+        if (!managedByParent) ...[
+          Align(
+            alignment: AlignmentDirectional.centerStart,
+            child: TextButton.icon(
+              onPressed: () => _setCreatingCustom(false),
+              style: TextButton.styleFrom(
+                foregroundColor: c.textSecondary,
+                padding: const EdgeInsets.symmetric(horizontal: 2, vertical: 4),
+                minimumSize: const Size(0, 30),
+                tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+              ),
+              icon: const Icon(Icons.chevron_left_rounded, size: 18),
+              label: Text(
+                '返回平台列表',
+                style: t.text.subhead.copyWith(color: c.textSecondary),
+              ),
             ),
           ),
-        ),
-        SizedBox(height: t.space.s2),
+          SizedBox(height: t.space.s2),
+        ],
         Text('添加自定义订阅', style: t.text.title2),
         SizedBox(height: t.space.s4),
         GroupedSection(

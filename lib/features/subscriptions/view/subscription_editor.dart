@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -13,7 +15,10 @@ import '../../../shared/quota_format.dart';
 import '../../../shared/widgets/confirm_dialog.dart';
 import '../../../shared/widgets/empty_state.dart';
 import '../../accounts/accounts_controller.dart';
+import '../../accounts/view/direct_secret_sheet.dart';
 import '../../home/home_controller.dart';
+import '../../reader/open_read_flow.dart';
+import '../../reader/read_flow_result.dart';
 import '../subscription_actions.dart';
 import '../subscription_form_model.dart';
 import 'editor_top_bar.dart';
@@ -27,8 +32,8 @@ enum _Step { platform, method, form }
 
 /// Add / edit subscription: platform → method → form when adding, straight to
 /// the form when editing. Steps transition via horizontal shared-axis motion
-/// (`260ms decel`). ⌘↩ saves, Esc cancels; leaving with unsaved changes asks
-/// 「放弃修改？」.
+/// (`260ms decel`). Every sub-step offers a top-left `‹ 返回` button (and
+/// system back / Esc steps back cleanly without trapping the user).
 class SubscriptionEditor extends ConsumerStatefulWidget {
   const SubscriptionEditor({
     super.key,
@@ -53,19 +58,33 @@ class _SubscriptionEditorState extends ConsumerState<SubscriptionEditor> {
       : _Step.platform;
   int _stepDirection = 1;
   String? _platformId;
+  String? _prefillAccountId;
   SubscriptionFormModel? _model;
   Map<FormFieldId, String> _errors = const {};
   bool _saving = false;
   bool _dirty = false;
-  bool _methodShown = false;
+  bool _creatingCustom = false;
+  bool _cameFromMethod = false;
   bool _accountDefaulted = false;
 
   bool get _isEdit => widget.subscriptionId != null;
+
+  /// True when the editor started at the platform picker (i.e. normal add flow).
+  bool get _canReturnToPlatform =>
+      widget.subscriptionId == null && widget.platformId == null;
+
+  /// True whenever the current view has a previous in-editor step to return to.
+  bool get _hasPreviousStep => switch (_step) {
+    _Step.platform => _creatingCustom,
+    _Step.method => _canReturnToPlatform,
+    _Step.form => _cameFromMethod || _canReturnToPlatform,
+  };
 
   @override
   void initState() {
     super.initState();
     _platformId = widget.platformId;
+    _prefillAccountId = widget.accountId;
   }
 
   void _setStep(_Step next) {
@@ -91,8 +110,8 @@ class _SubscriptionEditorState extends ConsumerState<SubscriptionEditor> {
     } else {
       _model =
           SubscriptionFormModel(today: today, currency: _defaultCurrency(views))
-            ..accountId = widget.accountId
-            ..newAccount = widget.accountId == null;
+            ..accountId = _prefillAccountId
+            ..newAccount = _prefillAccountId == null;
     }
   }
 
@@ -109,15 +128,93 @@ class _SubscriptionEditorState extends ConsumerState<SubscriptionEditor> {
         .key;
   }
 
-  void _pickPlatform(Platform p, bool hasAccounts) {
+  void _pickPlatform(Platform p) {
     final canAutoRead = p.supportsWebReader || supportsDirectSecret(p);
     setState(() {
       _platformId = p.id;
-      _dirty = true;
+      _prefillAccountId = widget.accountId;
+      _creatingCustom = false;
+      _dirty = false;
+      _errors = const {};
       _model = null;
       _accountDefaulted = false;
-      _setStep(canAutoRead && !_methodShown ? _Step.method : _Step.form);
+      _cameFromMethod = false;
+      _setStep(canAutoRead ? _Step.method : _Step.form);
     });
+  }
+
+  void _goBackStep() {
+    if (!_hasPreviousStep) {
+      unawaited(_cancel());
+      return;
+    }
+    setState(() {
+      switch (_step) {
+        case _Step.platform:
+          _creatingCustom = false;
+        case _Step.method:
+          _dirty = false;
+          _setStep(_Step.platform);
+        case _Step.form:
+          _dirty = false;
+          _errors = const {};
+          if (_cameFromMethod) {
+            _cameFromMethod = false;
+            _setStep(_Step.method);
+          } else {
+            _setStep(_Step.platform);
+          }
+      }
+    });
+  }
+
+  Future<void> _openReadFlowFromMethod(Platform platform) async {
+    final result = await openReadFlow(
+      context,
+      platformId: platform.id,
+      handleManualExit: false,
+    );
+    if (!mounted || result == null) return;
+    switch (result.exit) {
+      case ReadFlowExit.closed:
+        // User tapped `‹ 返回` — stay right on MethodChoice so they can pick
+        // another method or step back to PlatformPicker.
+        break;
+      case ReadFlowExit.saved:
+      case ReadFlowExit.keptAccount:
+        _dirty = false;
+        _close(true);
+      case ReadFlowExit.manual:
+        setState(() {
+          _cameFromMethod = true;
+          _prefillAccountId = result.accountId;
+          _model = null;
+          _accountDefaulted = false;
+          _setStep(_Step.form);
+        });
+      case ReadFlowExit.editAfter:
+        _dirty = false;
+        _close(
+          EditAfterReadRequest(
+            subscriptionId: result.subscriptionId,
+            platformId: platform.id,
+            accountId: result.accountId,
+          ),
+        );
+    }
+  }
+
+  Future<void> _openDirectSecretFromMethod(Platform platform) async {
+    final saved = await openDirectSecretDialog(
+      context,
+      platform: platform,
+      showBack: true,
+    );
+    if (!mounted) return;
+    if (saved) {
+      _dirty = false;
+      _close(true);
+    }
   }
 
   Future<bool> _confirmDiscard() async {
@@ -183,17 +280,20 @@ class _SubscriptionEditorState extends ConsumerState<SubscriptionEditor> {
 
     Widget body;
     if (_step == _Step.platform) {
-      body = PlatformPicker(onPicked: (p) => _pickPlatform(p, false));
+      body = PlatformPicker(
+        creatingCustom: _creatingCustom,
+        onCreatingCustomChanged: (v) => setState(() => _creatingCustom = v),
+        onPicked: _pickPlatform,
+      );
     } else if (_step == _Step.method && platform != null) {
       body = MethodChoice(
         platform: platform,
-        // The editor closes; openSubscriptionEditor starts the read flow.
-        onRead: () => _close(ReadFlowRequest(platform.id)),
+        onRead: () => unawaited(_openReadFlowFromMethod(platform)),
         onDirectSecret: supportsDirectSecret(platform)
-            ? () => _close(DirectSecretRequest(platform))
+            ? () => unawaited(_openDirectSecretFromMethod(platform))
             : null,
         onManual: () => setState(() {
-          _methodShown = true;
+          _cameFromMethod = true;
           _setStep(_Step.form);
         }),
       );
@@ -233,7 +333,11 @@ class _SubscriptionEditorState extends ConsumerState<SubscriptionEditor> {
             onChanged: () => setState(() => _dirty = true),
             onChangePlatform: _isEdit
                 ? null
-                : () => setState(() => _setStep(_Step.platform)),
+                : () => setState(() {
+                    _dirty = false;
+                    _cameFromMethod = false;
+                    _setStep(_Step.platform);
+                  }),
           ),
           if (_isEdit && t.isDesktop)
             Align(
@@ -272,12 +376,22 @@ class _SubscriptionEditorState extends ConsumerState<SubscriptionEditor> {
         const SingleActivator(LogicalKeyboardKey.enter, meta: true): () {
           if (canSave && platform != null) _save(platform);
         },
-        const SingleActivator(LogicalKeyboardKey.escape): _cancel,
+        const SingleActivator(LogicalKeyboardKey.escape): () {
+          if (_hasPreviousStep) {
+            _goBackStep();
+          } else {
+            unawaited(_cancel());
+          }
+        },
       },
       child: PopScope(
-        canPop: !_dirty,
+        canPop: !_hasPreviousStep && !_dirty,
         onPopInvokedWithResult: (didPop, _) async {
           if (didPop) return;
+          if (_hasPreviousStep) {
+            _goBackStep();
+            return;
+          }
           if (await _confirmDiscard() && context.mounted) {
             _dirty = false;
             _close();
@@ -289,7 +403,9 @@ class _SubscriptionEditorState extends ConsumerState<SubscriptionEditor> {
             children: [
               EditorTopBar(
                 title: title,
-                onCancel: _cancel,
+                showBack: _hasPreviousStep,
+                onCancel: _hasPreviousStep ? _goBackStep : _cancel,
+                onClose: _hasPreviousStep ? _cancel : null,
                 onSave: canSave && platform != null
                     ? () => _save(platform)
                     : null,

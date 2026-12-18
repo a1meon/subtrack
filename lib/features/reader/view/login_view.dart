@@ -1,5 +1,4 @@
 import 'dart:async';
-import 'dart:ui' show ImageFilter;
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
@@ -11,7 +10,6 @@ import '../../../data/repositories/credential_vault.dart';
 import '../../../domain/entities/login_spec.dart';
 import '../../../domain/entities/platform.dart';
 import '../../../reader/login_autofill_bridge.dart';
-import '../../../shared/widgets/app_button.dart';
 import '../../../shared/widgets/tactile_scale.dart';
 import '../../../shared/widgets/toast.dart';
 import '../login_web_view.dart';
@@ -26,13 +24,16 @@ const thirdPartyLoginHosts = {
   'github.com',
 };
 
-/// ② 内嵌网页登录 (V2):
-/// - Own top bar (取消 · 🔒 domain · 完成), privacy / warning strip.
-/// - Connects [LoginAutofillBridge] to [SessionWebView] native callbacks:
-///   - Blocked third-party OAuth guidance glass banner.
-///   - Bottom frosted-glass autofill bar (`已自动填入 <username>`, multi-account
-///     credential switcher, and Keychain save confirmation with "✓ 已保存" state).
-/// - Never applies `Clip.antiAlias` around the native PlatformView.
+/// ② 内嵌网页登录 (V2.1 Editorial & Frameless Craft):
+/// - Single-layer editorial top bar (`bgCanvas` + `borderHairline` + fine
+///   `1.5px` bounded progress line): high-sensitivity `‹ 返回` left,
+///   two-line platform title & muted monochrome lock + host centre, compact
+///   capsule CTA (`完成` / `已登录，读取`) right.
+/// - Full-bleed WebView below in `Expanded(child: ClipRect(...))` with zero
+///   persistent privacy strips or double bars.
+/// - Floating `bgSurface` + `elevation.overlay` cards for Keychain save,
+///   autofill confirmation/switcher, and third-party OAuth guidance.
+/// - Never applies `Clip.antiAlias` / `BackdropFilter` over the native WebView.
 class LoginView extends ConsumerStatefulWidget {
   const LoginView({
     super.key,
@@ -51,7 +52,7 @@ class LoginView extends ConsumerStatefulWidget {
   final LoginSpec spec;
   final VoidCallback onCancel;
 
-  /// Login detected by the rule, or confirmed with「完成」.
+  /// Login detected by the rule, or confirmed with「完成」/「已登录，读取」.
   final VoidCallback onLoggedIn;
   final VoidCallback onRelogin;
   final VoidCallback onManual;
@@ -62,18 +63,23 @@ class LoginView extends ConsumerStatefulWidget {
   /// Optional bridge override for deterministic widget tests.
   final LoginAutofillBridge? autofillBridge;
 
-  /// How long the green "已登录" bar shows before reading starts.
+  /// How long the logged-in hint shows before reading starts.
   final Duration detectDelay;
 
   @override
   ConsumerState<LoginView> createState() => _LoginViewState();
 }
 
-class _LoginViewState extends ConsumerState<LoginView> {
+class _LoginViewState extends ConsumerState<LoginView>
+    with SingleTickerProviderStateMixin {
   late Uri _url = widget.spec.loginUrl;
   bool _loggedIn = false;
+  bool _cancelled = false;
   Timer? _timer;
   Timer? _saveFadeTimer;
+
+  late final AnimationController _progressCtrl;
+  bool _showProgress = true;
 
   late final LoginAutofillBridge _bridge;
   late final bool _ownsBridge;
@@ -93,6 +99,12 @@ class _LoginViewState extends ConsumerState<LoginView> {
   @override
   void initState() {
     super.initState();
+    _progressCtrl = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 650),
+    );
+    _progressCtrl.animateTo(0.82, curve: Curves.easeOutCubic);
+
     final provided = widget.autofillBridge;
     if (provided != null) {
       _bridge = provided;
@@ -108,23 +120,53 @@ class _LoginViewState extends ConsumerState<LoginView> {
     _eventSub = _bridge.events.listen(_onAutofillEvent);
   }
 
-  @override
-  void dispose() {
+  void _finishProgress() {
+    if (_cancelled || !mounted || !_showProgress) return;
+    _progressCtrl
+        .animateTo(
+          1.0,
+          duration: const Duration(milliseconds: 180),
+          curve: Curves.easeOut,
+        )
+        .then((_) {
+          if (mounted && !_cancelled) {
+            setState(() => _showProgress = false);
+          }
+        });
+  }
+
+  /// Immediately exits without awaiting any async teardown.
+  void _handleBack() {
+    if (_cancelled) return;
+    _cancelled = true;
     _timer?.cancel();
     _saveFadeTimer?.cancel();
-    unawaited(_eventSub?.cancel());
+    widget.onCancel();
     if (_ownsBridge) {
-      unawaited(_bridge.dispose());
+      unawaited(_bridge.dispose().catchError((Object _) {}));
+    }
+  }
+
+  @override
+  void dispose() {
+    _cancelled = true;
+    _timer?.cancel();
+    _saveFadeTimer?.cancel();
+    _progressCtrl.dispose();
+    unawaited(_eventSub?.cancel().catchError((Object _) {}));
+    if (_ownsBridge) {
+      unawaited(_bridge.dispose().catchError((Object _) {}));
     }
     super.dispose();
   }
 
   void _onAutofillEvent(LoginAutofillEvent event) {
-    if (!mounted) return;
+    if (_cancelled || !mounted) return;
     switch (event) {
       case BlockedThirdPartyAuthEvent(:final providerHost):
         setState(() => _blockedProviderHost = providerHost);
       case LoginFormCredentialsEvent(:final credentials):
+        _finishProgress();
         setState(() {
           _candidates = credentials;
           if (credentials.isNotEmpty) {
@@ -153,7 +195,7 @@ class _LoginViewState extends ConsumerState<LoginView> {
         });
         _saveFadeTimer?.cancel();
         _saveFadeTimer = Timer(const Duration(milliseconds: 1400), () {
-          if (!mounted) return;
+          if (_cancelled || !mounted) return;
           setState(() {
             _pendingDraft = null;
             _savedConfirmed = false;
@@ -168,12 +210,15 @@ class _LoginViewState extends ConsumerState<LoginView> {
   /// the draft, so continuing on its own would take the choice away.
   void _scheduleContinue() {
     _timer?.cancel();
-    if (!_loggedIn || _awaitingDraftDecision) return;
-    _timer = Timer(widget.detectDelay, widget.onLoggedIn);
+    if (_cancelled || !_loggedIn || _awaitingDraftDecision) return;
+    _timer = Timer(widget.detectDelay, () {
+      if (!_cancelled && mounted) widget.onLoggedIn();
+    });
   }
 
   void _onUrl(Uri url) {
-    if (!mounted || _loggedIn) return;
+    if (_cancelled || !mounted || _loggedIn) return;
+    _finishProgress();
     _bridge.handleUrlChanged(url);
     setState(() => _url = url);
     if (widget.spec.isLoggedIn(url)) {
@@ -189,6 +234,7 @@ class _LoginViewState extends ConsumerState<LoginView> {
     String username,
     String password,
   ) async {
+    if (_cancelled) return;
     final filled = _autoFilled;
     final canonical = normalizeCanonicalOrigin(origin);
     if (filled != null &&
@@ -198,19 +244,21 @@ class _LoginViewState extends ConsumerState<LoginView> {
         final saved = await ref
             .read(credentialVaultProvider)
             .readById(filled.id, expectedOrigin: canonical);
+        if (_cancelled) return;
         if (saved?.password == password) return;
       } on Object {
         // Keychain unreadable: ask as usual.
       }
     }
+    if (_cancelled) return;
     await _bridge.handleCredentialSubmitted(origin, username, password);
   }
 
   Future<void> _saveDraft() async {
-    if (_savingDraft || _pendingDraft == null) return;
+    if (_cancelled || _savingDraft || _pendingDraft == null) return;
     setState(() => _savingDraft = true);
     final saved = await _bridge.commitPendingDraft();
-    if (!mounted) return;
+    if (_cancelled || !mounted) return;
     if (saved == null) {
       setState(() {
         _savingDraft = false;
@@ -222,6 +270,7 @@ class _LoginViewState extends ConsumerState<LoginView> {
   }
 
   void _discardDraft() {
+    if (_cancelled) return;
     _bridge.clearPendingDraft();
     setState(() {
       _pendingDraft = null;
@@ -231,6 +280,7 @@ class _LoginViewState extends ConsumerState<LoginView> {
   }
 
   Future<void> _fillCredential(SavedCredentialMeta cred) async {
+    if (_cancelled) return;
     await _bridge.fillSavedCredential(cred.id, expectedOrigin: cred.origin);
   }
 
@@ -244,9 +294,7 @@ class _LoginViewState extends ConsumerState<LoginView> {
     final buildWebView = ref.watch(loginWebViewBuilderProvider);
     final reduced = AppMotionV2.isReduced(context);
 
-    final barColor = offSite ? c.warningBg : c.bgSurface;
-    final label = t.text.body;
-    // While the save bar waits after login,「完成」continues without saving.
+    // While the save bar waits after login, tapping the right capsule continues.
     final canFinish = !_loggedIn || _awaitingDraftDecision;
 
     final showDraftBar = _pendingDraft != null || _savedConfirmed;
@@ -255,271 +303,556 @@ class _LoginViewState extends ConsumerState<LoginView> {
         !_dismissedAutofillBar &&
         (_autoFilled != null || _candidates.isNotEmpty);
 
+    final Widget? topOverlay = _buildTopOverlay(
+      context,
+      thirdParty: thirdParty,
+      offSite: offSite,
+    );
+
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
+        // Single-layer V2.1 Editorial top bar.
         Container(
-          constraints: const BoxConstraints(minHeight: 52),
-          padding: EdgeInsets.symmetric(horizontal: t.space.s2),
-          decoration: BoxDecoration(
-            color: barColor,
-            border: Border(bottom: BorderSide(color: c.borderHairline)),
-          ),
-          child: Row(
+          color: c.bgCanvas,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
             children: [
-              TextButton(
-                onPressed: widget.onCancel,
-                child: Text('取消', style: label.copyWith(color: c.textPrimary)),
-              ),
-              Expanded(
-                child: Semantics(
-                  label: '当前网址 $host',
-                  excludeSemantics: true,
+              ConstrainedBox(
+                constraints: const BoxConstraints(minHeight: 54),
+                child: Padding(
+                  padding: EdgeInsets.symmetric(horizontal: t.space.s2),
                   child: Row(
-                    mainAxisAlignment: MainAxisAlignment.center,
                     children: [
-                      Icon(
-                        offSite ? Icons.warning_rounded : Icons.lock_rounded,
-                        size: 14,
-                        color: offSite ? c.warningFg : c.okFg,
+                      TextButton(
+                        key: const ValueKey('login_view_back_button'),
+                        onPressed: _handleBack,
+                        style: TextButton.styleFrom(
+                          foregroundColor: c.textPrimary,
+                          minimumSize: const Size(64, 44),
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 8,
+                            vertical: 8,
+                          ),
+                          tapTargetSize: MaterialTapTargetSize.padded,
+                        ),
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Icon(
+                              Icons.arrow_back_ios_new_rounded,
+                              size: 15,
+                              color: c.textPrimary,
+                            ),
+                            const SizedBox(width: 2),
+                            Text(
+                              '返回',
+                              style: t.text.body.copyWith(
+                                fontSize: t.isDesktop ? 13.5 : 15,
+                                color: c.textPrimary,
+                              ),
+                            ),
+                          ],
+                        ),
                       ),
-                      SizedBox(width: t.space.s1),
-                      Flexible(
-                        child: Text(
-                          host,
-                          overflow: TextOverflow.ellipsis,
-                          style: t.text.headline.copyWith(
-                            color: offSite ? c.warningFg : c.textPrimary,
+                      Expanded(
+                        child: Semantics(
+                          label: '连接 ${widget.platform.name}，当前网址 $host',
+                          excludeSemantics: true,
+                          child: Column(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Text(
+                                '连接 ${widget.platform.name}',
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: t.text.headline.copyWith(
+                                  fontSize: 14.5,
+                                  fontWeight: FontWeight.w600,
+                                  color: c.textPrimary,
+                                ),
+                              ),
+                              const SizedBox(height: 1),
+                              Row(
+                                mainAxisAlignment: MainAxisAlignment.center,
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  Icon(
+                                    offSite
+                                        ? Icons.info_outline_rounded
+                                        : Icons.lock_outline_rounded,
+                                    size: 11,
+                                    color: offSite
+                                        ? c.warningFg
+                                        : c.textTertiary,
+                                  ),
+                                  const SizedBox(width: 3),
+                                  Flexible(
+                                    child: Text(
+                                      host,
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: t.text.caption.copyWith(
+                                        fontSize: 11.5,
+                                        fontWeight: FontWeight.w400,
+                                        color: offSite
+                                            ? c.warningFg
+                                            : c.textTertiary,
+                                      ),
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ],
                           ),
                         ),
+                      ),
+                      const SizedBox(width: 4),
+                      _FinishCapsuleButton(
+                        key: const ValueKey('login_view_finish_button'),
+                        loggedIn: _loggedIn,
+                        enabled: canFinish,
+                        onPressed: canFinish ? widget.onLoggedIn : null,
                       ),
                     ],
                   ),
                 ),
               ),
-              TextButton(
-                onPressed: canFinish ? widget.onLoggedIn : null,
-                child: Text(
-                  '完成',
-                  style: label.copyWith(
-                    fontWeight: FontWeight.w600,
-                    color: canFinish ? c.accent : c.textTertiary,
-                  ),
+              // Hairline divider with optional 1.5px fine loading progress line.
+              SizedBox(
+                height: 1.5,
+                child: Stack(
+                  fit: StackFit.expand,
+                  children: [
+                    Align(
+                      alignment: Alignment.bottomCenter,
+                      child: Container(
+                        height: t.isDesktop ? 1 : 0.5,
+                        color: c.borderHairline,
+                      ),
+                    ),
+                    if (_showProgress)
+                      AnimatedBuilder(
+                        animation: _progressCtrl,
+                        builder: (context, _) => FractionallySizedBox(
+                          alignment: AlignmentDirectional.centerStart,
+                          widthFactor: _progressCtrl.value.clamp(0.0, 1.0),
+                          child: ColoredBox(color: c.textPrimary),
+                        ),
+                      ),
+                  ],
                 ),
               ),
             ],
           ),
         ),
-        if (_loggedIn)
-          _Strip(
-            color: c.okBg,
-            fg: c.okFg,
-            icon: Icons.check_circle_rounded,
-            text: _awaitingDraftDecision ? '已登录，选择是否保存密码后继续读取' : '已登录，正在读取…',
-          )
-        else if (thirdParty)
-          _Strip(
-            color: c.warningBg,
-            fg: c.warningFg,
-            icon: Icons.warning_rounded,
-            text: '第三方登录可能无法在这里完成，请改用邮箱和密码登录，或改为手动填写',
-            actions: [
-              AppButton(label: '重新登录', onPressed: widget.onRelogin),
-              AppButton(label: '手动填写', onPressed: widget.onManual),
-            ],
-          )
-        else if (offSite)
-          _Strip(
-            color: c.warningBg,
-            fg: c.warningFg,
-            icon: Icons.warning_rounded,
-            text: '你已离开 ${widget.platform.name} 官方页面',
-          )
-        else
-          _Strip(
-            color: c.bgSubtle,
-            fg: c.textSecondary,
-            icon: Icons.shield_outlined,
-            text: '在此登录不会把密码发给 SubTrack',
-          ),
+        // Full-bleed WebView strictly below the top bar inside ClipRect so
+        // native PlatformView never overlaps top-bar hit targets.
         Expanded(
-          child: Stack(
-            children: [
-              Positioned.fill(
-                child: buildWebView(
-                  context,
-                  widget.spec,
-                  _onUrl,
-                  onViewCreated: _bridge.attachView,
-                  onBlockedThirdPartyAuth: _bridge.handleBlockedThirdPartyAuth,
-                  onLoginFormDetected: (origin, hasPwd) => unawaited(
-                    _bridge.handleLoginFormDetected(origin, hasPwd),
+          child: ClipRect(
+            child: Stack(
+              children: [
+                Positioned.fill(
+                  child: buildWebView(
+                    context,
+                    widget.spec,
+                    _onUrl,
+                    onViewCreated: (id) {
+                      _bridge.attachView(id);
+                      _finishProgress();
+                    },
+                    onBlockedThirdPartyAuth:
+                        _bridge.handleBlockedThirdPartyAuth,
+                    onLoginFormDetected: (origin, hasPwd) => unawaited(
+                      _bridge.handleLoginFormDetected(origin, hasPwd),
+                    ),
+                    onCredentialSubmitted: (origin, user, pwd) =>
+                        unawaited(_onCredentialSubmitted(origin, user, pwd)),
                   ),
-                  onCredentialSubmitted: (origin, user, pwd) =>
-                      unawaited(_onCredentialSubmitted(origin, user, pwd)),
                 ),
-              ),
-              if (_blockedProviderHost != null)
-                Positioned(
-                  top: 12,
-                  left: 16,
-                  right: 16,
-                  child: Center(
-                    child: ConstrainedBox(
-                      constraints: const BoxConstraints(maxWidth: 440),
-                      child: _GlassBanner(
-                        key: const ValueKey('blocked_oauth_banner'),
-                        reduced: reduced,
-                        child: Row(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Icon(
-                              Icons.info_outline_rounded,
-                              size: 16,
-                              color: c.warningFg,
-                            ),
-                            SizedBox(width: t.space.s2),
-                            Expanded(
-                              child: Text(
-                                '内嵌网页暂不支持 $_blockedProviderHost 快捷登录，请改用页面上的「邮箱 + 密码」或「邮箱验证码」直接登录。',
-                                style: t.text.footnote.copyWith(
-                                  color: c.textPrimary,
+                if (topOverlay != null)
+                  Positioned(
+                    top: 12,
+                    left: 16,
+                    right: 16,
+                    child: Center(
+                      child: ConstrainedBox(
+                        constraints: const BoxConstraints(maxWidth: 440),
+                        child: topOverlay,
+                      ),
+                    ),
+                  ),
+                if (showDraftBar || showAutofillBar)
+                  Positioned(
+                    left: 16,
+                    right: 16,
+                    bottom: 16 + MediaQuery.paddingOf(context).bottom,
+                    child: Center(
+                      child: ConstrainedBox(
+                        constraints: const BoxConstraints(maxWidth: 440),
+                        child: AnimatedSwitcher(
+                          duration: reduced
+                              ? AppMotionV2.reduced
+                              : AppMotionV2.smooth,
+                          switchInCurve: reduced
+                              ? Curves.linear
+                              : SpringCurve(AppMotionV2.springGentle),
+                          switchOutCurve: AppMotionV2.exit,
+                          transitionBuilder: (child, anim) {
+                            if (reduced) {
+                              return FadeTransition(
+                                opacity: anim,
+                                child: child,
+                              );
+                            }
+                            return FadeTransition(
+                              opacity: anim,
+                              child: AnimatedBuilder(
+                                animation: anim,
+                                child: child,
+                                builder: (ctx, cWidget) => Transform.translate(
+                                  offset: Offset(0, (1.0 - anim.value) * 16.0),
+                                  child: cWidget,
                                 ),
                               ),
-                            ),
-                            IconButton(
-                              tooltip: '关闭提示',
-                              visualDensity: VisualDensity.compact,
-                              padding: EdgeInsets.zero,
-                              constraints: const BoxConstraints(
-                                minWidth: 24,
-                                minHeight: 24,
-                              ),
-                              icon: Icon(
-                                Icons.close_rounded,
-                                size: 15,
-                                color: c.textTertiary,
-                              ),
-                              onPressed: () =>
-                                  setState(() => _blockedProviderHost = null),
-                            ),
-                          ],
+                            );
+                          },
+                          child: showDraftBar
+                              ? _SaveDraftOverlayCard(
+                                  key: const ValueKey('credential_save_bar'),
+                                  username: _pendingDraft?.username ?? '',
+                                  saving: _savingDraft,
+                                  savedConfirmed: _savedConfirmed,
+                                  onSave: _saveDraft,
+                                  onDismiss: _discardDraft,
+                                )
+                              : _AutofillOverlayCard(
+                                  key: const ValueKey(
+                                    'credential_autofill_bar',
+                                  ),
+                                  autoFilled: _autoFilled,
+                                  candidates: _candidates,
+                                  onSelectCredential: _fillCredential,
+                                  onDismiss: () => setState(
+                                    () => _dismissedAutofillBar = true,
+                                  ),
+                                ),
                         ),
                       ),
                     ),
                   ),
-                ),
-              if (showDraftBar || showAutofillBar)
-                Positioned(
-                  left: 16,
-                  right: 16,
-                  bottom: 16 + MediaQuery.paddingOf(context).bottom,
-                  child: Center(
-                    child: ConstrainedBox(
-                      constraints: const BoxConstraints(maxWidth: 440),
-                      child: AnimatedSwitcher(
-                        duration: reduced
-                            ? AppMotionV2.reduced
-                            : AppMotionV2.smooth,
-                        switchInCurve: reduced
-                            ? Curves.linear
-                            : SpringCurve(AppMotionV2.springGentle),
-                        switchOutCurve: AppMotionV2.exit,
-                        transitionBuilder: (child, anim) {
-                          if (reduced) {
-                            return FadeTransition(opacity: anim, child: child);
-                          }
-                          return FadeTransition(
-                            opacity: anim,
-                            child: AnimatedBuilder(
-                              animation: anim,
-                              child: child,
-                              builder: (ctx, cWidget) => Transform.translate(
-                                offset: Offset(0, (1.0 - anim.value) * 16.0),
-                                child: cWidget,
-                              ),
-                            ),
-                          );
-                        },
-                        child: showDraftBar
-                            ? _SaveDraftGlassBar(
-                                key: const ValueKey('credential_save_bar'),
-                                username: _pendingDraft?.username ?? '',
-                                saving: _savingDraft,
-                                savedConfirmed: _savedConfirmed,
-                                reduced: reduced,
-                                onSave: _saveDraft,
-                                onDismiss: _discardDraft,
-                              )
-                            : _AutofillGlassBar(
-                                key: const ValueKey('credential_autofill_bar'),
-                                autoFilled: _autoFilled,
-                                candidates: _candidates,
-                                reduced: reduced,
-                                onSelectCredential: _fillCredential,
-                                onDismiss: () => setState(
-                                  () => _dismissedAutofillBar = true,
-                                ),
-                              ),
-                      ),
-                    ),
-                  ),
-                ),
-            ],
+              ],
+            ),
           ),
         ),
       ],
     );
   }
+
+  Widget? _buildTopOverlay(
+    BuildContext context, {
+    required bool thirdParty,
+    required bool offSite,
+  }) {
+    final t = context.tokens;
+    final c = t.colors;
+
+    if (_loggedIn) {
+      return _FloatingCard(
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Container(
+              width: 8,
+              height: 8,
+              decoration: BoxDecoration(color: c.okFg, shape: BoxShape.circle),
+            ),
+            const SizedBox(width: 8),
+            Flexible(
+              child: Text(
+                _awaitingDraftDecision ? '已登录，选择是否保存密码后继续读取' : '已登录，正在读取…',
+                style: t.text.footnote.copyWith(
+                  color: c.textPrimary,
+                  fontWeight: FontWeight.w500,
+                ),
+              ),
+            ),
+          ],
+        ),
+      );
+    }
+
+    if (thirdParty) {
+      return _FloatingCard(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Padding(
+                  padding: const EdgeInsets.only(top: 1),
+                  child: Icon(
+                    Icons.info_outline_rounded,
+                    size: 16,
+                    color: c.textSecondary,
+                  ),
+                ),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Text(
+                    '第三方登录可能无法在这里完成，请改用邮箱和密码登录，或改为手动填写',
+                    style: t.text.footnote.copyWith(
+                      color: c.textPrimary,
+                      height: 1.4,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 10),
+            Row(
+              mainAxisAlignment: MainAxisAlignment.end,
+              children: [
+                _MiniCapsuleButton(label: '手动填写', onPressed: widget.onManual),
+                const SizedBox(width: 8),
+                _MiniCapsuleButton(
+                  label: '重新登录',
+                  primary: true,
+                  onPressed: widget.onRelogin,
+                ),
+              ],
+            ),
+          ],
+        ),
+      );
+    }
+
+    if (_blockedProviderHost != null) {
+      return _FloatingCard(
+        key: const ValueKey('blocked_oauth_banner'),
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Padding(
+              padding: const EdgeInsets.only(top: 1),
+              child: Icon(
+                Icons.info_outline_rounded,
+                size: 16,
+                color: c.textSecondary,
+              ),
+            ),
+            const SizedBox(width: 8),
+            Expanded(
+              child: Text(
+                '内嵌网页暂不支持 $_blockedProviderHost 快捷登录，请改用页面上的「邮箱 + 密码」或「邮箱验证码」直接登录。',
+                style: t.text.footnote.copyWith(
+                  color: c.textPrimary,
+                  height: 1.4,
+                ),
+              ),
+            ),
+            const SizedBox(width: 4),
+            IconButton(
+              tooltip: '关闭提示',
+              visualDensity: VisualDensity.compact,
+              padding: EdgeInsets.zero,
+              constraints: const BoxConstraints(minWidth: 28, minHeight: 28),
+              icon: Icon(Icons.close_rounded, size: 15, color: c.textTertiary),
+              onPressed: () => setState(() => _blockedProviderHost = null),
+            ),
+          ],
+        ),
+      );
+    }
+
+    if (offSite) {
+      return _FloatingCard(
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(Icons.info_outline_rounded, size: 15, color: c.warningFg),
+            const SizedBox(width: 8),
+            Flexible(
+              child: Text(
+                '你已离开 ${widget.platform.name} 官方页面',
+                style: t.text.footnote.copyWith(
+                  color: c.textPrimary,
+                  fontWeight: FontWeight.w500,
+                ),
+              ),
+            ),
+          ],
+        ),
+      );
+    }
+
+    return null;
+  }
 }
 
-class _GlassBanner extends StatelessWidget {
-  const _GlassBanner({super.key, required this.child, required this.reduced});
+class _FinishCapsuleButton extends StatelessWidget {
+  const _FinishCapsuleButton({
+    super.key,
+    required this.loggedIn,
+    required this.enabled,
+    required this.onPressed,
+  });
 
-  final Widget child;
-  final bool reduced;
+  final bool loggedIn;
+  final bool enabled;
+  final VoidCallback? onPressed;
 
   @override
   Widget build(BuildContext context) {
     final t = context.tokens;
     final c = t.colors;
-    final radius = BorderRadius.circular(14);
-    final inner = Container(
-      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 11),
-      decoration: BoxDecoration(
-        color: c.bgElevated,
-        borderRadius: radius,
-        border: Border.all(color: c.borderDefault),
-      ),
-      child: child,
-    );
-    return RepaintBoundary(
-      child: Container(
-        decoration: BoxDecoration(
-          borderRadius: radius,
-          boxShadow: t.elevation.overlay,
-        ),
-        child: ClipRRect(
-          borderRadius: radius,
-          child: reduced
-              ? inner
-              : BackdropFilter(
-                  filter: ImageFilter.blur(sigmaX: 20, sigmaY: 20),
-                  child: inner,
+    final bg = loggedIn ? c.accent : c.bgSubtle;
+    final fg = loggedIn ? c.textOnAccent : c.textPrimary;
+    final label = loggedIn ? '已登录，读取' : '完成';
+
+    return ConstrainedBox(
+      constraints: const BoxConstraints(minHeight: 44),
+      child: Center(
+        child: TactileScale(
+          enabled: enabled,
+          child: Opacity(
+            opacity: enabled ? 1.0 : 0.45,
+            child: Material(
+              color: bg,
+              borderRadius: BorderRadius.circular(999),
+              clipBehavior: Clip.antiAlias,
+              child: InkWell(
+                onTap: enabled ? onPressed : null,
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 12,
+                    vertical: 7,
+                  ),
+                  child: Text(
+                    label,
+                    style: t.text.subhead.copyWith(
+                      fontSize: 13,
+                      fontWeight: FontWeight.w600,
+                      color: fg,
+                    ),
+                  ),
                 ),
+              ),
+            ),
+          ),
         ),
       ),
     );
   }
 }
 
-class _SaveDraftGlassBar extends StatelessWidget {
-  const _SaveDraftGlassBar({
+class _FloatingCard extends StatelessWidget {
+  const _FloatingCard({
+    super.key,
+    required this.child,
+    this.padding = const EdgeInsets.all(14),
+  });
+
+  final Widget child;
+  final EdgeInsetsGeometry padding;
+
+  @override
+  Widget build(BuildContext context) {
+    final t = context.tokens;
+    final c = t.colors;
+    final radius = BorderRadius.circular(16);
+    return Container(
+      decoration: BoxDecoration(
+        color: c.bgSurface,
+        borderRadius: radius,
+        border: Border.all(color: c.borderDefault, width: 0.5),
+        boxShadow: t.elevation.overlay,
+      ),
+      child: Material(
+        color: Colors.transparent,
+        borderRadius: radius,
+        clipBehavior: Clip.antiAlias,
+        child: Padding(padding: padding, child: child),
+      ),
+    );
+  }
+}
+
+class _MiniCapsuleButton extends StatelessWidget {
+  const _MiniCapsuleButton({
+    required this.label,
+    required this.onPressed,
+    this.primary = false,
+    this.loading = false,
+  });
+
+  final String label;
+  final VoidCallback? onPressed;
+  final bool primary;
+  final bool loading;
+
+  @override
+  Widget build(BuildContext context) {
+    final t = context.tokens;
+    final c = t.colors;
+    final bg = primary ? c.accent : c.bgSubtle;
+    final fg = primary ? c.textOnAccent : c.textPrimary;
+    final enabled = onPressed != null && !loading;
+
+    return TactileScale(
+      enabled: enabled,
+      child: Opacity(
+        opacity: onPressed == null ? 0.45 : 1.0,
+        child: Material(
+          color: bg,
+          borderRadius: BorderRadius.circular(999),
+          clipBehavior: Clip.antiAlias,
+          child: InkWell(
+            onTap: enabled ? onPressed : null,
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(minHeight: 34, minWidth: 58),
+              child: Padding(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 14,
+                  vertical: 7,
+                ),
+                child: Center(
+                  child: loading
+                      ? SizedBox.square(
+                          dimension: 14,
+                          child: CircularProgressIndicator(
+                            strokeWidth: 2,
+                            color: fg,
+                          ),
+                        )
+                      : Text(
+                          label,
+                          style: t.text.subhead.copyWith(
+                            fontSize: 13,
+                            fontWeight: FontWeight.w600,
+                            color: fg,
+                          ),
+                        ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _SaveDraftOverlayCard extends StatelessWidget {
+  const _SaveDraftOverlayCard({
     super.key,
     required this.username,
     required this.saving,
     required this.savedConfirmed,
-    required this.reduced,
     required this.onSave,
     required this.onDismiss,
   });
@@ -527,7 +860,6 @@ class _SaveDraftGlassBar extends StatelessWidget {
   final String username;
   final bool saving;
   final bool savedConfirmed;
-  final bool reduced;
   final VoidCallback onSave;
   final VoidCallback onDismiss;
 
@@ -535,72 +867,96 @@ class _SaveDraftGlassBar extends StatelessWidget {
   Widget build(BuildContext context) {
     final t = context.tokens;
     final c = t.colors;
-    return _GlassBanner(
-      reduced: reduced,
-      child: Row(
+    return _FloatingCard(
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Container(
-            width: 30,
-            height: 30,
-            decoration: BoxDecoration(
-              color: c.bgSubtle,
-              borderRadius: BorderRadius.circular(8),
-              border: Border.all(color: c.borderHairline),
-            ),
-            child: Icon(
-              savedConfirmed ? Icons.check_rounded : Icons.key_rounded,
-              size: 16,
-              color: savedConfirmed ? c.okFg : c.textPrimary,
-            ),
-          ),
-          SizedBox(width: t.space.s3),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Text(
-                  savedConfirmed ? '已保存到本机钥匙串' : '保存账号密码到本机钥匙串？',
-                  style: t.text.footnote.copyWith(
-                    fontWeight: FontWeight.w500,
-                    color: c.textPrimary,
-                  ),
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Container(
+                width: 34,
+                height: 34,
+                decoration: BoxDecoration(
+                  color: c.bgSubtle,
+                  borderRadius: BorderRadius.circular(9),
                 ),
-                const SizedBox(height: 2),
-                Text(
-                  username.isEmpty
-                      ? '下次打开自动填入，仅存本机加密存储，不上云'
-                      : '$username · 仅存本机加密存储，不上云',
-                  style: t.text.caption.copyWith(
-                    fontSize: 11,
-                    color: c.textTertiary,
+                child: Icon(
+                  savedConfirmed ? Icons.check_rounded : Icons.key_rounded,
+                  size: 17,
+                  color: savedConfirmed ? c.okFg : c.textPrimary,
+                ),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text(
+                      savedConfirmed ? '已保存到本机钥匙串' : '保存登录密码到本机钥匙串？',
+                      style: t.text.callout.copyWith(
+                        fontSize: 14,
+                        fontWeight: FontWeight.w600,
+                        color: c.textPrimary,
+                      ),
+                    ),
+                    const SizedBox(height: 2),
+                    Text(
+                      '下次打开自动填入 · 仅保存在此设备',
+                      style: t.text.footnote.copyWith(
+                        fontSize: 12,
+                        color: c.textSecondary,
+                      ),
+                    ),
+                    if (username.isNotEmpty) ...[
+                      const SizedBox(height: 2),
+                      Text(
+                        username,
+                        style: t.text.caption.copyWith(
+                          fontSize: 11.5,
+                          color: c.textTertiary,
+                        ),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                    ],
+                  ],
+                ),
+              ),
+              if (savedConfirmed) ...[
+                const SizedBox(width: 8),
+                Padding(
+                  padding: const EdgeInsets.only(top: 6),
+                  child: Text(
+                    '✓ 已保存',
+                    style: t.text.footnote.copyWith(
+                      color: c.okFg,
+                      fontWeight: FontWeight.w600,
+                    ),
                   ),
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
                 ),
               ],
-            ),
+            ],
           ),
-          SizedBox(width: t.space.s2),
-          if (savedConfirmed)
-            Text(
-              '✓ 已保存',
-              style: t.text.footnote.copyWith(
-                color: c.okFg,
-                fontWeight: FontWeight.w600,
-              ),
-            )
-          else ...[
-            AppButton(
-              label: '暂不',
-              variant: AppButtonVariant.text,
-              onPressed: saving ? null : onDismiss,
-            ),
-            const SizedBox(width: 4),
-            AppButton.primary(
-              label: '保存',
-              loading: saving,
-              onPressed: saving ? null : onSave,
+          if (!savedConfirmed) ...[
+            const SizedBox(height: 12),
+            Row(
+              mainAxisAlignment: MainAxisAlignment.end,
+              children: [
+                _MiniCapsuleButton(
+                  label: '暂不',
+                  onPressed: saving ? null : onDismiss,
+                ),
+                const SizedBox(width: 8),
+                _MiniCapsuleButton(
+                  label: '保存',
+                  primary: true,
+                  loading: saving,
+                  onPressed: saving ? null : onSave,
+                ),
+              ],
             ),
           ],
         ],
@@ -609,19 +965,17 @@ class _SaveDraftGlassBar extends StatelessWidget {
   }
 }
 
-class _AutofillGlassBar extends StatelessWidget {
-  const _AutofillGlassBar({
+class _AutofillOverlayCard extends StatelessWidget {
+  const _AutofillOverlayCard({
     super.key,
     required this.autoFilled,
     required this.candidates,
-    required this.reduced,
     required this.onSelectCredential,
     required this.onDismiss,
   });
 
   final SavedCredentialMeta? autoFilled;
   final List<SavedCredentialMeta> candidates;
-  final bool reduced;
   final ValueChanged<SavedCredentialMeta> onSelectCredential;
   final VoidCallback onDismiss;
 
@@ -633,8 +987,7 @@ class _AutofillGlassBar extends StatelessWidget {
     final multiple = candidates.length > 1;
     final primaryCandidate = filled ?? candidates.firstOrNull;
 
-    return _GlassBanner(
-      reduced: reduced,
+    return _FloatingCard(
       child: Column(
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -642,22 +995,21 @@ class _AutofillGlassBar extends StatelessWidget {
           Row(
             children: [
               Container(
-                width: 30,
-                height: 30,
+                width: 34,
+                height: 34,
                 decoration: BoxDecoration(
                   color: c.bgSubtle,
-                  borderRadius: BorderRadius.circular(8),
-                  border: Border.all(color: c.borderHairline),
+                  borderRadius: BorderRadius.circular(9),
                 ),
                 child: Icon(
                   filled != null
-                      ? Icons.check_circle_outline
+                      ? Icons.check_circle_outline_rounded
                       : Icons.key_rounded,
-                  size: 16,
+                  size: 17,
                   color: filled != null ? c.okFg : c.textPrimary,
                 ),
               ),
-              SizedBox(width: t.space.s3),
+              const SizedBox(width: 12),
               Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
@@ -665,8 +1017,9 @@ class _AutofillGlassBar extends StatelessWidget {
                   children: [
                     Text(
                       filled != null ? '已自动填入 ${filled.username}' : '使用已保存的账号',
-                      style: t.text.footnote.copyWith(
-                        fontWeight: FontWeight.w500,
+                      style: t.text.callout.copyWith(
+                        fontSize: 14,
+                        fontWeight: FontWeight.w600,
                         color: c.textPrimary,
                       ),
                       maxLines: 1,
@@ -677,9 +1030,9 @@ class _AutofillGlassBar extends StatelessWidget {
                       multiple
                           ? '本机钥匙串存有 ${candidates.length} 个账号，可点选切换'
                           : '${primaryCandidate?.username ?? ''} · ••••••••',
-                      style: t.text.caption.copyWith(
-                        fontSize: 11,
-                        color: c.textTertiary,
+                      style: t.text.footnote.copyWith(
+                        fontSize: 12,
+                        color: c.textSecondary,
                       ),
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
@@ -688,9 +1041,10 @@ class _AutofillGlassBar extends StatelessWidget {
                 ),
               ),
               if (filled == null && primaryCandidate != null && !multiple) ...[
-                SizedBox(width: t.space.s2),
-                AppButton.primary(
+                const SizedBox(width: 8),
+                _MiniCapsuleButton(
                   label: '一键填充',
+                  primary: true,
                   onPressed: () => onSelectCredential(primaryCandidate),
                 ),
               ],
@@ -698,7 +1052,7 @@ class _AutofillGlassBar extends StatelessWidget {
                 tooltip: '关闭',
                 visualDensity: VisualDensity.compact,
                 padding: EdgeInsets.zero,
-                constraints: const BoxConstraints(minWidth: 24, minHeight: 24),
+                constraints: const BoxConstraints(minWidth: 28, minHeight: 28),
                 icon: Icon(
                   Icons.close_rounded,
                   size: 15,
@@ -709,7 +1063,7 @@ class _AutofillGlassBar extends StatelessWidget {
             ],
           ),
           if (multiple) ...[
-            SizedBox(height: t.space.s2),
+            const SizedBox(height: 10),
             Wrap(
               spacing: 6,
               runSpacing: 6,
@@ -718,25 +1072,19 @@ class _AutofillGlassBar extends StatelessWidget {
                   TactileScale(
                     child: Material(
                       color: filled?.id == cred.id ? c.accent : c.bgSubtle,
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(8),
-                        side: BorderSide(
-                          color: filled?.id == cred.id
-                              ? Colors.transparent
-                              : c.borderDefault,
-                        ),
-                      ),
+                      borderRadius: BorderRadius.circular(999),
                       clipBehavior: Clip.antiAlias,
                       child: InkWell(
                         onTap: () => onSelectCredential(cred),
                         child: Padding(
                           padding: const EdgeInsets.symmetric(
-                            horizontal: 10,
-                            vertical: 5,
+                            horizontal: 11,
+                            vertical: 6,
                           ),
                           child: Text(
                             cred.username,
                             style: t.text.caption.copyWith(
+                              fontSize: 12,
                               color: filled?.id == cred.id
                                   ? c.textOnAccent
                                   : c.textPrimary,
@@ -750,61 +1098,6 @@ class _AutofillGlassBar extends StatelessWidget {
             ),
           ],
         ],
-      ),
-    );
-  }
-}
-
-class _Strip extends StatelessWidget {
-  const _Strip({
-    required this.color,
-    required this.fg,
-    required this.icon,
-    required this.text,
-    this.actions = const [],
-  });
-
-  final Color color;
-  final Color fg;
-  final IconData icon;
-  final String text;
-  final List<Widget> actions;
-
-  @override
-  Widget build(BuildContext context) {
-    final t = context.tokens;
-    final message = Row(
-      children: [
-        Icon(icon, size: 15, color: fg),
-        SizedBox(width: t.space.s2),
-        Expanded(
-          child: Text(text, style: t.text.footnote.copyWith(color: fg)),
-        ),
-      ],
-    );
-    return Semantics(
-      liveRegion: true,
-      container: true,
-      child: Container(
-        color: color,
-        padding: EdgeInsets.symmetric(
-          horizontal: t.space.s4,
-          vertical: t.space.s2,
-        ),
-        child: actions.isEmpty
-            ? message
-            : Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  message,
-                  SizedBox(height: t.space.s2),
-                  Wrap(
-                    spacing: t.space.s2,
-                    runSpacing: t.space.s2,
-                    children: actions,
-                  ),
-                ],
-              ),
       ),
     );
   }

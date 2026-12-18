@@ -90,9 +90,15 @@ class ReadFlowController extends ChangeNotifier {
   Account? _account;
   ReadFlowStep _step;
   bool _disposed = false;
+  bool _cancelled = false;
   bool _createdHere = false;
   int _run = 0;
   Timer? _stageTimer;
+  Timer? _timeoutTimer;
+
+  /// Whether this flow started with an intro step (determines whether
+  /// cancelling from [LoginStep] steps back to [IntroStep]).
+  bool get showIntro => _showIntro;
 
   /// The account being connected; null until created from the intro.
   Account? get account => _account;
@@ -103,9 +109,18 @@ class ReadFlowController extends ChangeNotifier {
   ReadFlowStep get step => _step;
 
   set _set(ReadFlowStep s) {
-    if (_disposed) return;
+    if (_disposed || _cancelled) return;
     _step = s;
     notifyListeners();
+  }
+
+  /// Synchronously cancels any in-flight prepare/read work so late
+  /// completions are ignored and navigation exits immediately.
+  void cancel() {
+    _cancelled = true;
+    _run++;
+    _stageTimer?.cancel();
+    _timeoutTimer?.cancel();
   }
 
   /// Starts the flow: shows the intro, or goes straight to the login page.
@@ -116,27 +131,39 @@ class ReadFlowController extends ChangeNotifier {
   /// 「继续登录」 on the intro. Creates the account first when the flow
   /// was opened for a new one ([label] required then).
   Future<void> continueFromIntro({String? label}) async {
+    if (_disposed || _cancelled) return;
     if (_account == null) {
-      _account = await _accounts.create(
+      final created = await _accounts.create(
         platformId: platform.id,
         label: label!.trim(),
       );
+      _account = created;
       _createdHere = true;
+      if (_disposed || _cancelled) {
+        unawaited(discardCreatedAccount().catchError((Object _) {}));
+        return;
+      }
     }
     await _prepare();
   }
 
   Future<void> _prepare() async {
+    if (_disposed || _cancelled) return;
+    final run = ++_run;
     _set = const PreparingStep();
     try {
-      _set = LoginStep(await _reader.prepareLogin(_account!.id));
+      final spec = await _reader.prepareLogin(_account!.id);
+      if (_disposed || _cancelled || run != _run) return;
+      _set = LoginStep(spec);
     } on Object catch (_) {
+      if (_disposed || _cancelled || run != _run) return;
       _set = const FailedStep(ReadFailure.loginUnavailable);
     }
   }
 
   /// 「重新登录」: reload the login page (new web view).
   Future<void> relogin() async {
+    if (_disposed || _cancelled) return;
     final s = _step;
     if (s is LoginStep) {
       _set = LoginStep(s.spec, attempt: s.attempt + 1);
@@ -145,10 +172,11 @@ class ReadFlowController extends ChangeNotifier {
     }
   }
 
-  /// 「取消」on the login page: back to the intro, or null when the page
-  /// should close.
+  /// 「返回」on the login page: back to the intro, or false when the page
+  /// should close immediately.
   bool cancelLogin() {
     _run++;
+    _stageTimer?.cancel();
     if (!_showIntro) return false;
     _set = const IntroStep();
     return true;
@@ -156,15 +184,24 @@ class ReadFlowController extends ChangeNotifier {
 
   /// Login detected (rule) or confirmed with「完成」: read now.
   Future<void> read() async {
+    if (_disposed || _cancelled) return;
     final run = ++_run;
     _stageTimer?.cancel();
+    _timeoutTimer?.cancel();
     _set = const ReadingStep(1);
     _stageTimer = Timer(stageDelay, () {
-      if (run == _run && _step is ReadingStep) _set = const ReadingStep(2);
+      if (!_disposed && !_cancelled && run == _run && _step is ReadingStep) {
+        _set = const ReadingStep(2);
+      }
     });
     ReadFlowStep next;
     try {
-      final result = await _reader.refresh(_account!.id).timeout(readTimeout);
+      final result = await _refreshWithCancellableTimeout(_account!.id);
+      if (_disposed || _cancelled || run != _run) {
+        _stageTimer?.cancel();
+        _timeoutTimer?.cancel();
+        return;
+      }
       next = switch (result) {
         ReadOk(:final snapshot) => ConfirmStep(
           snapshot,
@@ -179,7 +216,30 @@ class ReadFlowController extends ChangeNotifier {
       next = const FailedStep(ReadFailure.timeout);
     }
     _stageTimer?.cancel();
-    if (run == _run) _set = next;
+    _timeoutTimer?.cancel();
+    if (!_disposed && !_cancelled && run == _run) _set = next;
+  }
+
+  Future<ReadResult> _refreshWithCancellableTimeout(String accountId) {
+    final completer = Completer<ReadResult>();
+    _timeoutTimer = Timer(readTimeout, () {
+      if (!completer.isCompleted) {
+        completer.completeError(TimeoutException('read timeout', readTimeout));
+      }
+    });
+    _reader
+        .refresh(accountId)
+        .then(
+          (value) {
+            _timeoutTimer?.cancel();
+            if (!completer.isCompleted) completer.complete(value);
+          },
+          onError: (Object error, StackTrace stack) {
+            _timeoutTimer?.cancel();
+            if (!completer.isCompleted) completer.completeError(error, stack);
+          },
+        );
+    return completer.future;
   }
 
   Future<SubscriptionView?> _previous() async {
@@ -207,16 +267,21 @@ class ReadFlowController extends ChangeNotifier {
 
   /// Deletes the account when this flow created it and the user left
   /// without keeping it (also clears its local web session, §13).
+  /// Safe to invoke fire-and-forget after [dispose].
   Future<void> discardCreatedAccount() async {
     if (!_createdHere) return;
     _createdHere = false;
-    await _accounts.delete(_account!.id);
+    final id = _account?.id;
+    if (id == null) return;
+    await _accounts.delete(id);
   }
 
   @override
   void dispose() {
     _disposed = true;
+    _cancelled = true;
     _stageTimer?.cancel();
+    _timeoutTimer?.cancel();
     super.dispose();
   }
 }
