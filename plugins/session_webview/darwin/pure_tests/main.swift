@@ -1,8 +1,16 @@
 // Unit tests for the Foundation-only parts of session_webview (JSONPath,
-// HostAllowlist, StepExtraction, LoginSecurityPolicy). They need no Flutter or
-// WebKit host:
+// HostAllowlist, StepExtraction, LoginSecurityPolicy) and the web view
+// configuration built by SessionDataStores. They need no Flutter host:
 //   plugins/session_webview/darwin/pure_tests/run.sh
 import Foundation
+import WebKit
+
+/// Stands in for the Pigeon-generated type, which needs Flutter.
+struct PigeonError: Error {
+  let code: String
+  let message: String?
+  let details: Any?
+}
 
 var failures = 0
 var checks = 0
@@ -454,6 +462,18 @@ do {
     }
   }
 #endif
+
+// MARK: SessionDataStores
+
+MainActor.assumeIsolated {  // keeps the system User-Agent (docs/architecture.md §7.2)
+  // Fixed id: WebKit creates a directory per store, so reuse the same one.
+  let id = UUID(uuidString: "00000000-0000-4000-8000-000000000001")!
+  let config = SessionDataStores.configuration(for: id)
+  let system = WKWebViewConfiguration()
+  expect(
+    config.applicationNameForUserAgent == system.applicationNameForUserAgent,
+    "configuration leaves applicationNameForUserAgent at the system default")
+}
 
 print("\(checks - failures)/\(checks) checks passed")
 exit(failures == 0 ? 0 : 1)

@@ -20,8 +20,6 @@ enum SessionDataStores {
     config.websiteDataStore = WKWebsiteDataStore(forIdentifier: id)
     config.preferences.javaScriptCanOpenWindowsAutomatically = true
     config.defaultWebpagePreferences.allowsContentJavaScript = true
-    // Look like Safari; some sites refuse unknown embedded browsers.
-    config.applicationNameForUserAgent = "Version/17.0 Safari/605.1.15"
     #if os(iOS)
       config.allowsInlineMediaPlayback = true
     #endif
