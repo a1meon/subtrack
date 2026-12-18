@@ -74,6 +74,14 @@ class SystemProxyHttpOverrides extends HttpOverrides {
     await _installed?.refresh();
   }
 
+  /// Whether requests to [uri] are sent to a system proxy, which then resolves
+  /// the host itself. Shared by the checks that look at locally resolved
+  /// addresses, since those say nothing about a proxied connection.
+  static bool isProxied(Uri uri) {
+    final directive = _installed?.findProxy(uri);
+    return directive != null && directive.toUpperCase().contains('PROXY ');
+  }
+
   @visibleForTesting
   static void resetInstalledForTest({HttpOverrides? previousOverrides}) {
     _installed = null;

@@ -111,6 +111,8 @@ void main() {
         '127.0.0.1.',
         '127.0.0.1..',
         '127%2e1',
+        '１２７.０.０.１',
+        '１２７.１',
         '256.1.1.1',
         '1.2.3.4.5',
       ]) {
@@ -133,11 +135,38 @@ void main() {
         '::ffff:8.8.8.8',
         '0:0:0:0:0:ffff:0808:0808',
         '::ffff:0:127.0.0.1',
+        // Zone ids, which keep the address from parsing.
+        '::ffff:127.0.0.1%25en0',
+        '::127.0.0.1%25en0',
+        '64:ff9b::10.0.0.1%25en0',
+        'fe80::1%25en0',
       ]) {
         expect(
           SsrfUrlGuard.validateUrl('https://[$host]/sub').isValid,
           isFalse,
           reason: host,
+        );
+      }
+    });
+
+    test('rejects hosts with a percent sign or an unparsable colon', () {
+      for (final host in const [
+        '::ffff:127.0.0.1%en0',
+        'sub%25.example.com',
+        '::ffff:127.0.0.1.example.com',
+        '1:2.example.com',
+      ]) {
+        expect(SsrfUrlGuard.isForbiddenHost(host), isTrue, reason: host);
+      }
+    });
+
+    test('allows 198.18.0.0/15, the fake addresses of VPN TUN mode', () {
+      for (final ip in const ['198.18.0.1', '198.19.255.254']) {
+        expect(SsrfUrlGuard.isForbiddenHost(ip), isFalse, reason: ip);
+        expect(
+          SsrfUrlGuard.isForbiddenAddress(InternetAddress(ip)),
+          isFalse,
+          reason: ip,
         );
       }
     });
@@ -426,6 +455,7 @@ void main() {
       String url,
       Map<String, List<String>> dns, {
       Future<List<InternetAddress>> Function(String)? lookup,
+      bool Function(Uri)? isProxied,
     }) async {
       final vault = InMemoryDirectSecretVault();
       await vault.writeSecret(
@@ -441,6 +471,7 @@ void main() {
           ..findProxy = ((_) => 'DIRECT')
           ..connectionFactory = (_, _, _) =>
               Socket.startConnect(InternetAddress.loopbackIPv4, server.port),
+        isProxied: isProxied ?? (_) => false,
         hostLookup:
             lookup ??
             (host) async {
@@ -547,6 +578,62 @@ void main() {
       });
       expect((hop as ReadRuleError).stepId, 'sub_url_network_error');
       expect(requests, ['HEAD a.example.com']);
+    });
+
+    test('reads a host resolved to a TUN mode fake address', () async {
+      final result = await read('https://a.example.com/sub', {
+        'a.example.com': ['198.18.0.5'],
+      });
+      expect(result, isA<ReadOk>());
+    });
+
+    test('behind a proxy never resolves locally', () async {
+      redirects['a.example.com'] = 'https://b.example.com/sub';
+      final result = await read(
+        'https://a.example.com/sub',
+        const {},
+        isProxied: (_) => true,
+      );
+      expect(result, isA<ReadOk>());
+      expect(requests, ['HEAD a.example.com', 'HEAD b.example.com']);
+      expect(lookups, isEmpty);
+    });
+
+    test('behind a proxy still checks the host text of every hop', () async {
+      for (final host in const [
+        '127.1',
+        '10.0.0.1',
+        'localhost',
+        '[::ffff:127.0.0.1%25en0]',
+      ]) {
+        requests.clear();
+        final first = await read(
+          'https://$host/sub',
+          const {},
+          isProxied: (_) => true,
+        );
+        expect((first as ReadRuleError).stepId, 'sub_url_invalid');
+        expect(requests, isEmpty, reason: host);
+
+        redirects['a.example.com'] = 'https://$host/sub';
+        final hop = await read(
+          'https://a.example.com/sub',
+          const {},
+          isProxied: (_) => true,
+        );
+        expect((hop as ReadRuleError).stepId, 'sub_url_invalid');
+        expect(requests, ['HEAD a.example.com'], reason: host);
+      }
+    });
+
+    test('checks a hop that bypasses the proxy', () async {
+      redirects['a.example.com'] = 'https://b.example.com/sub';
+      final result = await read('https://a.example.com/sub', {
+        'b.example.com': ['10.0.0.1'],
+      }, isProxied: (uri) => uri.host == 'a.example.com');
+      expect((result as ReadRuleError).stepId, 'sub_url_invalid');
+      expect(requests, ['HEAD a.example.com']);
+      expect(lookups, ['b.example.com']);
     });
 
     test('a standard public IP link needs no lookup', () async {

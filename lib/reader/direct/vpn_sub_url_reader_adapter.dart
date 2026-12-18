@@ -13,6 +13,7 @@ import 'dart:io'
 
 import 'package:flutter/foundation.dart';
 
+import '../../app/system_proxy_http_overrides.dart';
 import '../../data/repositories/direct_secret_vault.dart';
 import '../../domain/entities/account.dart';
 import '../../domain/entities/data_source.dart';
@@ -123,8 +124,9 @@ class SubscriptionUserinfo {
 /// - Reads the user's private subscription URL exclusively from
 ///   [DirectSecretVault] (on-device Keychain, never synced).
 /// - Validates `https://` + SSRF constraints on the initial URL and every
-///   redirect hop, including the addresses each host resolves to. A host that
-///   cannot be resolved is refused.
+///   redirect hop. On direct connections this includes the addresses the host
+///   resolves to, and a host that cannot be resolved is refused; behind a
+///   system proxy only the host text is checked, because the proxy resolves it.
 /// - Uses standard `HttpClient()` so global [SystemProxyHttpOverrides] apply.
 /// - Sends `HEAD` first; falls back to `GET` reading headers and at most 4 KB
 ///   of body before aborting so full proxy node lists are never downloaded.
@@ -135,12 +137,14 @@ class VpnSubUrlReaderAdapter implements ReaderAdapter {
     required this.secretVault,
     HttpClient Function()? httpClientFactory,
     Future<List<InternetAddress>> Function(String host)? hostLookup,
+    bool Function(Uri uri)? isProxied,
     this.timeout = const Duration(seconds: 15),
     this.maxRedirects = 5,
     this.maxBodyBytes = 4096,
     @visibleForTesting this.allowInsecureLoopbackForTesting = false,
   }) : _httpClientFactory = httpClientFactory ?? HttpClient.new,
-       _hostLookup = hostLookup ?? InternetAddress.lookup;
+       _hostLookup = hostLookup ?? InternetAddress.lookup,
+       _isProxied = isProxied ?? SystemProxyHttpOverrides.isProxied;
 
   @override
   final String platformId;
@@ -148,6 +152,7 @@ class VpnSubUrlReaderAdapter implements ReaderAdapter {
   final DirectSecretVault secretVault;
   final HttpClient Function() _httpClientFactory;
   final Future<List<InternetAddress>> Function(String host) _hostLookup;
+  final bool Function(Uri uri) _isProxied;
   final Duration timeout;
   final int maxRedirects;
   final int maxBodyBytes;
@@ -268,7 +273,7 @@ class VpnSubUrlReaderAdapter implements ReaderAdapter {
   }) async {
     var current = uri;
     for (var hop = 0; hop <= maxRedirects; hop++) {
-      final blocked = await _checkResolvedAddresses(current.host);
+      final blocked = await _checkResolvedAddresses(current);
       if (blocked != null) return _FetchOutcome(error: blocked);
 
       final HttpClientRequest request = await client
@@ -381,10 +386,24 @@ class VpnSubUrlReaderAdapter implements ReaderAdapter {
     );
   }
 
-  /// Refuses [host] when any address it resolves to is not public, or when it
-  /// does not resolve. IP literals were already judged by [SsrfUrlGuard].
-  Future<ReadResult?> _checkResolvedAddresses(String host) async {
+  /// Refuses [uri] when any address its host resolves to is not public, or
+  /// when it does not resolve. IP literals were already judged by
+  /// [SsrfUrlGuard], and proxied hosts are resolved by the proxy.
+  ///
+  /// Accepted limits:
+  /// - [HttpClient] resolves the host again when connecting and the connection
+  ///   is not pinned to the checked address, so DNS may change in between.
+  ///   Every hop is HTTPS with the certificate validated for the host name.
+  /// - [SystemProxyHttpOverrides.findProxy] returns `PROXY ...; DIRECT`: if the
+  ///   proxy is unreachable, Dart connects directly without this check, as it
+  ///   does for the updater.
+  /// - A VPN app in TUN mode that answers DNS with fake IPv6 addresses from
+  ///   `fc00::/7` gets valid links refused. Do not relax this to "one public
+  ///   address is enough"; the connection may use any of the addresses.
+  Future<ReadResult?> _checkResolvedAddresses(Uri uri) async {
+    final host = uri.host;
     if (InternetAddress.tryParse(host) != null) return null;
+    if (_isProxied(uri)) return null;
 
     List<InternetAddress> addresses;
     try {

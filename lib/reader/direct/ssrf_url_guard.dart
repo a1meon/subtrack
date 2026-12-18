@@ -87,6 +87,9 @@ abstract final class SsrfUrlGuard {
   static bool isForbiddenHost(String rawHost) {
     final host = _normalizeHost(rawHost);
     if (host.isEmpty) return true;
+    // IPv6 zone ids (`::ffff:127.0.0.1%25en0`) and non-ASCII look-alikes
+    // (full-width digits); no plain domain or IP address has a `%`.
+    if (host.contains('%')) return true;
     if (_isLoopbackHost(host)) return true;
     if (host.endsWith('.local') ||
         host.endsWith('.internal') ||
@@ -106,6 +109,8 @@ abstract final class SsrfUrlGuard {
     if (ip != null) {
       return _isForbiddenIp(ip);
     }
+    // An IPv6 literal that does not parse is not a domain either.
+    if (host.contains(':')) return true;
 
     // Require at least two DNS labels (rejects single-label intranet hosts).
     final labels = host.split('.');
@@ -177,6 +182,8 @@ abstract final class SsrfUrlGuard {
     if (b0 == 172 && b1 >= 16 && b1 <= 31) return true; // 172.16.0.0/12 private
     if (b0 == 192 && b1 == 168) return true; // 192.168.0.0/16 private
     if (b0 == 100 && b1 >= 64 && b1 <= 127) return true; // 100.64.0.0/10 CGNAT
+    // 198.18.0.0/15 is left out on purpose: VPN apps in TUN mode answer DNS
+    // with fake addresses from it, so blocking it would break every link.
     if (b0 >= 224) return true; // 224.0.0.0/4 multicast & 240.0.0.0/4 reserved
     return false;
   }

@@ -186,7 +186,9 @@ class UriSecurityPolicy {
     final host = _normalizeHost(uri.host);
     if (InternetAddress.tryParse(host) != null) return;
 
-    final skipDns = shouldSkipDnsForUri?.call(uri) ?? _isProxiedBySystem(uri);
+    final skipDns =
+        shouldSkipDnsForUri?.call(uri) ??
+        SystemProxyHttpOverrides.isProxied(uri);
     if (skipDns) return;
 
     final lookup = dnsLookup ?? InternetAddress.lookup;
@@ -206,13 +208,6 @@ class UriSecurityPolicy {
         );
       }
     }
-  }
-
-  static bool _isProxiedBySystem(Uri uri) {
-    final installed = SystemProxyHttpOverrides.installed;
-    if (installed == null) return false;
-    final directive = installed.findProxy(uri);
-    return directive.toUpperCase().contains('PROXY ');
   }
 
   static String _normalizeHost(String raw) {

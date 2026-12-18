@@ -286,6 +286,29 @@ void main() {
       );
     });
 
+    test('isProxied follows the installed proxy and its exceptions', () async {
+      final uri = Uri.parse('https://sub.example.com/sub');
+      SystemProxyHttpOverrides.resetInstalledForTest(
+        previousOverrides: previous,
+      );
+      expect(SystemProxyHttpOverrides.isProxied(uri), isFalse);
+
+      await SystemProxyHttpOverrides.install(
+        fetchSettings: () async => SystemProxySettings(
+          httpsProxy: const SystemProxyEndpoint(host: '127.0.0.1', port: 7890),
+          exceptions: const ['direct.example.com'],
+        ),
+        findProxyFromEnvironment: (_, {environment}) => 'DIRECT',
+      );
+      expect(SystemProxyHttpOverrides.isProxied(uri), isTrue);
+      expect(
+        SystemProxyHttpOverrides.isProxied(
+          Uri.parse('https://direct.example.com/sub'),
+        ),
+        isFalse,
+      );
+    });
+
     test(
       'install prefetches settings and refreshInstalled updates them',
       () async {
