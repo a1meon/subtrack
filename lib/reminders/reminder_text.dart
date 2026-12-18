@@ -35,6 +35,25 @@ NotificationText notificationText(
 NotificationText _single(ReminderItem item, SubscriptionView v) {
   final s = v.subscription;
   final days = item.offsetDays;
+  if (s.isBundled) {
+    final when = switch (days) {
+      0 => '今天到期',
+      1 => '明天到期',
+      _ => '$days 天后到期',
+    };
+    final title = '${_name(v)} $when';
+    final source = s.bundledWith?.trim();
+    final prefix = (source != null && source.isNotEmpty)
+        ? '随 $source 附赠'
+        : '联合权益附赠';
+    final tail = switch (days) {
+      0 => '不单独扣费，今天到期。',
+      1 => '不单独扣费，记得确认权益状态。',
+      _ => '不单独扣费，${item.dueDate.month}月${item.dueDate.day}日到期。',
+    };
+    return (title: title, body: '$prefix，$tail');
+  }
+
   final renews = s.autoRenew;
   final verb = renews ? '续费' : '到期';
   final when = switch (days) {
@@ -47,7 +66,9 @@ NotificationText _single(ReminderItem item, SubscriptionView v) {
     return (title: title, body: '这个订阅没有开自动续费，如需继续请手动续费。');
   }
   final plan = s.planName.isEmpty ? '' : '${s.planName} 套餐';
-  final price = s.price == null ? '' : ' ${formatMoney(s.price!)}';
+  final price = s.price == null || s.price!.priceMinor <= 0
+      ? ''
+      : ' ${formatMoney(s.price!)}';
   final head = '$plan$price'.trim();
   final tail = switch (days) {
     0 => '',

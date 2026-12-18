@@ -18,6 +18,8 @@ Subscription sub({
   LocalDate? nextDueDate,
   bool autoRenew = true,
   SubscriptionStatus status = SubscriptionStatus.active,
+  bool isBundled = false,
+  String? bundledWith,
   List<int>? reminderOffsets,
   DateTime? deletedAt,
 }) {
@@ -33,6 +35,8 @@ Subscription sub({
     nextDueDate: due,
     autoRenew: autoRenew,
     status: status,
+    isBundled: isBundled,
+    bundledWith: bundledWith,
     reminderOffsets: reminderOffsets,
     localUpdatedAt: DateTime.utc(2026, 12, 1),
     deletedAt: deletedAt,

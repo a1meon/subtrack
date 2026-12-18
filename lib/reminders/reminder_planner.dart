@@ -143,8 +143,10 @@ PlannedNotification _merge(
   final ids = unique.keys.toList()..sort();
   final totals = <String, int>{};
   for (final id in ids) {
-    final price = byId[id]!.price;
-    if (price == null) continue;
+    final subscription = byId[id]!;
+    if (subscription.isBundled) continue;
+    final price = subscription.price;
+    if (price == null || price.priceMinor <= 0) continue;
     totals[price.currency] = (totals[price.currency] ?? 0) + price.priceMinor;
   }
   final currencies = totals.keys.toList()..sort();

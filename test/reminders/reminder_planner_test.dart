@@ -227,6 +227,76 @@ void main() {
     ]);
   });
 
+  test(
+    'merged totals exclude bundled subscriptions (zero or reference price)',
+    () {
+      final due = d('2026-12-25');
+      for (final bundledPrice in [0, 19800]) {
+        final plan = planReminders(
+          subscriptions: [
+            sub(
+              id: 'bundled',
+              nextDueDate: due,
+              autoRenew: false,
+              priceMinor: bundledPrice,
+              currency: 'CNY',
+              isBundled: true,
+              bundledWith: '淘宝 88VIP',
+            ),
+            sub(
+              id: 'paid',
+              nextDueDate: due,
+              autoRenew: false,
+              priceMinor: 2000,
+              currency: 'USD',
+            ),
+          ],
+          settings: const ReminderSettings(offsets: [1]),
+          now: now,
+        );
+        final r = plan.single;
+        expect(r.subscriptionIds, ['bundled', 'paid']);
+        expect(r.totals, const [
+          Money(priceMinor: 2000, currency: 'USD'),
+        ], reason: 'bundledPrice=$bundledPrice should not enter merged totals');
+      }
+    },
+  );
+
+  test(
+    'merged notification of only bundled subscriptions leaves totals empty',
+    () {
+      final due = d('2026-12-25');
+      final plan = planReminders(
+        subscriptions: [
+          sub(
+            id: 'b1',
+            nextDueDate: due,
+            autoRenew: false,
+            priceMinor: 0,
+            currency: 'CNY',
+            isBundled: true,
+            bundledWith: '淘宝 88VIP',
+          ),
+          sub(
+            id: 'b2',
+            nextDueDate: due,
+            autoRenew: false,
+            priceMinor: 12800,
+            currency: 'CNY',
+            isBundled: true,
+            bundledWith: '京东 PLUS',
+          ),
+        ],
+        settings: const ReminderSettings(offsets: [1]),
+        now: now,
+      );
+      final r = plan.single;
+      expect(r.subscriptionIds, ['b1', 'b2']);
+      expect(r.totals, isEmpty);
+    },
+  );
+
   test('notification ids are stable, positive 31-bit and distinct', () {
     final t = DateTime(2026, 12, 20, 9);
     final id = notificationIdFor(t, ['a', 'b']);

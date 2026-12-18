@@ -153,4 +153,4 @@ flutter build macos --debug \
 | `public.devices` | 第二阶段 FCM 预留（第一阶段不使用） | 允许客户端 `DELETE` 注销设备 | `updated_at` | — | — |
 
 - 全局设备级设置（提醒默认提前天数、每天几点、暂停不提醒、外观 4 模式及定时切换时段）仅存本机 `device_settings` 表，**不建云端表**。
-- 内置平台目录（含 `planPresets`）随 App `assets/platforms.json` 与签名 OTA 规则包（`a1meon/subtrack-releases`）下发，**不建云端 `platforms` 表**。
+- 内置平台目录（含 `planPresets`）随 App `assets/platforms.json` 与签名 OTA 规则包（`cnb.cool` / `github.com` 为 `a1meon/subtrack-releases`，`gitee.com` 为 `a1meon_admin/subtrack-releases`）下发，**不建云端 `platforms` 表**。

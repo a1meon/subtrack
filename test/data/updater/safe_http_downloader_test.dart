@@ -1,9 +1,12 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:subtrack/app/system_proxy_http_overrides.dart';
 import 'package:subtrack/data/updater/safe_http_downloader.dart';
 import 'package:subtrack/shared/sha256.dart';
+import 'package:system_proxy/system_proxy.dart';
 
 /// Test-only [UriSecurityPolicy] that allows connecting to our local test
 /// [HttpServer] port over HTTP while still enforcing strict HTTPS/SSRF checks
@@ -322,4 +325,322 @@ void main() {
       },
     );
   });
+
+  group('SafeHttpDownloader proxy-aware SSRF & redirect DNS checks', () {
+    HttpOverrides? previousOverrides;
+
+    setUp(() {
+      previousOverrides = HttpOverrides.current;
+    });
+
+    tearDown(() {
+      SystemProxyHttpOverrides.resetInstalledForTest(
+        previousOverrides: previousOverrides,
+      );
+    });
+
+    test('proxied host skips local DNS and downloads, while literal private/loopback hosts on first or redirect hop stay blocked', () async {
+      await SystemProxyHttpOverrides.install(
+        fetchSettings: () async => SystemProxySettings(
+          httpsProxy: const SystemProxyEndpoint(host: '127.0.0.1', port: 7890),
+        ),
+        findProxyFromEnvironment: (_, {environment}) => 'DIRECT',
+      );
+
+      final proxiedUri = Uri.parse('https://cdn.example.com/latest.json');
+      expect(SystemProxyHttpOverrides.isProxied(proxiedUri), isTrue);
+
+      final dnsLookups = <String>[];
+      final requestedUris = <Uri>[];
+      final downloader = SafeHttpDownloader(
+        securityPolicy: UriSecurityPolicy(
+          dnsLookup: (host) async {
+            dnsLookups.add(host);
+            return [InternetAddress('127.0.0.1')];
+          },
+        ),
+        clientFactory: () => _StubHttpClient(
+          requestedUris: requestedUris,
+          handler: (uri) => switch (uri.toString()) {
+            'https://cdn.example.com/latest.json' => _StubResponse.ok(
+              '{"version":"1.0.0"}',
+            ),
+            'https://cdn.example.com/redir-loopback' => _StubResponse.redirect(
+              'https://127.0.0.1/secret',
+            ),
+            'https://cdn.example.com/redir-private' => _StubResponse.redirect(
+              'https://10.0.0.1/internal',
+            ),
+            _ => _StubResponse.notFound(),
+          },
+        ),
+      );
+
+      // 1) Proxied public hostname skips local DNS and downloads normally.
+      final okResp = await downloader.fetchText(proxiedUri);
+      expect(okResp.statusCode, HttpStatus.ok);
+      expect(okResp.body, '{"version":"1.0.0"}');
+      expect(dnsLookups, isEmpty);
+      expect(requestedUris, [proxiedUri]);
+
+      // 2) First hop literal private/loopback hosts remain blocked by SsrfUrlGuard.
+      requestedUris.clear();
+      for (final blocked in [
+        Uri.parse('https://127.0.0.1/latest.json'),
+        Uri.parse('https://localhost/latest.json'),
+        Uri.parse('https://192.168.1.1/latest.json'),
+      ]) {
+        await expectLater(
+          downloader.fetchText(blocked),
+          throwsA(
+            isA<SafeHttpException>().having(
+              (e) => e.kind,
+              'kind',
+              SafeHttpErrorKind.ssrfBlocked,
+            ),
+          ),
+          reason: 'Literal private/loopback first hop $blocked must be blocked',
+        );
+      }
+      expect(requestedUris, isEmpty);
+
+      // 3) Redirect hop pointing to literal loopback/private host is blocked.
+      for (final redirStart in [
+        Uri.parse('https://cdn.example.com/redir-loopback'),
+        Uri.parse('https://cdn.example.com/redir-private'),
+      ]) {
+        requestedUris.clear();
+        await expectLater(
+          downloader.fetchText(redirStart),
+          throwsA(
+            isA<SafeHttpException>().having(
+              (e) => e.kind,
+              'kind',
+              SafeHttpErrorKind.ssrfBlocked,
+            ),
+          ),
+          reason:
+              'Redirect from $redirStart to literal private host must be blocked',
+        );
+        expect(requestedUris, [redirStart]);
+      }
+      expect(dnsLookups, isEmpty);
+    });
+
+    test('proxied first hop redirecting to proxy-bypassed host resolving to private/loopback IP is blocked on second hop', () async {
+      await SystemProxyHttpOverrides.install(
+        fetchSettings: () async => SystemProxySettings(
+          httpsProxy: const SystemProxyEndpoint(host: '127.0.0.1', port: 7890),
+          exceptions: const <String>['bypass.example.com'],
+        ),
+        findProxyFromEnvironment: (_, {environment}) => 'DIRECT',
+      );
+
+      final firstHop = Uri.parse('https://mirror.example.com/start');
+      final secondHop = Uri.parse('https://bypass.example.com/payload.dmg');
+      expect(SystemProxyHttpOverrides.isProxied(firstHop), isTrue);
+      expect(SystemProxyHttpOverrides.isProxied(secondHop), isFalse);
+
+      final dnsLookups = <String>[];
+      final requestedUris = <Uri>[];
+      final downloader = SafeHttpDownloader(
+        securityPolicy: UriSecurityPolicy(
+          dnsLookup: (host) async {
+            dnsLookups.add(host);
+            return [InternetAddress('10.0.0.8')];
+          },
+        ),
+        clientFactory: () => _StubHttpClient(
+          requestedUris: requestedUris,
+          handler: (uri) => uri == firstHop
+              ? _StubResponse.redirect(secondHop.toString())
+              : _StubResponse.ok('should-never-reach'),
+        ),
+      );
+
+      await expectLater(
+        downloader.fetchText(firstHop),
+        throwsA(
+          isA<SafeHttpException>().having(
+            (e) => e.kind,
+            'kind',
+            SafeHttpErrorKind.ssrfBlocked,
+          ),
+        ),
+      );
+      expect(dnsLookups, ['bypass.example.com']);
+      expect(requestedUris, [firstHop]);
+    });
+
+    test('direct mode allows public first hop and blocks redirect hop resolving to private/loopback IP', () async {
+      await SystemProxyHttpOverrides.install(
+        fetchSettings: () async => SystemProxySettings(),
+        findProxyFromEnvironment: (_, {environment}) => 'DIRECT',
+      );
+
+      final firstHop = Uri.parse('https://mirror.example.com/start');
+      final secondHop = Uri.parse('https://rebind.example.com/payload.dmg');
+      expect(SystemProxyHttpOverrides.isProxied(firstHop), isFalse);
+      expect(SystemProxyHttpOverrides.isProxied(secondHop), isFalse);
+
+      final dnsLookups = <String>[];
+      final requestedUris = <Uri>[];
+      final downloader = SafeHttpDownloader(
+        securityPolicy: UriSecurityPolicy(
+          dnsLookup: (host) async {
+            dnsLookups.add(host);
+            return switch (host) {
+              'mirror.example.com' => [InternetAddress('93.184.216.34')],
+              'rebind.example.com' => [InternetAddress('127.0.0.1')],
+              _ => [InternetAddress('93.184.216.34')],
+            };
+          },
+        ),
+        clientFactory: () => _StubHttpClient(
+          requestedUris: requestedUris,
+          handler: (uri) => uri == firstHop
+              ? _StubResponse.redirect(secondHop.toString())
+              : _StubResponse.ok('should-never-reach'),
+        ),
+      );
+
+      await expectLater(
+        downloader.fetchText(firstHop),
+        throwsA(
+          isA<SafeHttpException>().having(
+            (e) => e.kind,
+            'kind',
+            SafeHttpErrorKind.ssrfBlocked,
+          ),
+        ),
+      );
+      expect(dnsLookups, ['mirror.example.com', 'rebind.example.com']);
+      expect(requestedUris, [firstHop]);
+    });
+  });
+}
+
+class _StubResponse {
+  const _StubResponse({
+    required this.statusCode,
+    this.body = '',
+    this.headers = const {},
+  });
+
+  factory _StubResponse.ok(String body) =>
+      _StubResponse(statusCode: HttpStatus.ok, body: body);
+
+  factory _StubResponse.redirect(String location) => _StubResponse(
+    statusCode: HttpStatus.found,
+    headers: {HttpHeaders.locationHeader: location},
+  );
+
+  factory _StubResponse.notFound() =>
+      const _StubResponse(statusCode: HttpStatus.notFound);
+
+  final int statusCode;
+  final String body;
+  final Map<String, String> headers;
+}
+
+class _StubHttpClient implements HttpClient {
+  _StubHttpClient({required this.handler, required this.requestedUris});
+
+  final _StubResponse Function(Uri uri) handler;
+  final List<Uri> requestedUris;
+
+  @override
+  Duration? connectionTimeout;
+
+  @override
+  Future<HttpClientRequest> getUrl(Uri url) async {
+    requestedUris.add(url);
+    return _StubHttpClientRequest(handler(url));
+  }
+
+  @override
+  void close({bool force = false}) {}
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
+class _StubHttpClientRequest implements HttpClientRequest {
+  _StubHttpClientRequest(this._response);
+
+  final _StubResponse _response;
+
+  @override
+  bool followRedirects = true;
+
+  @override
+  final HttpHeaders headers = _StubHttpHeaders();
+
+  @override
+  Future<HttpClientResponse> close() async =>
+      _StubHttpClientResponse(_response);
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
+class _StubHttpClientResponse extends Stream<List<int>>
+    implements HttpClientResponse {
+  _StubHttpClientResponse(this._response)
+    : _bytes = utf8.encode(_response.body),
+      headers = _StubHttpHeaders(_response.headers);
+
+  final _StubResponse _response;
+  final List<int> _bytes;
+
+  @override
+  int get statusCode => _response.statusCode;
+
+  @override
+  int get contentLength => _bytes.length;
+
+  @override
+  final HttpHeaders headers;
+
+  @override
+  StreamSubscription<List<int>> listen(
+    void Function(List<int> event)? onData, {
+    Function? onError,
+    void Function()? onDone,
+    bool? cancelOnError,
+  }) {
+    final stream = _bytes.isEmpty
+        ? const Stream<List<int>>.empty()
+        : Stream<List<int>>.value(_bytes);
+    return stream.listen(
+      onData,
+      onError: onError,
+      onDone: onDone,
+      cancelOnError: cancelOnError,
+    );
+  }
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
+class _StubHttpHeaders implements HttpHeaders {
+  _StubHttpHeaders([Map<String, String> initial = const {}]) {
+    for (final entry in initial.entries) {
+      _values[entry.key.toLowerCase()] = entry.value;
+    }
+  }
+
+  final Map<String, String> _values = <String, String>{};
+
+  @override
+  void set(String name, Object value, {bool preserveHeaderCase = false}) {
+    _values[name.toLowerCase()] = value.toString();
+  }
+
+  @override
+  String? value(String name) => _values[name.toLowerCase()];
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }

@@ -15,7 +15,7 @@
 | 隐私 | 平台登录信息（Cookie、Token、密码）、L1 直连密钥（VPN 订阅链接、DeepSeek API Key）及自动填入凭据**只在本机**：OS 钥匙串（`ThisDeviceOnly`，零云同步、零明文降级）+ 按账号隔离的 WebView 数据存储。任何代码路径都不得把它们写入 Supabase、日志或崩溃报告 |
 | 提醒 | 本地通知：默认到期前 3 天、前 1 天各一次（可加"当天"）；每台设备各自提醒；赠送/打包订阅照常提醒；FCM 第一阶段不接（见 §9） |
 | 数据来源 | V2 三层通道：**L1** 本机密钥直连（VPN `Subscription-Userinfo` / DeepSeek API 余额） · **L2** App 内 `SessionWebView` 声明式规则（9 个内置平台 + 参数化 `tpl_v2board`） · **L3** 主流平台目录 `assets/platforms.json` + OTA `rules/index.json`（`schema: 2`）与手动录入兜底 · 邮箱账单解析（第二阶段） |
-| 分发 | 双仓库三源更新（`cnb.cool → Gitee → GitHub`）：源码仓 `a1meon/subtrack` 全私有，产物发布仓 `a1meon/subtrack-releases` 公开且零源码，Release 资产配合 Ed25519 + SHA-256 验签；macOS 挂载 `.dmg` 安装，iOS 只读沙盒合规跳转 TestFlight / App Store |
+| 分发 | 双仓库三源更新（`cnb.cool → Gitee → GitHub`）：源码仓全私有（`cnb.cool` / `github.com` 为 `a1meon/subtrack`，`gitee.com` 为 `a1meon_admin/subtrack`），产物发布仓公开且零源码（`cnb.cool` / `github.com` 为 `a1meon/subtrack-releases`，`gitee.com` 为 `a1meon_admin/subtrack-releases`），Release 资产配合 Ed25519 + SHA-256 验签；macOS 挂载 `.dmg` 安装，iOS 只读沙盒合规跳转 TestFlight / App Store |
 | 成本 | 只用免费服务；任何付费、注册外部账号、发布动作先报告研发团队PM |
 
 非功能目标：离线可用（本地为准、联网再同步）；冷启动 < 1.5s；首页 200 条订阅滚动流畅；可观测（本地结构化日志，脱敏）；读取规则可在线更新且防篡改。
@@ -219,7 +219,7 @@ class BillingCycle { CycleUnit unit; int count; } // unit: day | week | month | 
 - 所有 URL 的 host 必须在 `allowedHosts` 内，引擎强制校验，包括重定向。
 - `sensitive` 标记的值只在内存中传递，不落库、不写日志、不进入 `output`。
 - 规则包由维护者用 Ed25519 私钥签名，App 内置公钥验签；验签失败的规则直接丢弃并回退到本地内置版本。私钥不进仓库。
-- V2 规则包与内置平台目录通过 `MultiSourceUpdater`（见 §11.2）从 `a1meon/subtrack-releases` 三源 Release 资产拉取（`rules-latest.json` / `rules/index.json`，`schema: 2`），App 内置一份 `assets/platforms.json` 作为离线基线，并携带 `planPresets` 与 `readChannel` 声明，新增平台与套餐预设不用发版。
+- V2 规则包与内置平台目录通过 `MultiSourceUpdater`（见 §11.2）从三源 Release 资产拉取（`cnb.cool` / `github.com` 为 `a1meon/subtrack-releases`，`gitee.com` 为 `a1meon_admin/subtrack-releases`；资产含 `rules-latest.json` / `rules/index.json`，`schema: 2`），App 内置一份 `assets/platforms.json` 作为离线基线，并携带 `planPresets` 与 `readChannel` 声明，新增平台与套餐预设不用发版。
 
 规则包字段名与 Dart 实体不同（`displayName`→`name`、`supportsInAppRead`→`supportsWebReader`、`color.light/dark`→`colorLight/colorDark`），由 `PlatformCatalogEntry` DTO 转换。自建平台没有品牌色，按名称哈希取色，本地推算不同步。
 
@@ -248,6 +248,8 @@ class BillingCycle { CycleUnit unit; int count; } // unit: day | week | month | 
 | **L1 直连密钥通道**（`DirectSecretVault`） | 通用 VPN 机场（`sub_url`）、DeepSeek API（`api_key`） | ① **VPN `Subscription-Userinfo` 响应头读取器**：优先发 `HEAD`，若服务端不支持则发 `GET` 并在读到响应头或 4KB 后立刻中止（不拉取完整节点列表）；解析 `upload`、`download`、`total`、`expire`；`expire=0` 时置 `noExpiry=true`；写入 `source=subUrl`、`quotaUnit=bytes`、`quotaUsed=upload+download`、`quotaTotal=total`。<br>② **DeepSeek API 余额读取器**：`GET https://api.deepseek.com/user/balance`（Bearer Token 来自本机钥匙串），写入 `source=apiKey`、`quotaUnit=balanceMinor`、`quotaCurrency`、`quotaTotal`、`noExpiry=true`。 | 订阅链接与 API Key 仅存本机 OS 钥匙串（`ThisDeviceOnly`，零明文降级），**绝不同步云端**；`custom_platforms.read_channel` 只同步通道枚举类型。 |
 | **L2 声明式规则 + `SessionWebView`**（`RuleReaderService`） | 9 个内置平台 + 参数化模板 `tpl_v2board` | ① **9 个内置平台**：`chatgpt`、`claude`、`runninghub`、`cursor`、`midjourney`、`perplexity`、`netflix`、`bilibili`、`spotify`。<br>② **参数化 `tpl_v2board` 模板**：统一调用 `/api/v1/user/getSubscribe`，运行时**仅将用户配置的精确 `https://host` 注入 `allowedHosts`**（强制 HTTPS，禁止通配符）。（`tpl_sspanel` 预留在 schema 枚举中供后续扩展。） | 声明式步骤 + 严格 `allowedHosts` + Ed25519 验签 + 每账号独立 `WKWebsiteDataStore`。 |
 | **L3 目录预设 + 手动兜底** | 全量主流订阅目录（AI 工具 / 影音 / 音乐 / VPN / 其他） | `assets/platforms.json` + OTA `rules/index.json`（`schema: 2`）提供全量主流平台及 `planPresets`（套餐/周期/常见价位），配合 `isBundled`/`bundledWith`、`noExpiry`、用量四元组完成一键录入与追踪。 | 目录与规则索引均经 Ed25519 验签；不产生任何网络登录态。 |
+
+- **出站 HTTPS 与 SSRF 防护（`SsrfUrlGuard` / `SafeHttpDownloader`）**：L1 订阅链接、`tpl_v2board` 面板地址及三源更新下载器统一强制 `https://`，拒绝内嵌 `userInfo`、通配符、IPv6 zone-id、非标准 IPv4 记法与本机/私网字面量主机，并在直连模式下对每跳重定向的本机 DNS 解析结果拦截回环、RFC 1918、链路本地/云元数据、CGNAT 与 IPv6 ULA 地址；启用系统代理且目标主机走代理时跳过本机 DNS 校验，但仍执行字面量主机校验。**已知限制**：TUN 模式下为兼容代理客户端的 IPv4 Fake-IP DNS 应答，`198.18.0.0/15` 刻意放行；而 `fc00::/7` 段的 IPv6 Fake-IP 因与 IPv6 ULA 私网段重叠仍会被拦截。
 
 ---
 
@@ -442,10 +444,10 @@ subtrack/
 
 ### 11.2 双仓库三源更新与分发架构（`MultiSourceUpdater` — V2）
 
-为兼顾国内直连稳定性与零源码泄露，SubTrack 采用**双仓库隔离 + 三源 Release 资产回退**架构，`cnb.cool` 与 `github.com` 使用根命名空间 **`a1meon`**，`gitee.com` 使用 **`a1meon_admin`**（下文仓库名以 `a1meon` 书写时，Gitee 对应 `a1meon_admin`）：
+为兼顾国内直连稳定性与零源码泄露，SubTrack 采用**双仓库隔离 + 三源 Release 资产回退**架构，`cnb.cool` 与 `github.com` 使用根命名空间 **`a1meon`**，`gitee.com` 使用 **`a1meon_admin`**：
 
-- **私有源码仓（Private）**：`a1meon/subtrack`（`cnb.cool` / `gitee.com` / `github.com`）——仅存源代码，永不公开。
-- **公开产物仓（Public，零源码）**：`a1meon/subtrack-releases`（`cnb.cool` / `gitee.com` / `github.com`）——仅承载带 Ed25519 签名的 `latest.json`、`rules-latest.json`（及 `rules/index.json`、`rules/*.json`）与 Release 安装包产物。
+- **私有源码仓（Private）**：`cnb.cool` / `github.com` 为 `a1meon/subtrack`，`gitee.com` 为 `a1meon_admin/subtrack`——仅存源代码，永不公开。
+- **公开产物仓（Public，零源码）**：`cnb.cool` / `github.com` 为 `a1meon/subtrack-releases`，`gitee.com` 为 `a1meon_admin/subtrack-releases`——仅承载带 Ed25519 签名的 `latest.json`、`rules-latest.json`（及 `rules/index.json`、`rules/*.json`）与 Release 安装包产物。
 
 #### 三源 Release 资产下载链路（规避 Gitee `/raw/main/` 403 防盗链）
 

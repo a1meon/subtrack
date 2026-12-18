@@ -69,6 +69,8 @@ SECURE_TMP_DIR=""
 SEED_KEY_FILE=""
 DERIVED_PUBKEY_B64=""
 GITEE_CURL_CFG=""
+EFFECTIVE_DART_DEFINES_FILE=""
+FLUTTER_BUILD_ARGS=()
 
 usage() {
   cat <<'EOF'
@@ -101,7 +103,7 @@ usage() {
   -h, --help                      显示本帮助与 Keychain 密钥初始化命令
 
 可选环境变量:
-  DART_DEFINES_FILE               构建时透传给 flutter build macos --dart-define-from-file=<path>
+  DART_DEFINES_FILE               构建时透传给 flutter build macos --dart-define-from-file=<path>（自动注入并锁定 APP_VERSION / APP_BUILD_NUMBER / APP_UPDATE_PUBLIC_KEY / RULE_PUBLIC_KEY）
   APP_UPDATE_PUBLIC_KEY           可选：预期 32 字节原始 Ed25519 公钥 Base64（同 --pubkey）
   CNB_BIN / GH_BIN                覆盖 cnb / gh 可执行路径（默认优先 PATH，回退 ${HOME}/.local/bin/）
   DART_BIN / FLUTTER_BIN          覆盖 dart / flutter 路径（默认优先 PATH，回退 ${HOME}/development/flutter/bin/）
@@ -165,6 +167,10 @@ cleanup() {
   if [[ -n "$GITEE_CURL_CFG" ]]; then
     secure_wipe_file "$GITEE_CURL_CFG"
     GITEE_CURL_CFG=""
+  fi
+  if [[ -n "$EFFECTIVE_DART_DEFINES_FILE" ]]; then
+    secure_wipe_file "$EFFECTIVE_DART_DEFINES_FILE"
+    EFFECTIVE_DART_DEFINES_FILE=""
   fi
   if [[ -n "$SECURE_TMP_DIR" && -d "$SECURE_TMP_DIR" ]]; then
     local f
@@ -747,6 +753,143 @@ EOF
   printf '%s\n' "$out_notes"
 }
 
+# Assemble deterministic `flutter build macos --release` arguments.
+#
+# Flutter's `extractDartDefines` loads `--dart-define-from-file` first and appends
+# `--dart-define` afterwards (last `-D` wins). To guarantee CLI `--version` /
+# `--build-number` and the derived Ed25519 public key can never be shadowed by
+# stale or empty entries in `DART_DEFINES_FILE`, we also validate any non-empty
+# public keys in `DART_DEFINES_FILE` against `DERIVED_PUBKEY_B64` and strip the
+# four release-managed keys into a 0600 temp JSON file when present.
+assemble_flutter_build_args() {
+  if [[ -z "$DERIVED_PUBKEY_B64" ]]; then
+    log_err "尚未加载 Ed25519 密钥并派生公钥，无法组装 Flutter 构建参数。"
+    exit 1
+  fi
+
+  FLUTTER_BUILD_ARGS=(
+    build macos --release
+    "--build-name=${VERSION}"
+    "--build-number=${BUILD_NUMBER}"
+  )
+  EFFECTIVE_DART_DEFINES_FILE=""
+
+  if [[ -n "${DART_DEFINES_FILE:-}" ]]; then
+    [[ -f "${DART_DEFINES_FILE}" ]] || { log_err "DART_DEFINES_FILE 不存在: ${DART_DEFINES_FILE}"; exit 1; }
+
+    local sanitized_file="${SECURE_TMP_DIR}/dart_defines.effective.json"
+    local mode
+    if ! mode="$(python3 - "${DART_DEFINES_FILE}" "$sanitized_file" "$VERSION" "$BUILD_NUMBER" "$DERIVED_PUBKEY_B64" <<'PYEOF'
+import json
+import pathlib
+import sys
+
+src_path = pathlib.Path(sys.argv[1])
+out_path = pathlib.Path(sys.argv[2])
+version = sys.argv[3]
+build_number = sys.argv[4]
+derived_pubkey = sys.argv[5]
+
+raw = src_path.read_text(encoding="utf-8")
+stripped = raw.lstrip("\ufeff").strip()
+
+if stripped.startswith("{"):
+    try:
+        data = json.loads(stripped)
+    except Exception as exc:
+        sys.stderr.write(f"[publish-release][ERROR] DART_DEFINES_FILE 不是合法 JSON: {exc}\n")
+        sys.exit(1)
+    if not isinstance(data, dict):
+        sys.stderr.write("[publish-release][ERROR] DART_DEFINES_FILE 顶层必须是 JSON 对象\n")
+        sys.exit(1)
+else:
+    data = {}
+    for lineno, line in enumerate(raw.splitlines(), start=1):
+        s = line.strip()
+        if not s or s.startswith("#"):
+            continue
+        if "=" not in s:
+            sys.stderr.write(f"[publish-release][ERROR] DART_DEFINES_FILE 第 {lineno} 行格式无效（应为 KEY=VALUE）\n")
+            sys.exit(1)
+        k, v = s.split("=", 1)
+        k = k.strip()
+        v = v.strip()
+        if len(v) >= 2 and ((v[0] == v[-1] == '"') or (v[0] == v[-1] == "'")):
+            v = v[1:-1]
+        data[k] = v
+
+def norm_str(val) -> str:
+    if val is None:
+        return ""
+    return str(val).strip()
+
+for key_name in ("APP_UPDATE_PUBLIC_KEY", "RULE_PUBLIC_KEY"):
+    if key_name in data:
+        val = norm_str(data[key_name])
+        if val and val != derived_pubkey:
+            sys.stderr.write(
+                f"[publish-release][ERROR] DART_DEFINES_FILE 中的 {key_name} 与当前签名私钥派生的公钥不一致，已中止构建。\n"
+            )
+            sys.exit(1)
+
+if "APP_VERSION" in data:
+    val = norm_str(data["APP_VERSION"])
+    if val and val != version:
+        sys.stderr.write(
+            f"[publish-release][WARN] DART_DEFINES_FILE 中的 APP_VERSION={val} 将被命令行 --version={version} 覆盖。\n"
+        )
+
+if "APP_BUILD_NUMBER" in data:
+    val = norm_str(data["APP_BUILD_NUMBER"])
+    if val and val != build_number:
+        sys.stderr.write(
+            f"[publish-release][WARN] DART_DEFINES_FILE 中的 APP_BUILD_NUMBER={val} 将被命令行 --build-number={build_number} 覆盖。\n"
+        )
+
+managed_keys = {"APP_VERSION", "APP_BUILD_NUMBER", "APP_UPDATE_PUBLIC_KEY", "RULE_PUBLIC_KEY"}
+has_managed = any(k in data for k in managed_keys)
+if not has_managed:
+    print("DIRECT")
+    sys.exit(0)
+
+remaining = {k: v for k, v in data.items() if k not in managed_keys}
+if not remaining:
+    print("OMIT")
+    sys.exit(0)
+
+out_path.write_text(json.dumps(remaining, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+print("SANITIZED")
+PYEOF
+    )"; then
+      exit 1
+    fi
+
+    case "$mode" in
+      DIRECT)
+        FLUTTER_BUILD_ARGS+=("--dart-define-from-file=${DART_DEFINES_FILE}")
+        ;;
+      SANITIZED)
+        chmod 600 "$sanitized_file"
+        EFFECTIVE_DART_DEFINES_FILE="$sanitized_file"
+        FLUTTER_BUILD_ARGS+=("--dart-define-from-file=${EFFECTIVE_DART_DEFINES_FILE}")
+        ;;
+      OMIT)
+        ;;
+      *)
+        log_err "解析 DART_DEFINES_FILE 时返回未知状态: ${mode}"
+        exit 1
+        ;;
+    esac
+  fi
+
+  FLUTTER_BUILD_ARGS+=(
+    "--dart-define=APP_VERSION=${VERSION}"
+    "--dart-define=APP_BUILD_NUMBER=${BUILD_NUMBER}"
+    "--dart-define=APP_UPDATE_PUBLIC_KEY=${DERIVED_PUBKEY_B64}"
+    "--dart-define=RULE_PUBLIC_KEY=${DERIVED_PUBKEY_B64}"
+  )
+}
+
 build_and_stage_artifacts() {
   local notes_path="$1"
   local tag="v${VERSION}"
@@ -755,18 +898,25 @@ build_and_stage_artifacts() {
 
   mkdir -p "$dist_dir"
 
+  # Load Ed25519 32-byte seed and derive/verify public key BEFORE building so
+  # `flutter build macos` embeds the exact signing public key alongside version
+  # and build number (and `--skip-build` still enforces the same key assertion).
+  load_ed25519_seed_and_pubkey
+
   if [[ "$SKIP_BUILD" -eq 0 ]]; then
+    assemble_flutter_build_args
+
     rm -rf "$dist_dir"
     mkdir -p "$dist_dir"
 
-    log_info "在原生 arm64 环境下执行 Flutter macOS Release 构建..."
+    log_info "在原生 arm64 环境下执行 Flutter macOS Release 构建（version=${VERSION}, build=${BUILD_NUMBER}）..."
     arch -arm64 "$FLUTTER_BIN" pub get
-    local build_args=(build macos --release "--build-name=${VERSION}" "--build-number=${BUILD_NUMBER}")
-    if [[ -n "${DART_DEFINES_FILE:-}" ]]; then
-      [[ -f "${DART_DEFINES_FILE}" ]] || { log_err "DART_DEFINES_FILE 不存在: ${DART_DEFINES_FILE}"; exit 1; }
-      build_args+=("--dart-define-from-file=${DART_DEFINES_FILE}")
+    arch -arm64 "$FLUTTER_BIN" "${FLUTTER_BUILD_ARGS[@]}"
+
+    if [[ -n "$EFFECTIVE_DART_DEFINES_FILE" ]]; then
+      secure_wipe_file "$EFFECTIVE_DART_DEFINES_FILE"
+      EFFECTIVE_DART_DEFINES_FILE=""
     fi
-    arch -arm64 "$FLUTTER_BIN" "${build_args[@]}"
 
     local app_bundle=""
     if [[ -d "build/macos/Build/Products/Release/SubTrack.app" ]]; then
@@ -799,9 +949,6 @@ build_and_stage_artifacts() {
       log_info "--skip-build: 复用已有安装包 ${macos_dmg}"
     fi
   fi
-
-  # Load Ed25519 32-byte seed once for signing all JSON payloads
-  load_ed25519_seed_and_pubkey
 
   local published_at
   published_at="$(date -u '+%Y-%m-%dT%H:%M:%SZ')"
@@ -1437,4 +1584,6 @@ main() {
   log_info "SubTrack ${tag} 三平台发布、Ed25519 内嵌签名与匿名回环核验全部完成！"
 }
 
-main "$@"
+if [[ "${BASH_SOURCE[0]}" == "$0" ]]; then
+  main "$@"
+fi
