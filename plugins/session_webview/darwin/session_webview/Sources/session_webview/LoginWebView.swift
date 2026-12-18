@@ -381,7 +381,7 @@ return true;
 @MainActor
 private final class PopupOverlayView: PlatformView {
   let popupWebView: WKWebView
-  private let onClose: () -> Void
+  private var onClose: (() -> Void)?
   private var titleObservation: NSKeyValueObservation?
   private var urlObservation: NSKeyValueObservation?
 
@@ -423,6 +423,7 @@ private final class PopupOverlayView: PlatformView {
   }
 
   func tearDown() {
+    onClose = nil
     titleObservation?.invalidate()
     titleObservation = nil
     urlObservation?.invalidate()
@@ -492,7 +493,7 @@ private final class PopupOverlayView: PlatformView {
     }
 
     @objc private func handleClose() {
-      onClose()
+      onClose?()
     }
   #elseif os(macOS)
     private func setupViews() {
@@ -553,7 +554,7 @@ private final class PopupOverlayView: PlatformView {
     }
 
     @objc private func handleClose() {
-      onClose()
+      onClose?()
     }
   #endif
 }
@@ -747,6 +748,7 @@ final class LoginWebViewController: NSObject, WKNavigationDelegate, WKUIDelegate
     didReceive message: WKScriptMessage
   ) {
     guard !isClosed, message.name == authBridgeHandlerName else { return }
+    guard message.webView === self.webView else { return }
     let frameInfo = message.frameInfo
     let secOrigin = frameInfo.securityOrigin
     guard let event = LoginScriptMessageValidator.parse(
@@ -824,13 +826,11 @@ final class LoginWebViewController: NSObject, WKNavigationDelegate, WKUIDelegate
     popup.navigationDelegate = self
     popup.uiDelegate = self
 
-    var overlayRef: PopupOverlayView?
-    let overlay = PopupOverlayView(popupWebView: popup) { [weak self] in
-      if let overlayRef {
-        self?.closePopup(overlayRef)
+    let overlay = PopupOverlayView(popupWebView: popup) { [weak self, weak popup] in
+      if let popup {
+        self?.closePopup(for: popup)
       }
     }
-    overlayRef = overlay
     popups.append(overlay)
     container.presentPopupOverlay(overlay)
     return popup
@@ -918,8 +918,8 @@ final class LoginWebViewController: NSObject, WKNavigationDelegate, WKUIDelegate
         field.text = defaultText
       }
       alert.addAction(UIAlertAction(title: "取消", style: .cancel) { _ in once.complete(nil) })
-      alert.addAction(UIAlertAction(title: "确定", style: .default) { _ in
-        once.complete(alert.textFields?.first?.text ?? "")
+      alert.addAction(UIAlertAction(title: "确定", style: .default) { [weak alert] _ in
+        once.complete(alert?.textFields?.first?.text ?? "")
       })
       presenter.present(alert, animated: true)
     }

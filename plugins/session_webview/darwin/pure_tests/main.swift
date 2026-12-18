@@ -405,5 +405,55 @@ do {
   )
 }
 
+// MARK: KeychainStore (live unsigned macOS Keychain fallback round-trip)
+
+#if os(macOS)
+  do {
+    let service = "app.subtrack.subtrack.pure_tests.\(ProcessInfo.processInfo.processIdentifier)"
+    let store = KeychainStore(service: service)
+    defer { try? store.deleteAllSecrets() }
+
+    expect(store.isAvailable(), "unsigned macOS binary falls back to login Keychain cleanly")
+    expect(!store.usesDataProtectionKeychain, "unsigned pure_tests binary detected -34018 fallback")
+
+    do {
+      let missing = try store.readSecret(key: "k1")
+      expect(missing == nil, "missing key returns nil")
+
+      try store.writeSecret(key: "k1", value: "first-secret-value")
+      let read1 = try store.readSecret(key: "k1")
+      expect(read1 == "first-secret-value", "add + read round-trip")
+
+      try store.writeSecret(key: "k1", value: "updated-secret-value")
+      let readUpdated = try store.readSecret(key: "k1")
+      expect(readUpdated == "updated-secret-value", "update + read round-trip")
+
+      try store.writeSecret(key: "k2", value: "second-secret-value")
+      try store.writeSecret(key: "k3", value: "third-secret-value")
+      let read2 = try store.readSecret(key: "k2")
+      let read3 = try store.readSecret(key: "k3")
+      expect(read2 == "second-secret-value", "second key stored")
+      expect(read3 == "third-secret-value", "third key stored")
+
+      try store.deleteSecret(key: "k2")
+      let afterDel2 = try store.readSecret(key: "k2")
+      let afterDel1 = try store.readSecret(key: "k1")
+      expect(afterDel2 == nil, "deleteSecret removes target key")
+      expect(afterDel1 == "updated-secret-value", "deleteSecret preserves other keys")
+
+      try store.deleteSecret(key: "nonexistent-key")
+      expect(true, "deleteSecret on missing key is a no-op")
+
+      try store.deleteAllSecrets()
+      let cleared1 = try store.readSecret(key: "k1")
+      let cleared3 = try store.readSecret(key: "k3")
+      expect(cleared1 == nil, "deleteAllSecrets removes k1")
+      expect(cleared3 == nil, "deleteAllSecrets removes k3")
+    } catch {
+      expect(false, "KeychainStore round-trip threw unexpected error: \(error)")
+    }
+  }
+#endif
+
 print("\(checks - failures)/\(checks) checks passed")
 exit(failures == 0 ? 0 : 1)
