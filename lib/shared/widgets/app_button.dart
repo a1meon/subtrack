@@ -1,16 +1,17 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../../app/theme/app_tokens.dart';
+import 'tactile_scale.dart';
 
-/// Button styles from docs/design/02 §6.
+/// Button styles from V2 Obsidian / Porcelain design system.
 enum AppButtonVariant {
   /// `accent` fill, `text.onAccent` label.
   primary,
 
-  /// `bg.subtle` fill, `text.primary` label.
+  /// `bg.subtle` fill with hairline border, `text.primary` label.
   secondary,
 
-  /// `accent.soft` fill, `accent` label.
+  /// `accent.soft` fill, `text.primary` label.
   tinted,
 
   /// `danger.bg` fill, `danger.fg` label.
@@ -19,12 +20,13 @@ enum AppButtonVariant {
   /// Solid red, for the confirm button of destructive dialogs.
   destructiveSolid,
 
-  /// No fill, `accent` label.
+  /// No fill, `text.primary` / `accent` label.
   text,
 }
 
-/// Token-styled button. Disabled = 40% opacity; [loading] swaps the label
-/// for a 16px spinner without changing the width.
+/// Token-styled button with V2 `0.98x` tactile press feedback.
+/// Disabled = 40% opacity; [loading] swaps the label for a 16px spinner
+/// without changing the width.
 class AppButton extends StatelessWidget {
   const AppButton({
     super.key,
@@ -64,17 +66,37 @@ class AppButton extends StatelessWidget {
   Widget build(BuildContext context) {
     final t = context.tokens;
     final c = t.colors;
-    final (bg, fg) = switch (variant) {
-      AppButtonVariant.primary => (c.accent, c.textOnAccent),
-      AppButtonVariant.secondary => (c.bgSubtle, c.textPrimary),
-      AppButtonVariant.tinted => (c.accentSoft, c.accent),
-      AppButtonVariant.destructive => (c.dangerBg, c.dangerFg),
-      AppButtonVariant.destructiveSolid => (c.dangerSolid, c.textOnAccent),
-      AppButtonVariant.text => (Colors.transparent, c.accent),
+    final (bg, fg, side) = switch (variant) {
+      AppButtonVariant.primary => (c.accent, c.textOnAccent, BorderSide.none),
+      AppButtonVariant.secondary => (
+        c.bgSubtle,
+        c.textPrimary,
+        BorderSide(color: c.borderDefault),
+      ),
+      AppButtonVariant.tinted => (
+        c.accentSoft,
+        c.textPrimary,
+        BorderSide(color: c.borderHairline),
+      ),
+      AppButtonVariant.destructive => (
+        c.dangerBg,
+        c.dangerFg,
+        BorderSide.none,
+      ),
+      AppButtonVariant.destructiveSolid => (
+        c.dangerSolid,
+        const Color(0xFFFFFFFF),
+        BorderSide.none,
+      ),
+      AppButtonVariant.text => (
+        Colors.transparent,
+        c.textPrimary,
+        BorderSide.none,
+      ),
     };
     final height = large ? (t.isDesktop ? 32.0 : 50.0) : t.controlHeight;
     final textStyle = (large && !t.isDesktop ? t.text.body : t.text.subhead)
-        .copyWith(fontWeight: FontWeight.w600, color: fg);
+        .copyWith(fontWeight: FontWeight.w500, color: fg);
     final enabled = onPressed != null && !loading;
     final labelRow = Row(
       mainAxisSize: MainAxisSize.min,
@@ -103,6 +125,7 @@ class AppButton extends StatelessWidget {
         ),
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(t.radius.sm),
+          side: side,
         ),
       ),
       child: Stack(
@@ -128,10 +151,13 @@ class AppButton extends StatelessWidget {
       excludeSemantics: semanticLabel != null,
       button: true,
       enabled: enabled,
-      child: AnimatedOpacity(
-        opacity: onPressed == null ? 0.4 : 1,
-        duration: t.motion.fast,
-        child: button,
+      child: TactileScale(
+        enabled: enabled,
+        child: AnimatedOpacity(
+          opacity: onPressed == null ? 0.4 : 1,
+          duration: t.motion.fast,
+          child: button,
+        ),
       ),
     );
   }
