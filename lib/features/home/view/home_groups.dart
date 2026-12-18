@@ -1,11 +1,15 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../../app/theme/app_text_styles.dart';
 import '../../../app/theme/app_tokens.dart';
 import '../../../domain/entities/subscription_view.dart';
 import '../../../shared/format.dart';
+import '../../../shared/widgets/app_button.dart';
 import '../../../shared/widgets/app_card.dart';
 import '../../../shared/widgets/empty_state.dart';
+import '../../../shared/widgets/staggered_entrance.dart';
+import '../home_category_filter.dart';
 import '../home_controller.dart';
 import '../home_scope.dart';
 import '../home_sections.dart';
@@ -13,74 +17,157 @@ import 'home_list_sliver.dart';
 import 'platform_rollup_row.dart';
 import 'subscription_row.dart';
 
-/// Grouped list for the current [scope] (docs/design/04 §1 point 5–6).
-class HomeGroups extends ConsumerWidget {
+/// Grouped list for the current [scope] and [category] with staggered
+/// generation-gated entrance animations.
+class HomeGroups extends ConsumerStatefulWidget {
   const HomeGroups({
     super.key,
     required this.views,
     required this.scope,
     required this.actions,
+    this.category = UiCategoryFilter.all,
+    this.query = '',
   });
 
   final List<SubscriptionView> views;
   final HomeScope scope;
   final HomeActions actions;
+  final UiCategoryFilter category;
+  final String query;
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<HomeGroups> createState() => _HomeGroupsState();
+}
+
+class _HomeGroupsState extends ConsumerState<HomeGroups> {
+  final StaggeredRegistry _registry = StaggeredRegistry();
+  int _generationId = 0;
+
+  @override
+  void didUpdateWidget(covariant HomeGroups oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.scope != widget.scope ||
+        oldWidget.category != widget.category ||
+        oldWidget.query != widget.query) {
+      _generationId++;
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
     final t = context.tokens;
     final selectedId = ref.watch(selectedSubscriptionProvider);
-    final (shown, emptyText) = switch (scope) {
+    final expandedId = ref.watch(expandedSubscriptionProvider);
+
+    final categoryFiltered =
+        widget.scope is HomeScopeFilter &&
+            widget.category != UiCategoryFilter.all
+        ? widget.views.where(widget.category.matchesView).toList()
+        : widget.views;
+
+    final (shown, emptyText, isCategoryEmpty) = switch (widget.scope) {
       HomeScopeFilter(filter: HomeFilter.upcoming) => (
-        views.where(isUpcoming).toList(),
+        categoryFiltered.where(isUpcoming).toList(),
         '最近 7 天没有要到期的订阅',
+        false,
       ),
-      HomeScopePaused() => (views.where(isPaused).toList(), '没有已暂停的订阅'),
+      HomeScopePaused() => (
+        widget.views.where(isPaused).toList(),
+        '没有已暂停的订阅',
+        false,
+      ),
       HomeScopePlatform(:final platformId) => (
-        views.where((v) => v.platform.id == platformId).toList(),
+        widget.views.where((v) => v.platform.id == platformId).toList(),
         '这个平台还没有订阅',
+        false,
       ),
-      _ => (views, '没有匹配的订阅'),
+      _ => (
+        categoryFiltered,
+        widget.category != UiCategoryFilter.all
+            ? '当前分类暂无订阅'
+            : '没有匹配的订阅',
+        widget.category != UiCategoryFilter.all && widget.query.trim().isEmpty,
+      ),
     };
+
     if (shown.isEmpty) {
       return EmptyState(
-        icon: Icons.check_circle_outline_rounded,
+        icon: isCategoryEmpty
+            ? Icons.layers_outlined
+            : Icons.check_circle_outline_rounded,
         title: emptyText,
+        message: isCategoryEmpty
+            ? '点击下方按钮添加你的第一个${widget.category.label}订阅。'
+            : null,
+        action: isCategoryEmpty
+            ? AppButton.primary(
+                label: '添加订阅',
+                icon: Icons.add_rounded,
+                onPressed: widget.actions.addSubscription,
+              )
+            : null,
       );
     }
-    if (scope case HomeScopeFilter(filter: HomeFilter.byPlatform)) {
+
+    if (widget.scope case HomeScopeFilter(filter: HomeFilter.byPlatform)) {
       final rollups = rollupByPlatform(shown);
       return AppCard(
         child: Column(
           children: [
             for (var i = 0; i < rollups.length; i++) ...[
               if (i > 0) _inset(context),
-              PlatformRollupRow(
-                rollup: rollups[i],
-                onTap: () => actions.openPlatform(rollups[i].platform.id),
+              StaggeredEntrance(
+                index: i,
+                generationId: _generationId,
+                itemKey: 'rollup:${rollups[i].platform.id}',
+                registry: _registry,
+                child: PlatformRollupRow(
+                  rollup: rollups[i],
+                  onTap: () => widget.actions.openPlatform(rollups[i].platform.id),
+                ),
               ),
             ],
           ],
         ),
       );
     }
+
     final groups = groupHomeViews(shown);
     final pausedOpen =
-        ref.watch(pausedExpandedProvider) || scope is HomeScopePaused;
+        ref.watch(pausedExpandedProvider) || widget.scope is HomeScopePaused;
+
+    var runningIndex = 0;
+    final groupWidgets = <Widget>[];
+    for (final g in groups) {
+      final startIndex = runningIndex;
+      final isCollapsed = g.kind == HomeGroupKind.paused && !pausedOpen;
+      if (!isCollapsed) runningIndex += g.views.length;
+      groupWidgets.add(
+        _Group(
+          group: g,
+          collapsed: isCollapsed,
+          onToggle:
+              g.kind == HomeGroupKind.paused && widget.scope is! HomeScopePaused
+              ? () => ref.read(pausedExpandedProvider.notifier).toggle()
+              : null,
+          selectedId: selectedId,
+          expandedId: expandedId,
+          startIndex: startIndex,
+          generationId: _generationId,
+          registry: _registry,
+          actions: widget.actions,
+          onToggleExpand: t.isDesktop
+              ? null
+              : (id) =>
+                    ref.read(expandedSubscriptionProvider.notifier).toggle(id),
+        ),
+      );
+    }
+
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        for (final g in groups)
-          _Group(
-            group: g,
-            collapsed: g.kind == HomeGroupKind.paused && !pausedOpen,
-            onToggle:
-                g.kind == HomeGroupKind.paused && scope is! HomeScopePaused
-                ? () => ref.read(pausedExpandedProvider.notifier).toggle()
-                : null,
-            selectedId: selectedId,
-            actions: actions,
-          ),
+        ...groupWidgets,
         _Footer(views: shown),
         SizedBox(height: t.space.s8),
       ],
@@ -90,7 +177,7 @@ class HomeGroups extends ConsumerWidget {
   static Widget _inset(BuildContext context) {
     final t = context.tokens;
     return Padding(
-      padding: EdgeInsets.only(left: t.isDesktop ? 55 : 68),
+      padding: EdgeInsets.only(left: t.isDesktop ? 60 : 64),
       child: const Divider(),
     );
   }
@@ -102,14 +189,24 @@ class _Group extends StatelessWidget {
     required this.collapsed,
     required this.onToggle,
     required this.selectedId,
+    required this.expandedId,
+    required this.startIndex,
+    required this.generationId,
+    required this.registry,
     required this.actions,
+    required this.onToggleExpand,
   });
 
   final HomeGroup group;
   final bool collapsed;
   final VoidCallback? onToggle;
   final String? selectedId;
+  final String? expandedId;
+  final int startIndex;
+  final int generationId;
+  final StaggeredRegistry registry;
   final HomeActions actions;
+  final ValueChanged<String>? onToggleExpand;
 
   @override
   Widget build(BuildContext context) {
@@ -117,9 +214,9 @@ class _Group extends StatelessWidget {
     final urgent =
         group.kind == HomeGroupKind.overdue ||
         group.kind == HomeGroupKind.within7;
-    final style = t.text.footnote.copyWith(
-      color: urgent ? t.colors.dangerFg : t.colors.textSecondary,
-      fontWeight: urgent ? FontWeight.w600 : FontWeight.w400,
+    final style = t.text.footnote.tabular.copyWith(
+      color: urgent ? t.colors.textSecondary : t.colors.textTertiary,
+      fontWeight: FontWeight.w500,
     );
     final header = Padding(
       padding: EdgeInsets.fromLTRB(t.space.s1, 0, t.space.s1, t.space.s2),
@@ -162,16 +259,29 @@ class _Group extends StatelessWidget {
                     child: Column(
                       children: [
                         for (var i = 0; i < group.views.length; i++) ...[
-                          if (i > 0) HomeGroups._inset(context),
-                          SubscriptionRow(
-                            key: ValueKey(group.views[i].subscription.id),
-                            view: group.views[i],
-                            selected:
-                                group.views[i].subscription.id == selectedId,
-                            onOpen: () =>
-                                actions.openSubscription(group.views[i]),
-                            onEdit: () =>
-                                actions.editSubscription(group.views[i]),
+                          if (i > 0) _HomeGroupDivider(),
+                          StaggeredEntrance(
+                            index: startIndex + i,
+                            generationId: generationId,
+                            itemKey: group.views[i].subscription.id,
+                            registry: registry,
+                            child: SubscriptionRow(
+                              key: ValueKey(group.views[i].subscription.id),
+                              view: group.views[i],
+                              selected:
+                                  group.views[i].subscription.id == selectedId,
+                              expanded:
+                                  group.views[i].subscription.id == expandedId,
+                              onToggleExpand: onToggleExpand == null
+                                  ? null
+                                  : () => onToggleExpand!(
+                                      group.views[i].subscription.id,
+                                    ),
+                              onOpen: () =>
+                                  actions.openSubscription(group.views[i]),
+                              onEdit: () =>
+                                  actions.editSubscription(group.views[i]),
+                            ),
                           ),
                         ],
                       ],
@@ -180,6 +290,17 @@ class _Group extends StatelessWidget {
           ),
         ],
       ),
+    );
+  }
+}
+
+class _HomeGroupDivider extends StatelessWidget {
+  @override
+  Widget build(BuildContext context) {
+    final t = context.tokens;
+    return Padding(
+      padding: EdgeInsets.only(left: t.isDesktop ? 60 : 64, right: t.space.s4),
+      child: const Divider(),
     );
   }
 }
@@ -207,7 +328,7 @@ class _Footer extends StatelessWidget {
         if (yearly.isNotEmpty) '年度合计 $yearly',
       ].join(' · '),
       textAlign: TextAlign.center,
-      style: t.text.footnote.copyWith(color: t.colors.textTertiary),
+      style: t.text.footnote.tabular.copyWith(color: t.colors.textTertiary),
     );
   }
 }

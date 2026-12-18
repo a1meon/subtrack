@@ -4,6 +4,7 @@ import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../app/routes.dart';
+import '../../../app/theme/app_motion.dart';
 import '../../../app/theme/app_tokens.dart';
 import '../../../data/repositories/sync_state.dart';
 import '../../../shared/widgets/adaptive.dart';
@@ -11,6 +12,7 @@ import '../../../shared/widgets/app_button.dart';
 import '../../../shared/widgets/toast.dart';
 import '../../accounts/view/platform_detail_view.dart';
 import '../../subscriptions/view/open_subscription_editor.dart';
+import '../home_category_filter.dart';
 import '../home_controller.dart';
 import '../home_scope.dart';
 import '../home_sections.dart';
@@ -18,9 +20,9 @@ import 'home_detail_overview.dart';
 import 'home_list_sliver.dart';
 import 'home_sidebar.dart';
 
-/// Multi-pane home (docs/design/04 §6): sidebar (or icon rail at medium
-/// width) + list (360–420) + detail (content max 720). Shortcuts: ⌘N add,
-/// ⌘R refresh, ⌘F search, ⌘, settings.
+/// Multi-pane home (V2 Obsidian / Porcelain): sidebar (or icon rail at medium
+/// width) + list (360–446) + detail with shared-axis glide (`280ms decel`).
+/// Shortcuts: ⌘N add, ⌘R refresh, ⌘F search, ⌘, settings.
 class HomeWide extends ConsumerStatefulWidget {
   const HomeWide({super.key, required this.size});
 
@@ -63,6 +65,7 @@ class _HomeWideState extends ConsumerState<HomeWide> {
   Widget build(BuildContext context) {
     final t = context.tokens;
     final scope = ref.watch(homeScopeStateProvider);
+    final category = ref.watch(homeCategoryProvider);
     final selectedId = ref.watch(selectedSubscriptionProvider);
     final views = ref.watch(homeSubscriptionsProvider).value ?? const [];
     final selected = views
@@ -71,8 +74,9 @@ class _HomeWideState extends ConsumerState<HomeWide> {
     final expanded = widget.size == WindowClass.expanded;
     final width = MediaQuery.sizeOf(context).width;
     final listWidth = expanded
-        ? (width * 0.34).clamp(t.layout.listMin, t.layout.listMax)
+        ? (width * 0.36).clamp(t.layout.listMin, t.layout.listMax)
         : t.layout.listMin;
+    final reduced = AppMotionV2.isReduced(context);
 
     final actions = HomeActions(
       openSubscription: (v) => ref
@@ -95,7 +99,8 @@ class _HomeWideState extends ConsumerState<HomeWide> {
     final title = switch (scope) {
       HomeScopeFilter(filter: HomeFilter.upcoming) => '即将到期',
       HomeScopeFilter(filter: HomeFilter.byPlatform) => '按平台',
-      HomeScopeFilter() => '全部订阅',
+      HomeScopeFilter() =>
+        category == UiCategoryFilter.all ? '全部订阅' : category.label,
       HomeScopePaused() => '已暂停',
       HomeScopePlatform(:final platformId) =>
         views
@@ -144,10 +149,13 @@ class _HomeWideState extends ConsumerState<HomeWide> {
       ],
     );
 
+    final detailKey = ValueKey(
+      '${detailPlatform ?? 'overview'}:${selected?.subscription.id ?? ''}',
+    );
     final detail = detailPlatform == null
-        ? const HomeDetailOverview()
+        ? const HomeDetailOverview(key: ValueKey('overview'))
         : PlatformDetailView(
-            key: ValueKey(detailPlatform),
+            key: detailKey,
             platformId: detailPlatform,
             highlightAccountId: selected?.account.id,
             embedded: true,
@@ -181,7 +189,36 @@ class _HomeWideState extends ConsumerState<HomeWide> {
                 SizedBox(width: listWidth, child: list),
                 const VerticalDivider(width: 1),
                 Expanded(
-                  child: ColoredBox(color: t.colors.bgCanvas, child: detail),
+                  child: ColoredBox(
+                    color: t.colors.bgCanvas,
+                    child: AnimatedSwitcher(
+                      duration: reduced
+                          ? AppMotionV2.reduced
+                          : AppMotionV2.base,
+                      switchInCurve: AppMotionV2.decel,
+                      switchOutCurve: AppMotionV2.exit,
+                      transitionBuilder: (child, animation) {
+                        if (reduced) {
+                          return FadeTransition(
+                            opacity: animation,
+                            child: child,
+                          );
+                        }
+                        return FadeTransition(
+                          opacity: animation,
+                          child: AnimatedBuilder(
+                            animation: animation,
+                            child: child,
+                            builder: (context, cWidget) => Transform.translate(
+                              offset: Offset((1.0 - animation.value) * 14.0, 0),
+                              child: cWidget,
+                            ),
+                          ),
+                        );
+                      },
+                      child: detail,
+                    ),
+                  ),
                 ),
               ],
             ),
@@ -202,10 +239,10 @@ class _Toolbar extends StatelessWidget {
   Widget build(BuildContext context) {
     final t = context.tokens;
     return Container(
-      constraints: const BoxConstraints(minHeight: 52),
+      constraints: const BoxConstraints(minHeight: 50),
       padding: EdgeInsets.symmetric(horizontal: t.space.s4),
       decoration: BoxDecoration(
-        border: Border(bottom: BorderSide(color: t.colors.borderDefault)),
+        border: Border(bottom: BorderSide(color: t.colors.borderHairline)),
       ),
       child: Row(
         children: [
@@ -214,7 +251,10 @@ class _Toolbar extends StatelessWidget {
               header: true,
               child: Text(
                 title,
-                style: t.text.headline.copyWith(fontSize: 15),
+                style: t.text.headline.copyWith(
+                  fontSize: 14,
+                  fontWeight: FontWeight.w600,
+                ),
                 overflow: TextOverflow.ellipsis,
               ),
             ),

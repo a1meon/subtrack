@@ -3,15 +3,19 @@ import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../app/routes.dart';
+import '../../../app/theme/app_motion.dart';
+import '../../../app/theme/app_text_styles.dart';
 import '../../../app/theme/app_tokens.dart';
 import '../../../shared/widgets/platform_avatar.dart';
+import '../home_category_filter.dart';
 import '../home_controller.dart';
 import '../home_scope.dart';
 import '../home_sections.dart';
 import 'sync_status_text.dart';
 
-/// Mac sidebar (docs/design/04 §6): search, 全部 / 即将到期 / 已暂停 with
-/// counts, platforms, settings and sync status at the bottom.
+/// Mac sidebar (V2 Obsidian / Porcelain): search, global views, 4 categories
+/// synchronized with the middle sliding category rail, platforms, settings and
+/// sync status.
 class HomeSidebar extends ConsumerWidget {
   const HomeSidebar({super.key, required this.searchFocus});
 
@@ -22,11 +26,18 @@ class HomeSidebar extends ConsumerWidget {
     final t = context.tokens;
     final views = ref.watch(homeSubscriptionsProvider).value ?? const [];
     final scope = ref.watch(homeScopeStateProvider);
+    final category = ref.watch(homeCategoryProvider);
     final rollups = rollupByPlatform(views);
-    void go(HomeScope s) {
+
+    void goScope(HomeScope s, {UiCategoryFilter cat = UiCategoryFilter.all}) {
       ref.read(homeScopeStateProvider.notifier).set(s);
+      ref.read(homeCategoryProvider.notifier).set(cat);
       ref.read(selectedSubscriptionProvider.notifier).select(null);
     }
+
+    final isAllScope =
+        scope == const HomeScope.filter(HomeFilter.all) ||
+        scope == const HomeScope.filter(HomeFilter.byPlatform);
 
     return ColoredBox(
       color: t.colors.bgSidebar,
@@ -62,46 +73,46 @@ class HomeSidebar extends ConsumerWidget {
                     icon: Icons.grid_view_rounded,
                     label: '全部订阅',
                     count: views.length,
-                    selected:
-                        scope == const HomeScope.filter(HomeFilter.all) ||
-                        scope == const HomeScope.filter(HomeFilter.byPlatform),
-                    onTap: () => go(const HomeScope.filter(HomeFilter.all)),
+                    selected: isAllScope && category == UiCategoryFilter.all,
+                    onTap: () => goScope(const HomeScope.filter(HomeFilter.all)),
                   ),
                   SidebarItem(
-                    icon: Icons.warning_amber_rounded,
+                    icon: Icons.schedule_rounded,
                     label: '即将到期',
                     count: views.where(isUpcoming).length,
-                    color: t.colors.dangerFg,
+                    color: views.where(isUpcoming).isNotEmpty
+                        ? t.colors.dangerFg
+                        : null,
                     selected:
                         scope == const HomeScope.filter(HomeFilter.upcoming),
                     onTap: () =>
-                        go(const HomeScope.filter(HomeFilter.upcoming)),
+                        goScope(const HomeScope.filter(HomeFilter.upcoming)),
                   ),
                   SidebarItem(
                     icon: Icons.pause_circle_outline_rounded,
                     label: '已暂停',
                     count: views.where(isPaused).length,
                     selected: scope is HomeScopePaused,
-                    onTap: () => go(const HomeScope.paused()),
+                    onTap: () => goScope(const HomeScope.paused()),
                   ),
-                  Semantics(
-                    header: true,
-                    child: Padding(
-                      padding: EdgeInsets.fromLTRB(
-                        t.space.s2,
-                        t.space.s4,
-                        t.space.s2,
-                        t.space.s1,
-                      ),
-                      child: Text(
-                        '平台',
-                        style: t.text.footnote.copyWith(
-                          color: t.colors.textTertiary,
-                          fontWeight: FontWeight.w600,
-                        ),
+                  _SidebarGroupHeader(label: '分类'),
+                  for (final cat in const [
+                    UiCategoryFilter.ai,
+                    UiCategoryFilter.video,
+                    UiCategoryFilter.music,
+                    UiCategoryFilter.vpn,
+                  ])
+                    SidebarItem(
+                      icon: _categoryIcon(cat),
+                      label: cat.label,
+                      count: _nonZero(views.where(cat.matchesView).length),
+                      selected: isAllScope && category == cat,
+                      onTap: () => goScope(
+                        const HomeScope.filter(HomeFilter.all),
+                        cat: cat,
                       ),
                     ),
-                  ),
+                  _SidebarGroupHeader(label: '平台'),
                   for (final r in rollups)
                     SidebarItem(
                       leading: PlatformAvatar(platform: r.platform, size: 20),
@@ -111,7 +122,7 @@ class HomeSidebar extends ConsumerWidget {
                       selected:
                           scope is HomeScopePlatform &&
                           scope.platformId == r.platform.id,
-                      onTap: () => go(HomeScope.platform(r.platform.id)),
+                      onTap: () => goScope(HomeScope.platform(r.platform.id)),
                     ),
                 ],
               ),
@@ -138,9 +149,48 @@ class HomeSidebar extends ConsumerWidget {
       ),
     );
   }
+
+  static int? _nonZero(int count) => count > 0 ? count : null;
+
+  static IconData _categoryIcon(UiCategoryFilter cat) => switch (cat) {
+    UiCategoryFilter.all => Icons.grid_view_rounded,
+    UiCategoryFilter.ai => Icons.auto_awesome_outlined,
+    UiCategoryFilter.video => Icons.play_circle_outline_rounded,
+    UiCategoryFilter.music => Icons.music_note_rounded,
+    UiCategoryFilter.vpn => Icons.public_rounded,
+  };
 }
 
-/// One sidebar row: icon or avatar, label, count; selected = accent soft.
+class _SidebarGroupHeader extends StatelessWidget {
+  const _SidebarGroupHeader({required this.label});
+
+  final String label;
+
+  @override
+  Widget build(BuildContext context) {
+    final t = context.tokens;
+    return Semantics(
+      header: true,
+      child: Padding(
+        padding: EdgeInsets.fromLTRB(
+          t.space.s2,
+          t.space.s4,
+          t.space.s2,
+          t.space.s1,
+        ),
+        child: Text(
+          label,
+          style: t.text.footnote.copyWith(
+            color: t.colors.textTertiary,
+            fontWeight: FontWeight.w500,
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// One sidebar row: icon or avatar, label, tabular count; selected = `bg.selected`.
 class SidebarItem extends StatelessWidget {
   const SidebarItem({
     super.key,
@@ -168,7 +218,8 @@ class SidebarItem extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final t = context.tokens;
-    final fg = selected ? t.colors.accent : (color ?? t.colors.textPrimary);
+    final c = t.colors;
+    final fg = selected ? c.textPrimary : (color ?? c.textSecondary);
     final trailing = trailingText ?? (count == null ? null : '$count');
     return Semantics(
       button: true,
@@ -180,41 +231,52 @@ class SidebarItem extends StatelessWidget {
       excludeSemantics: true,
       child: Padding(
         padding: const EdgeInsets.symmetric(vertical: 1),
-        child: Material(
-          color: selected ? t.colors.accentSoft : Colors.transparent,
-          borderRadius: BorderRadius.circular(7),
-          child: InkWell(
-            borderRadius: BorderRadius.circular(7),
-            onTap: onTap,
-            child: ConstrainedBox(
-              constraints: const BoxConstraints(minHeight: 28),
-              child: Padding(
-                padding: EdgeInsets.symmetric(
-                  horizontal: t.space.s2,
-                  vertical: t.space.s1,
-                ),
-                child: Row(
-                  children: [
-                    leading ?? Icon(icon, size: 16, color: fg),
-                    SizedBox(width: t.space.s2),
-                    Expanded(
-                      child: Text(
-                        label,
-                        overflow: TextOverflow.ellipsis,
-                        style: t.text.body.copyWith(
-                          color: fg,
-                          fontWeight: selected ? FontWeight.w600 : null,
+        child: AnimatedContainer(
+          duration: AppMotionV2.hover,
+          curve: AppMotionV2.standard,
+          decoration: BoxDecoration(
+            color: selected ? c.bgSelected : Colors.transparent,
+            borderRadius: BorderRadius.circular(8),
+          ),
+          child: Material(
+            color: Colors.transparent,
+            borderRadius: BorderRadius.circular(8),
+            child: InkWell(
+              borderRadius: BorderRadius.circular(8),
+              hoverColor: c.bgHover,
+              onTap: onTap,
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(minHeight: 30),
+                child: Padding(
+                  padding: EdgeInsets.symmetric(
+                    horizontal: t.space.s2,
+                    vertical: t.space.s1,
+                  ),
+                  child: Row(
+                    children: [
+                      leading ?? Icon(icon, size: 15, color: fg),
+                      SizedBox(width: t.space.s2),
+                      Expanded(
+                        child: Text(
+                          label,
+                          overflow: TextOverflow.ellipsis,
+                          style: t.text.body.copyWith(
+                            color: selected ? c.textPrimary : fg,
+                            fontWeight: selected
+                                ? FontWeight.w500
+                                : FontWeight.w400,
+                          ),
                         ),
                       ),
-                    ),
-                    if (trailing != null)
-                      Text(
-                        trailing,
-                        style: t.text.footnote.copyWith(
-                          color: t.colors.textTertiary,
+                      if (trailing != null)
+                        Text(
+                          trailing,
+                          style: t.text.footnote.tabular.copyWith(
+                            color: c.textTertiary,
+                          ),
                         ),
-                      ),
-                  ],
+                    ],
+                  ),
                 ),
               ),
             ),
@@ -233,10 +295,12 @@ class HomeRail extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final t = context.tokens;
+    final c = t.colors;
     final views = ref.watch(homeSubscriptionsProvider).value ?? const [];
     final scope = ref.watch(homeScopeStateProvider);
     void go(HomeScope s) {
       ref.read(homeScopeStateProvider.notifier).set(s);
+      ref.read(homeCategoryProvider.notifier).set(UiCategoryFilter.all);
       ref.read(selectedSubscriptionProvider.notifier).select(null);
     }
 
@@ -251,7 +315,8 @@ class HomeRail extends ConsumerWidget {
                 onPressed: onTap,
                 isSelected: selected,
                 style: IconButton.styleFrom(
-                  backgroundColor: selected ? t.colors.accentSoft : null,
+                  backgroundColor: selected ? c.bgSelected : null,
+                  hoverColor: c.bgHover,
                   shape: RoundedRectangleBorder(
                     borderRadius: BorderRadius.circular(t.radius.sm),
                   ),
@@ -261,16 +326,16 @@ class HomeRail extends ConsumerWidget {
             ),
           ),
         );
-    Icon ic(IconData d, bool sel, [Color? c]) => Icon(
+    Icon ic(IconData d, bool sel, [Color? color]) => Icon(
       d,
       size: 20,
-      color: sel ? t.colors.accent : (c ?? t.colors.textSecondary),
+      color: sel ? c.textPrimary : (color ?? c.textSecondary),
     );
     final all = scope is HomeScopeFilter && scope.filter != HomeFilter.upcoming;
     final up = scope == const HomeScope.filter(HomeFilter.upcoming);
     return Container(
       width: 64,
-      color: t.colors.bgSidebar,
+      color: c.bgSidebar,
       padding: EdgeInsets.symmetric(vertical: t.space.s3),
       child: Column(
         children: [
@@ -282,7 +347,7 @@ class HomeRail extends ConsumerWidget {
           ),
           item(
             '即将到期',
-            ic(Icons.warning_amber_rounded, up, t.colors.dangerFg),
+            ic(Icons.schedule_rounded, up, c.dangerFg),
             up,
             () => go(const HomeScope.filter(HomeFilter.upcoming)),
           ),

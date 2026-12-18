@@ -1,139 +1,95 @@
-import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
-import '../../../app/di.dart';
-import '../../../app/theme/app_text_styles.dart';
 import '../../../app/theme/app_tokens.dart';
 import '../../../domain/entities/subscription_view.dart';
+import '../../../domain/value_objects/alert_level.dart';
 import '../../../shared/format.dart';
 import '../../../shared/subscription_price.dart';
-import '../../../shared/widgets/alert_style.dart';
+import '../../../shared/widgets/days_badge.dart';
+import '../../../shared/widgets/tactile_scale.dart';
 
-/// "下一笔" strip at the bottom of the summary card (02 §1): 3px bar and
-/// icon in the subscription's alert colour; tap opens it.
-class NextPaymentStrip extends ConsumerWidget {
-  const NextPaymentStrip({
-    super.key,
-    required this.view,
-    required this.onTap,
-    this.compact = false,
-  });
+/// Quiet V2 "下一笔扣款" footer inside [SpendSummaryCard].
+///
+/// Separated by a `1px border.hairline` top divider with zero coloured bar
+/// or tinted banner fill. Only `<= 3 天` or overdue shows the `6px` danger dot.
+class NextPaymentStrip extends StatelessWidget {
+  const NextPaymentStrip({super.key, required this.view, required this.onTap});
 
   final SubscriptionView view;
   final VoidCallback onTap;
 
-  /// Stacked layout for the right column of the horizontal card.
-  final bool compact;
-
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  Widget build(BuildContext context) {
     final t = context.tokens;
-    final style = AlertStyle.of(view.alertLevel, t.colors);
-    final today = ref.watch(clockProvider).today();
+    final c = t.colors;
     final s = view.subscription;
     final when = formatDaysLeftShort(view.daysLeft);
-    final name = '${view.platformName} · ${view.accountLabel}';
-    final base = t.text.subhead;
-    final whenText = TextSpan(
-      children: [
-        TextSpan(
-          text: when,
-          style: TextStyle(color: style.fg, fontWeight: FontWeight.w600),
-        ),
-        TextSpan(text: ' · ${priceLabel(s)}'),
-      ],
-    );
     final label =
-        '下一笔：$name，${formatDaysLeft(view.daysLeft)}，${spokenPrice(s)}';
-    final icon = Icon(style.icon, size: 16, color: style.fg);
-    final Widget content;
-    if (compact) {
-      content = Container(
-        padding: EdgeInsets.all(t.space.s3),
-        decoration: BoxDecoration(
-          color: t.colors.bgSubtle,
-          borderRadius: BorderRadius.circular(t.radius.sm),
-          border: Border(left: BorderSide(color: style.solid, width: 3)),
-        ),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Row(
-              children: [
-                icon,
-                SizedBox(width: t.space.s1),
-                Text(
-                  '下一笔',
-                  style: t.text.footnote.copyWith(
-                    color: t.colors.textSecondary,
-                  ),
-                ),
-              ],
-            ),
-            SizedBox(height: t.space.s1),
-            Text(
-              name,
-              style: t.text.headline,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-            ),
-            Text.rich(whenText, style: base.tabular),
-            Text(
-              formatMonthDay(s.nextDueDate, today: today),
-              style: t.text.footnote.copyWith(color: t.colors.textTertiary),
-            ),
-          ],
-        ),
-      );
-    } else {
-      content = Container(
-        padding: EdgeInsets.symmetric(
-          horizontal: t.space.s4 - 3,
-          vertical: t.space.s3,
-        ),
-        decoration: BoxDecoration(
-          border: Border(
-            top: BorderSide(color: t.colors.borderDefault),
-            left: BorderSide(color: style.solid, width: 3),
+        '下一笔扣款：${view.platformName} · ${view.accountLabel}，'
+        '${formatDaysLeft(view.daysLeft)}，${spokenPrice(s)}';
+    final large = MediaQuery.textScalerOf(context).scale(10) >= 13;
+
+    final badge = DaysBadge(
+      level: view.alertLevel,
+      label: view.alertLevel == AlertLevel.muted ? '已暂停' : when,
+      daysLeft: view.daysLeft,
+    );
+
+    final leftText = Text.rich(
+      TextSpan(
+        children: [
+          TextSpan(
+            text: '下一笔扣款 · ',
+            style: TextStyle(color: c.textSecondary),
           ),
-        ),
-        child: Row(
-          children: [
-            icon,
-            SizedBox(width: t.space.s2),
-            Expanded(
-              child: MediaQuery.textScalerOf(context).scale(10) >= 13
-                  ? Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text('下一笔：$name', style: base),
-                        Text.rich(whenText, style: base.tabular),
-                      ],
-                    )
-                  : Row(
-                      children: [
-                        Expanded(
-                          child: Text(
-                            '下一笔：$name',
-                            style: base,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                          ),
-                        ),
-                        SizedBox(width: t.space.s2),
-                        Text.rich(whenText, style: base.tabular),
-                      ],
-                    ),
-            ),
-          ],
-        ),
-      );
-    }
+          TextSpan(
+            text: view.platformName,
+            style: TextStyle(color: c.textPrimary, fontWeight: FontWeight.w500),
+          ),
+          TextSpan(
+            text: ' · ${priceLabel(s)}',
+            style: TextStyle(color: c.textSecondary),
+          ),
+        ],
+      ),
+      style: t.text.footnote.copyWith(
+        fontFeatures: const [FontFeature.tabularFigures()],
+      ),
+      maxLines: large ? 2 : 1,
+      overflow: TextOverflow.ellipsis,
+    );
+
     return Semantics(
       button: true,
       label: label,
       excludeSemantics: true,
-      child: InkWell(onTap: onTap, child: content),
+      child: TactileScale(
+        pressedScale: 0.99,
+        child: InkWell(
+          onTap: onTap,
+          borderRadius: BorderRadius.circular(t.radius.xs),
+          hoverColor: c.bgHover,
+          child: Container(
+            margin: const EdgeInsets.only(top: 14),
+            padding: const EdgeInsets.only(top: 12),
+            decoration: BoxDecoration(
+              border: Border(top: BorderSide(color: c.borderHairline)),
+            ),
+            child: large
+                ? Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [leftText, const SizedBox(height: 4), badge],
+                  )
+                : Row(
+                    children: [
+                      Expanded(child: leftText),
+                      SizedBox(width: t.space.s2),
+                      badge,
+                    ],
+                  ),
+          ),
+        ),
+      ),
     );
   }
 }

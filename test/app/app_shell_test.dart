@@ -30,7 +30,10 @@ void main() {
 
   testWidgets('iOS: swipe from the left edge goes back', (tester) async {
     await pumpApp(tester, location: '/');
+    // Mobile tap expands the row inline; tapping 管理平台 opens PlatformDetailPage.
     await tester.tap(find.textContaining('· 个人').last);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('管理平台'));
     await tester.pumpAndSettle();
     expect(find.byType(HomePage), findsNothing);
     final gesture = await tester.startGesture(const Offset(5, 400));

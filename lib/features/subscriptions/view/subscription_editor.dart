@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../../app/di.dart';
 import '../../../app/routes.dart';
+import '../../../app/theme/app_motion.dart';
 import '../../../app/theme/app_tokens.dart';
 import '../../../domain/entities/platform.dart';
 import '../../../domain/entities/subscription_view.dart';
@@ -24,10 +25,10 @@ import 'subscription_saver.dart';
 
 enum _Step { platform, method, form }
 
-/// Add / edit subscription (docs/design/04 §3): platform → method → form
-/// when adding, straight to the form when editing. Hosted full-screen on
-/// phones and as a 560-wide panel on Mac. ⌘↩ saves, Esc cancels; leaving
-/// with unsaved changes asks「放弃修改？」.
+/// Add / edit subscription: platform → method → form when adding, straight to
+/// the form when editing. Steps transition via horizontal shared-axis motion
+/// (`260ms decel`). ⌘↩ saves, Esc cancels; leaving with unsaved changes asks
+/// 「放弃修改？」.
 class SubscriptionEditor extends ConsumerStatefulWidget {
   const SubscriptionEditor({
     super.key,
@@ -50,6 +51,7 @@ class _SubscriptionEditorState extends ConsumerState<SubscriptionEditor> {
   late _Step _step = widget.subscriptionId != null || widget.platformId != null
       ? _Step.form
       : _Step.platform;
+  int _stepDirection = 1;
   String? _platformId;
   SubscriptionFormModel? _model;
   Map<FormFieldId, String> _errors = const {};
@@ -64,6 +66,11 @@ class _SubscriptionEditorState extends ConsumerState<SubscriptionEditor> {
   void initState() {
     super.initState();
     _platformId = widget.platformId;
+  }
+
+  void _setStep(_Step next) {
+    _stepDirection = next.index >= _step.index ? 1 : -1;
+    _step = next;
   }
 
   SubscriptionView? _editing(List<SubscriptionView>? views) => views
@@ -108,7 +115,9 @@ class _SubscriptionEditorState extends ConsumerState<SubscriptionEditor> {
       _dirty = true;
       _model = null;
       _accountDefaulted = false;
-      _step = p.supportsWebReader && !_methodShown ? _Step.method : _Step.form;
+      _setStep(
+        p.supportsWebReader && !_methodShown ? _Step.method : _Step.form,
+      );
     });
   }
 
@@ -160,6 +169,7 @@ class _SubscriptionEditorState extends ConsumerState<SubscriptionEditor> {
   @override
   Widget build(BuildContext context) {
     final t = context.tokens;
+    final reduced = AppMotionV2.isReduced(context);
     final views = ref.watch(homeSubscriptionsProvider).value;
     final platforms = ref.watch(platformsProvider).value;
     if (_step == _Step.form) _ensureModel(views);
@@ -182,7 +192,7 @@ class _SubscriptionEditorState extends ConsumerState<SubscriptionEditor> {
         onRead: () => _close(ReadFlowRequest(platform.id)),
         onManual: () => setState(() {
           _methodShown = true;
-          _step = _Step.form;
+          _setStep(_Step.form);
         }),
       );
     } else if (_isEdit && views != null && _editing(views) == null) {
@@ -221,7 +231,7 @@ class _SubscriptionEditorState extends ConsumerState<SubscriptionEditor> {
             onChanged: () => setState(() => _dirty = true),
             onChangePlatform: _isEdit
                 ? null
-                : () => setState(() => _step = _Step.platform),
+                : () => setState(() => _setStep(_Step.platform)),
           ),
           if (_isEdit)
             AppButton(
@@ -244,6 +254,8 @@ class _SubscriptionEditorState extends ConsumerState<SubscriptionEditor> {
         ],
       );
     }
+
+    final currentKey = ValueKey(_step);
 
     return CallbackShortcuts(
       bindings: {
@@ -283,8 +295,33 @@ class _SubscriptionEditorState extends ConsumerState<SubscriptionEditor> {
                     t.space.s6 + MediaQuery.paddingOf(context).bottom,
                   ),
                   child: AnimatedSwitcher(
-                    duration: t.motion.base,
-                    child: KeyedSubtree(key: ValueKey(_step), child: body),
+                    duration: reduced ? AppMotionV2.reduced : AppMotionV2.step,
+                    switchInCurve: AppMotionV2.decel,
+                    switchOutCurve: AppMotionV2.exit,
+                    transitionBuilder: (child, animation) {
+                      if (reduced) {
+                        return FadeTransition(opacity: animation, child: child);
+                      }
+                      final isIncoming = child.key == currentKey;
+                      final dxStart = isIncoming
+                          ? 24.0 * _stepDirection
+                          : -20.0 * _stepDirection;
+                      return FadeTransition(
+                        opacity: animation,
+                        child: AnimatedBuilder(
+                          animation: animation,
+                          child: child,
+                          builder: (context, cWidget) => Transform.translate(
+                            offset: Offset(
+                              (1.0 - animation.value) * dxStart,
+                              0,
+                            ),
+                            child: cWidget,
+                          ),
+                        ),
+                      );
+                    },
+                    child: KeyedSubtree(key: currentKey, child: body),
                   ),
                 ),
               ),

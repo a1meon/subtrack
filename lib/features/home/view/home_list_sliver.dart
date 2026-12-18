@@ -3,10 +3,12 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../../app/theme/app_tokens.dart';
 import '../../../domain/entities/subscription_view.dart';
+import '../../../domain/services/cost_summary.dart';
 import '../../../shared/widgets/app_button.dart';
-import '../../../shared/widgets/app_segmented.dart';
 import '../../../shared/widgets/empty_state.dart';
 import '../../../shared/widgets/skeleton.dart';
+import '../../../shared/widgets/spring_segmented_control.dart';
+import '../home_category_filter.dart';
 import '../home_controller.dart';
 import '../home_scope.dart';
 import '../home_sections.dart';
@@ -21,16 +23,20 @@ class HomeActions {
     required this.editSubscription,
     required this.openPlatform,
     required this.addSubscription,
+    this.openNext,
   });
 
   final void Function(SubscriptionView view) openSubscription;
   final void Function(SubscriptionView view) editSubscription;
   final void Function(String platformId) openPlatform;
   final VoidCallback addSubscription;
+
+  /// Optional override when tapping the summary card's next-payment footer.
+  final void Function(SubscriptionView view)? openNext;
 }
 
-/// Home content as a sliver: banners, summary card, filter, groups and
-/// footer, plus loading / empty / error states (docs/design/04 §1).
+/// Home content as a sliver: banners, summary card, 5-category spring rail,
+/// staggered groups and footer, plus loading / empty / error states.
 class HomeListSliver extends ConsumerWidget {
   const HomeListSliver({
     super.key,
@@ -48,6 +54,7 @@ class HomeListSliver extends ConsumerWidget {
     final t = context.tokens;
     final subscriptions = ref.watch(homeSubscriptionsProvider);
     final scope = ref.watch(homeScopeStateProvider);
+    final category = ref.watch(homeCategoryProvider);
     final query = ref.watch(homeSearchProvider);
 
     final List<Widget> children;
@@ -66,7 +73,7 @@ class HomeListSliver extends ConsumerWidget {
           ),
         ];
       case AsyncValue(:final value?):
-        children = _content(context, ref, value, scope, query);
+        children = _content(context, ref, value, scope, category, query);
       default:
         children = [SkeletonList(showSummary: showSummary)];
     }
@@ -78,6 +85,7 @@ class HomeListSliver extends ConsumerWidget {
     WidgetRef ref,
     List<SubscriptionView> all,
     HomeScope scope,
+    UiCategoryFilter category,
     String query,
   ) {
     final t = context.tokens;
@@ -101,40 +109,70 @@ class HomeListSliver extends ConsumerWidget {
         ),
       ];
     }
+
     final views = all.where((v) => matchesQuery(v, query)).toList();
-    final summary = buildSpendSummary(
-      ref.watch(homeMonthlyTotalsProvider).value ?? const [],
-      all,
-    );
     final filter = scope is HomeScopeFilter ? scope.filter : null;
+    final activeCategory = filter != null ? category : UiCategoryFilter.all;
+
+    // Summary card dynamically follows the selected category.
+    final summaryViews = activeCategory == UiCategoryFilter.all
+        ? all
+        : all.where(activeCategory.matchesView).toList();
+    final summaryTotals = activeCategory == UiCategoryFilter.all
+        ? (ref.watch(homeMonthlyTotalsProvider).value ??
+              summarizeMonthly(all.map((v) => v.subscription)))
+        : summarizeMonthly(summaryViews.map((v) => v.subscription));
+    final summary = buildSpendSummary(summaryTotals, summaryViews);
+
+    int countFor(UiCategoryFilter cat) =>
+        cat == UiCategoryFilter.all
+            ? views.length
+            : views.where(cat.matchesView).length;
+
     return [
       HomeBanners(views: all, onOpenPlatform: actions.openPlatform),
       if (showSummary) ...[
         SpendSummaryCard(
           summary: summary,
+          category: activeCategory,
           onOpenNext: () {
             final next = summary.next;
-            if (next != null) actions.openSubscription(next);
+            if (next == null) return;
+            if (actions.openNext != null) {
+              actions.openNext!(next);
+            } else {
+              actions.openSubscription(next);
+            }
           },
         ),
         SizedBox(height: t.space.s4),
       ],
       if (showFilter && filter != null) ...[
-        AppSegmented<HomeFilter>(
-          semanticLabel: '筛选',
-          segments: const [
-            (HomeFilter.all, '全部'),
-            (HomeFilter.upcoming, '即将到期'),
-            (HomeFilter.byPlatform, '按平台'),
+        SlidingCategoryBar<UiCategoryFilter>(
+          semanticLabel: '分类筛选',
+          items: [
+            for (final cat in UiCategoryFilter.values)
+              SpringSegmentItem<UiCategoryFilter>(
+                value: cat,
+                label: cat.label,
+                count: countFor(cat),
+              ),
           ],
-          selected: filter,
-          onChanged: (f) => ref
-              .read(homeScopeStateProvider.notifier)
-              .set(HomeScope.filter(f)),
+          selected: category,
+          onChanged: (nextCategory) {
+            ref.read(homeCategoryProvider.notifier).set(nextCategory);
+            ref.read(expandedSubscriptionProvider.notifier).expand(null);
+          },
         ),
         SizedBox(height: t.space.s4),
       ],
-      HomeGroups(views: views, scope: scope, actions: actions),
+      HomeGroups(
+        views: views,
+        scope: scope,
+        category: activeCategory,
+        query: query,
+        actions: actions,
+      ),
     ];
   }
 }

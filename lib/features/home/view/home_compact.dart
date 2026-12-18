@@ -5,8 +5,10 @@ import 'package:material_ui/material_ui.dart';
 import '../../../app/routes.dart';
 import '../../../app/theme/app_tokens.dart';
 import '../../../data/repositories/sync_state.dart';
+import '../../../shared/widgets/tactile_scale.dart';
 import '../../../shared/widgets/toast.dart';
 import '../../subscriptions/view/open_subscription_editor.dart';
+import '../home_category_filter.dart';
 import '../home_controller.dart';
 import 'home_list_sliver.dart';
 import 'sync_status_text.dart';
@@ -61,6 +63,9 @@ class _HomeCompactState extends ConsumerState<HomeCompact> {
     final actions = HomeActions(
       openSubscription: (v) =>
           context.push(Routes.platform(v.platform.id, accountId: v.account.id)),
+      openNext: (v) => ref
+          .read(expandedSubscriptionProvider.notifier)
+          .expand(v.subscription.id),
       editSubscription: (v) =>
           openSubscriptionEditor(context, subscriptionId: v.subscription.id),
       openPlatform: (id) => context.push(Routes.platform(id)),
@@ -76,10 +81,12 @@ class _HomeCompactState extends ConsumerState<HomeCompact> {
           slivers: [
             SliverAppBar(
               pinned: true,
-              leading: IconButton(
-                tooltip: '设置',
-                icon: const Icon(Icons.settings_outlined),
-                onPressed: () => context.push(Routes.settings),
+              leading: TactileScale(
+                child: IconButton(
+                  tooltip: '设置',
+                  icon: const Icon(Icons.settings_outlined),
+                  onPressed: () => context.push(Routes.settings),
+                ),
               ),
               title: AnimatedOpacity(
                 opacity: _collapsed ? 1 : 0,
@@ -87,10 +94,12 @@ class _HomeCompactState extends ConsumerState<HomeCompact> {
                 child: const Text('订阅'),
               ),
               actions: [
-                IconButton(
-                  tooltip: '添加订阅',
-                  icon: const Icon(Icons.add_rounded, size: 26),
-                  onPressed: () => openSubscriptionEditor(context),
+                TactileScale(
+                  child: IconButton(
+                    tooltip: '添加订阅',
+                    icon: const Icon(Icons.add_rounded, size: 26),
+                    onPressed: () => openSubscriptionEditor(context),
+                  ),
                 ),
                 SizedBox(width: t.space.s1),
               ],

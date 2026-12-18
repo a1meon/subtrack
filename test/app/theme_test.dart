@@ -12,7 +12,7 @@ double _contrast(Color a, Color b) {
 }
 
 void main() {
-  test('light and dark themes carry tokens from tokens.json', () {
+  test('Obsidian dark and Porcelain light themes carry V2 tokens', () {
     final light = buildAppTheme(
       Brightness.light,
       platform: TargetPlatform.iOS,
@@ -21,13 +21,30 @@ void main() {
       Brightness.dark,
       platform: TargetPlatform.iOS,
     ).extension<AppTokens>()!;
-    expect(light.colors.accent, const Color(0xFF4F46E5));
-    expect(dark.colors.accent, const Color(0xFF8B8CF8));
-    expect(dark.elevation.card, isEmpty, reason: 'no shadows in dark mode');
+
+    expect(dark.colors.bgCanvas, const Color(0xFF09090B));
+    expect(dark.colors.bgSurface, const Color(0xFF111114));
+    expect(dark.colors.accent, const Color(0xFFFAFAFA));
+    expect(dark.colors.textOnAccent, const Color(0xFF09090B));
+    expect(dark.colors.dangerDot, const Color(0xFFFF6166));
+    expect(
+      dark.elevation.card,
+      isEmpty,
+      reason: 'Obsidian dark cards rely on 1px hairline + specular rim, not drop shadows',
+    );
+
+    expect(light.colors.bgCanvas, const Color(0xFFFAFAFA));
+    expect(light.colors.bgSurface, const Color(0xFFFFFFFF));
+    expect(light.colors.accent, const Color(0xFF18181B));
+    expect(light.colors.textOnAccent, const Color(0xFFFFFFFF));
+    expect(light.colors.dangerDot, const Color(0xFFE5484D));
+    expect(light.elevation.card, isNotEmpty);
+
+    expect(light.radius.iconRatio, 0.26);
     expect(light.layout.breakpointExpanded, 1024);
   });
 
-  test('type scale: mobile body 17, Mac body 13', () {
+  test('type scale: mobile body 17, Mac body 13, display w600 tabular', () {
     final mobile = buildAppTheme(
       Brightness.light,
       platform: TargetPlatform.iOS,
@@ -38,7 +55,12 @@ void main() {
     ).extension<AppTokens>()!;
     expect(mobile.text.body.fontSize, 17);
     expect(mac.text.body.fontSize, 13);
-    expect(mac.text.display.fontWeight, FontWeight.w700);
+    expect(mac.text.display.fontWeight, FontWeight.w600);
+    expect(mac.text.display.letterSpacing, lessThan(0));
+    expect(
+      mac.text.display.fontFeatures,
+      contains(const FontFeature.tabularFigures()),
+    );
     expect(mac.controlHeight, 28);
     expect(mobile.controlHeight, 44);
   });
