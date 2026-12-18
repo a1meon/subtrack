@@ -291,14 +291,11 @@ void main() {
           findsOneWidget,
         );
 
-        await tester.tap(
-          find.byKey(const ValueKey('update_open_installer_btn')),
-        );
-        await tester.pumpAndSettle();
-        expect(updater.installerOpened, isTrue);
-
+        // 退出并安装 alone must mount the installer before quitting.
+        expect(updater.installerOpened, isFalse);
         await tester.tap(find.byKey(const ValueKey('update_quit_install_btn')));
         await tester.pumpAndSettle();
+        expect(updater.installerOpened, isTrue);
         expect(updater.quitRequested, isTrue);
       },
     );
@@ -368,6 +365,92 @@ void main() {
           findsNothing,
         );
         expect(find.textContaining('当前版本过旧'), findsOneWidget);
+      },
+    );
+
+    test('releasePageUrl maps every mirror asset to its release page', () {
+      for (final base in [
+        'https://cnb.cool/a1meon/subtrack-releases/-/releases',
+        'https://gitee.com/a1meon/subtrack-releases/releases',
+        'https://github.com/a1meon/subtrack-releases/releases',
+      ]) {
+        expect(
+          releasePageUrl(Uri.parse('$base/download/v1.2.0/SubTrack.dmg')),
+          Uri.parse('$base/tag/v1.2.0'),
+        );
+      }
+      expect(releasePageUrl(Uri.parse('https://example.com/a.dmg')), isNull);
+    });
+
+    testWidgets(
+      'iOS never offers mirror links; checksum failure offers a retry',
+      (tester) async {
+        final release = AppUpdateRelease(
+          version: '0.3.0',
+          buildNumber: 3,
+          releaseNotes: '',
+          source: UpdateSource.cnb,
+          filename: 'SubTrack.dmg',
+          sha256: 'a' * 64,
+          downloadUrls: {
+            UpdateSource.cnb: Uri.parse(
+              'https://cnb.cool/a1meon/subtrack-releases/-/releases/download/v0.3.0/SubTrack.dmg',
+            ),
+          },
+        );
+        final updater = InMemoryMultiSourceUpdater(
+          clock: FixedClock(testNow),
+          stepLatency: Duration.zero,
+        );
+        addTearDown(updater.dispose);
+
+        Future<void> pump(AppUpdateState state, {required bool macOS}) =>
+            pumpWidgetInApp(
+              tester,
+              overrides: [
+                multiSourceUpdaterProvider.overrideWithValue(updater),
+                appUpdateStateProvider.overrideWith(
+                  (ref) => Stream.value(state),
+                ),
+              ],
+              child: Scaffold(
+                body: AppUpdateDialog(key: UniqueKey(), isMacOSOverride: macOS),
+              ),
+            );
+
+        await pump(
+          AppUpdateState.available(
+            release: release,
+            currentVersion: '0.1.0',
+            checkedAt: testNow,
+          ),
+          macOS: false,
+        );
+        expect(
+          find.byKey(const ValueKey('update_open_external_btn')),
+          findsNothing,
+        );
+        expect(find.byKey(const ValueKey('update_download_btn')), findsNothing);
+        expect(
+          find.byKey(const ValueKey('update_no_link_hint')),
+          findsOneWidget,
+        );
+
+        await tester.pumpWidget(const SizedBox());
+        await pump(
+          AppUpdateState.error(
+            kind: AppUpdateErrorKind.hashMismatch,
+            message: '安装包 SHA-256 校验失败，已自动删除异常文件',
+            release: release,
+          ),
+          macOS: true,
+        );
+        expect(find.textContaining('SHA-256 校验失败'), findsOneWidget);
+        expect(find.byKey(const ValueKey('update_retry_btn')), findsOneWidget);
+        expect(
+          find.byKey(const ValueKey('update_open_installer_btn')),
+          findsNothing,
+        );
       },
     );
   });

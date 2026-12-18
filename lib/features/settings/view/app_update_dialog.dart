@@ -34,6 +34,21 @@ String describeAppUpdateState(AppUpdateState state) => switch (state) {
   AppUpdateError(:final message) => message.isEmpty ? '检查更新失败' : message,
 };
 
+/// Release page for a mirror download URL: all three mirrors serve
+/// `…/releases/download/<tag>/<file>` and `…/releases/tag/<tag>`.
+Uri? releasePageUrl(Uri asset) {
+  final segments = asset.pathSegments;
+  final i = segments.lastIndexOf('download');
+  if (i < 1 || segments[i - 1] != 'releases' || i + 2 >= segments.length) {
+    return null;
+  }
+  return Uri(
+    scheme: asset.scheme,
+    host: asset.host,
+    pathSegments: [...segments.take(i), 'tag', segments[i + 1]],
+  );
+}
+
 /// Opens the frosted-glass [AppUpdateDialog] bound to [appUpdateStateProvider].
 Future<void> showAppUpdateDialog(
   BuildContext context, {
@@ -102,14 +117,18 @@ class _AppUpdateDialogState extends ConsumerState<AppUpdateDialog> {
       widget.isMacOSOverride ??
       (Theme.of(context).platform == TargetPlatform.macOS);
 
-  Uri? _externalUrlFor(AppUpdateRelease release) {
-    if (release.externalUpdateUrl != null) return release.externalUpdateUrl;
-    return release.downloadUrls[release.source] ??
+  /// macOS: the release page of the mirror the manifest came from. iOS: only
+  /// TestFlight / App Store (§11.2), null when the manifest has neither.
+  Uri? _externalUrlFor(BuildContext context, AppUpdateRelease release) {
+    if (!_isMacOS(context)) return release.externalUpdateUrl;
+    final asset =
+        release.downloadUrls[release.source] ??
         release.downloadUrls.values.firstOrNull;
+    return asset == null ? null : releasePageUrl(asset);
   }
 
   Future<void> _openExternal(AppUpdateRelease release) async {
-    final url = _externalUrlFor(release);
+    final url = _externalUrlFor(context, release);
     if (url == null) {
       showToast(context, '暂无可用的外部更新链接');
       return;
@@ -147,8 +166,19 @@ class _AppUpdateDialogState extends ConsumerState<AppUpdateDialog> {
     }
   }
 
-  Future<void> _quitForInstall() async {
-    await ref.read(multiSourceUpdaterProvider).quitForInstall();
+  /// Mounts the verified installer first: quitting alone would leave the user
+  /// with nothing to install.
+  Future<void> _quitForInstall(String filePath) async {
+    if (_openingInstaller) return;
+    setState(() => _openingInstaller = true);
+    final updater = ref.read(multiSourceUpdaterProvider);
+    final ok = await updater.openInstaller(filePath);
+    if (ok) {
+      await updater.quitForInstall();
+    } else if (mounted) {
+      showToast(context, '打开安装包失败，请重试');
+    }
+    if (mounted) setState(() => _openingInstaller = false);
   }
 
   @override
@@ -379,7 +409,9 @@ class _AppUpdateDialogState extends ConsumerState<AppUpdateDialog> {
                 key: const ValueKey('update_quit_install_btn'),
                 label: '退出并安装',
                 variant: AppButtonVariant.tinted,
-                onPressed: _quitForInstall,
+                onPressed: _openingInstaller
+                    ? null
+                    : () => _quitForInstall(filePath),
               ),
               AppButton.primary(
                 key: const ValueKey('update_open_installer_btn'),
@@ -477,9 +509,9 @@ class _AppUpdateDialogState extends ConsumerState<AppUpdateDialog> {
     final t = context.tokens;
     final updater = ref.read(multiSourceUpdaterProvider);
     final canDownload = _isMacOS(context) && release.hasDownloadableArtifact;
-    final externalUrl = _externalUrlFor(release);
+    final externalUrl = _externalUrlFor(context, release);
 
-    return Wrap(
+    final actions = Wrap(
       alignment: WrapAlignment.end,
       spacing: t.space.s2,
       runSpacing: t.space.s2,
@@ -505,14 +537,31 @@ class _AppUpdateDialogState extends ConsumerState<AppUpdateDialog> {
             label: '立即下载更新',
             onPressed: () => updater.downloadUpdate(release),
           )
-        else
+        else if (externalUrl != null)
           AppButton.primary(
             key: const ValueKey('update_open_external_btn'),
-            label: release.testflightUrl != null
-                ? '前往 TestFlight 更新'
-                : (release.appStoreUrl != null ? '前往 App Store 更新' : '前往发布页下载'),
+            label: switch (externalUrl.host) {
+              'testflight.apple.com' => '前往 TestFlight 更新',
+              'apps.apple.com' => '前往 App Store 更新',
+              _ => '前往发布页下载',
+            },
             onPressed: () => _openExternal(release),
           ),
+      ],
+    );
+    if (canDownload || externalUrl != null) return actions;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Text(
+          _isMacOS(context)
+              ? '这个版本暂时没有适用于这台 Mac 的安装包，请稍后再检查。'
+              : '这个版本还没有提供更新链接，请稍后在 TestFlight 或 App Store 中查看。',
+          key: const ValueKey('update_no_link_hint'),
+          style: t.text.callout.copyWith(color: t.colors.textSecondary),
+        ),
+        SizedBox(height: t.space.s3),
+        actions,
       ],
     );
   }
