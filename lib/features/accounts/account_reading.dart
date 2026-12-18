@@ -10,6 +10,7 @@ import '../../domain/entities/read_status.dart';
 import '../../domain/value_objects/local_date.dart';
 import '../../domain/value_objects/money.dart';
 import '../../shared/format.dart';
+import '../../shared/quota_format.dart';
 import '../../shared/widgets/toast.dart';
 import '../reader/open_read_flow.dart';
 
@@ -25,6 +26,7 @@ Future<List<FieldConflict>> readAccount(
   Account account,
 ) async {
   final reader = ref.read(readerServiceProvider);
+  final directChannel = directSecretChannelFor(platform);
   final ReadResult result;
   try {
     result = await reader.refresh(account.id);
@@ -44,9 +46,19 @@ Future<List<FieldConflict>> readAccount(
       }
       return conflicts;
     case ReadNeedsLogin():
-      showToast(context, '${account.label} 需要重新登录');
+      showToast(
+        context,
+        directChannel == null
+            ? '${account.label} 需要重新登录'
+            : '${account.label} 的${readChannelLabel(directChannel)}已失效，请重新配置',
+      );
     case ReadRuleError():
-      showToast(context, '${platform.name} 页面有变化，暂时无法自动读取。可以手动填写。');
+      showToast(
+        context,
+        directChannel == null
+            ? '${platform.name} 页面有变化，暂时无法自动读取。可以手动填写。'
+            : '读取失败，请检查网络，或确认${readChannelLabel(directChannel)}是否正确',
+      );
     case ReadNoSubscription():
       showToast(context, '${account.label} 目前没有付费订阅');
     case ReadUnsupported():

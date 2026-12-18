@@ -1,6 +1,7 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:subtrack/app/di.dart';
+import 'package:subtrack/data/repositories/direct_secret_vault.dart';
 import 'package:subtrack/data/repositories/in_memory/in_memory_direct_secret_vault.dart';
 import 'package:subtrack/domain/entities/account.dart';
 import 'package:subtrack/domain/entities/plan_preset.dart';
@@ -17,6 +18,24 @@ import 'package:subtrack/features/subscriptions/view/subscription_form.dart';
 import 'package:subtrack/shared/quota_format.dart';
 
 import '../../helpers/pump_app.dart';
+
+class _FlakyVault extends InMemoryDirectSecretVault {
+  bool failing = true;
+
+  @override
+  Future<void> writeSecret({
+    required String accountId,
+    required String channel,
+    required String secret,
+  }) async {
+    if (failing) throw const DirectSecretVaultUnavailableException();
+    await super.writeSecret(
+      accountId: accountId,
+      channel: channel,
+      secret: secret,
+    );
+  }
+}
 
 void main() {
   const bilibiliPlatform = Platform(
@@ -60,6 +79,33 @@ void main() {
       expect(m.currency, 'CNY');
       expect(m.priceMinor, 14800);
       expect(m.preset, CyclePreset.year);
+    });
+
+    test('switching presets undoes what the previous preset turned on', () {
+      const gift = PlanPreset(
+        planName: '88VIP 附赠',
+        priceMinor: 0,
+        currency: 'CNY',
+      );
+      const pack = PlanPreset(planName: '不限时流量包');
+      const paid = PlanPreset(
+        planName: '月付',
+        priceMinor: 2800,
+        currency: 'CNY',
+      );
+      final m = SubscriptionFormModel(today: testToday)..applyPlanPreset(gift);
+      expect(m.isBundled, isTrue);
+      m.applyPlanPreset(pack);
+      expect((m.isBundled, m.noExpiry, m.priceText), (false, true, ''));
+      m.applyPlanPreset(paid);
+      expect((m.isBundled, m.noExpiry, m.autoRenew), (false, false, true));
+      expect(m.priceMinor, 2800);
+
+      // A switch the user turned on stays on.
+      m
+        ..isBundled = true
+        ..applyPlanPreset(paid);
+      expect(m.isBundled, isTrue);
     });
 
     test('round-trips isBundled, noExpiry and quota fields via toDraft & fromSubscription', () {
@@ -281,6 +327,46 @@ void main() {
           ),
           rawSubUrl,
         );
+      },
+    );
+
+    testWidgets(
+      'unavailable Keychain: shows why, and retry reuses the account',
+      (tester) async {
+        final vault = _FlakyVault();
+        final container = await pumpWidgetInApp(
+          tester,
+          overrides: [directSecretVaultProvider.overrideWithValue(vault)],
+          child: Scaffold(
+            body: Builder(
+              builder: (context) => ElevatedButton(
+                onPressed: () =>
+                    openDirectSecretDialog(context, platform: vpnPlatform),
+                child: const Text('打开配置'),
+              ),
+            ),
+          ),
+        );
+        await tester.tap(find.text('打开配置'));
+        await tester.pumpAndSettle();
+        await tester.enterText(
+          find.byKey(const ValueKey('direct_secret_value_input')),
+          'https://sub.example.com/s?token=SECRET999',
+        );
+        final save = find.byKey(const ValueKey('direct_secret_save_button'));
+        await tester.tap(save);
+        await tester.pumpAndSettle();
+        expect(find.textContaining('本机钥匙串当前不可用'), findsOneWidget);
+
+        vault.failing = false;
+        await tester.tap(save);
+        await tester.pumpAndSettle();
+        expect(save, findsNothing);
+        final accounts = container
+            .read(inMemoryStoreProvider)
+            .accounts
+            .where((a) => a.platformId == vpnPlatform.id);
+        expect(accounts, hasLength(1));
       },
     );
   });

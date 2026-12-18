@@ -148,16 +148,39 @@ class SubscriptionFormModel {
     }
   }
 
-  /// Applies an L3 [PlanPreset] chip in one tap.
+  /// Switches the last preset turned on; the next preset turns them off again.
+  bool _bundledByPreset = false;
+  bool _noExpiryByPreset = false;
+
+  /// Applies an L3 [PlanPreset] chip in one tap. A 0-cost preset is a bundled
+  /// benefit; an unpriced traffic pack or prepaid balance has no expiry.
   void applyPlanPreset(PlanPreset p) {
+    if (_bundledByPreset) {
+      isBundled = false;
+      bundledWith = '';
+      _bundledByPreset = false;
+    }
+    if (_noExpiryByPreset) {
+      noExpiry = false;
+      autoRenew = true;
+      _noExpiryByPreset = false;
+    }
     planName = p.planName;
     final minor = p.priceMinor;
     final cur = p.currency;
     if (minor != null && cur != null) {
       currency = cur;
       priceText = minorToInput(minor, cur);
-      if (minor == 0) {
+      if (minor == 0 && !isBundled) {
         isBundled = true;
+        _bundledByPreset = true;
+      }
+    } else {
+      priceText = '';
+      if (!noExpiry && RegExp('不限时|余额').hasMatch(p.planName)) {
+        noExpiry = true;
+        autoRenew = false;
+        _noExpiryByPreset = true;
       }
     }
     _applyCycle(p.cycle);

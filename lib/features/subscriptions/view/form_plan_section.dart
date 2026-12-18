@@ -83,6 +83,7 @@ class _FormPlanSectionState extends State<FormPlanSection> {
       m.applyPlanPreset(preset);
       _plan.text = m.planName;
       _price.text = m.priceText;
+      _bundledWith.text = m.bundledWith;
     });
   }
 

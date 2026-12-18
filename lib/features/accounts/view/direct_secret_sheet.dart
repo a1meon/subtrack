@@ -6,6 +6,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../../app/di.dart';
 import '../../../app/theme/app_motion.dart';
 import '../../../app/theme/app_tokens.dart';
+import '../../../data/repositories/direct_secret_vault.dart';
 import '../../../domain/entities/account.dart';
 import '../../../domain/entities/platform.dart';
 import '../../../domain/entities/read_channel.dart';
@@ -87,6 +88,10 @@ class _DirectSecretDialogState extends ConsumerState<_DirectSecretDialog> {
   String? _maskedExisting;
   String? _error;
 
+  /// The account to write to. Kept after a failed save so a retry reuses the
+  /// account it already created.
+  late String? _accountId = widget.account?.id;
+
   @override
   void initState() {
     super.initState();
@@ -142,7 +147,7 @@ class _DirectSecretDialogState extends ConsumerState<_DirectSecretDialog> {
       return;
     }
 
-    String? accountId = widget.account?.id;
+    var accountId = _accountId;
     if (accountId == null) {
       final label = _labelCtrl.text.trim();
       final siblings =
@@ -170,6 +175,7 @@ class _DirectSecretDialogState extends ConsumerState<_DirectSecretDialog> {
             );
         if (!mounted) return;
         accountId = created.id;
+        _accountId = accountId;
       }
 
       await ref
@@ -182,34 +188,51 @@ class _DirectSecretDialogState extends ConsumerState<_DirectSecretDialog> {
       if (!mounted) return;
 
       if (refreshNow) {
-        final reader = ref.read(readerServiceProvider);
-        final result = await reader.refresh(accountId);
+        final message = await _readAfterSave(accountId);
         if (!mounted) return;
-        switch (result) {
-          case ReadOk(:final snapshot):
-            await reader.applySnapshot(accountId, snapshot);
-            if (!mounted) return;
-            showToast(context, '已保存凭据并刷新 ${widget.platform.name}');
-          case ReadNeedsLogin():
-            showToast(context, '凭据已保存，但认证未通过，请检查链接或 Key');
-          case ReadRuleError():
-            showToast(context, '凭据已保存，本次读取失败，可稍后重试');
-          case ReadNoSubscription():
-            showToast(context, '凭据已保存，当前未读取到有效套餐');
-          case ReadUnsupported():
-            showToast(context, '凭据已保存');
-        }
+        showToast(context, message);
       } else {
         showToast(context, '已保存到本机钥匙串');
       }
 
       if (mounted) Navigator.of(context).pop(true);
+    } on DirectSecretVaultUnavailableException catch (e) {
+      _fail(e.message);
+    } on ArgumentError catch (e) {
+      _fail(e.name == 'label' ? '这个平台已有同名账号，请换一个备注' : '保存失败，请检查输入后重试');
     } on Object catch (_) {
-      if (!mounted) return;
-      setState(() {
-        _saving = false;
-        _error = '保存失败，请检查输入后重试';
-      });
+      _fail('保存失败，请检查输入后重试');
+    }
+  }
+
+  void _fail(String message) {
+    if (!mounted) return;
+    setState(() {
+      _saving = false;
+      _error = message;
+    });
+  }
+
+  /// Reads once with the secret just saved; a failure here must not look like
+  /// a failed save. Returns the toast text.
+  Future<String> _readAfterSave(String accountId) async {
+    final reader = ref.read(readerServiceProvider);
+    try {
+      switch (await reader.refresh(accountId)) {
+        case ReadOk(:final snapshot):
+          await reader.applySnapshot(accountId, snapshot);
+          return '已保存凭据并刷新 ${widget.platform.name}';
+        case ReadNeedsLogin():
+          return '凭据已保存，但认证未通过，请检查链接或 Key';
+        case ReadRuleError():
+          return '凭据已保存，本次读取失败，可稍后重试';
+        case ReadNoSubscription():
+          return '凭据已保存，当前未读取到有效套餐';
+        case ReadUnsupported():
+          return '凭据已保存';
+      }
+    } on Object {
+      return '凭据已保存，本次读取失败，可稍后重试';
     }
   }
 

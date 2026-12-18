@@ -67,7 +67,7 @@ class FormDateSection extends ConsumerWidget {
                 value: m.noExpiry,
                 onChanged: (v) {
                   m.noExpiry = v;
-                  if (v) m.autoRenew = false;
+                  m.autoRenew = !v;
                   onChanged();
                 },
               ),
