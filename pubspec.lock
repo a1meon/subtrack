@@ -1166,6 +1166,13 @@ packages:
       url: "https://pub.flutter-io.cn"
     source: hosted
     version: "1.4.0"
+  updater_platform:
+    dependency: "direct main"
+    description:
+      path: "plugins/updater_platform"
+      relative: true
+    source: path
+    version: "0.0.1"
   url_launcher:
     dependency: transitive
     description:
