@@ -36,7 +36,7 @@ class FormDateSection extends ConsumerWidget {
       confirmText: '确定',
       initialEntryMode: DatePickerEntryMode.calendarOnly,
     );
-    if (picked == null) return;
+    if (picked == null || !context.mounted) return;
     final d = LocalDate.fromDateTime(picked);
     if (m.dateMode == DateMode.start) {
       m.startDate = d;

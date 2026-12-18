@@ -101,16 +101,17 @@ class AccountMenuButton extends ConsumerWidget {
       destructive: true,
     );
     if (!ok || !context.mounted) return;
+    // Read both up front: logout must run even if the card is gone meanwhile.
+    final vault = ref.read(directSecretVaultProvider);
+    final reader = ref.read(readerServiceProvider);
     try {
       if (directChannel != null) {
-        await ref
-            .read(directSecretVaultProvider)
-            .deleteSecret(
-              accountId: account.id,
-              channel: directChannel.wireValue,
-            );
+        await vault.deleteSecret(
+          accountId: account.id,
+          channel: directChannel.wireValue,
+        );
       }
-      await ref.read(readerServiceProvider).logout(account.id);
+      await reader.logout(account.id);
       if (context.mounted) {
         showToast(context, isDirect ? '已清除本机凭据' : '已清除本机登录');
       }

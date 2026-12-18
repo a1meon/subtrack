@@ -45,6 +45,8 @@ Future<bool> confirmAndDeleteSubscription(
   WidgetRef ref,
   SubscriptionView view,
 ) async {
+  // Read before the dialog: a confirmed delete runs even if the row is gone.
+  final repo = ref.read(subscriptionRepositoryProvider);
   final ok = await showConfirmDialog(
     context,
     title: '删除 ${view.platformName} · ${view.accountLabel} 的订阅？',
@@ -54,7 +56,7 @@ Future<bool> confirmAndDeleteSubscription(
   );
   if (!ok) return false;
   try {
-    await ref.read(subscriptionRepositoryProvider).delete(view.subscription.id);
+    await repo.delete(view.subscription.id);
   } on Object catch (_) {
     if (context.mounted) showToast(context, '删除失败，请重试');
     return false;

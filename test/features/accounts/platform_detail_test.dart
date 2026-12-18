@@ -1,16 +1,23 @@
+import 'dart:async';
+
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:subtrack/app/di.dart';
+import 'package:subtrack/app/theme/app_theme.dart';
+import 'package:subtrack/data/repositories/in_memory/in_memory_direct_secret_vault.dart';
 import 'package:subtrack/data/repositories/in_memory/in_memory_reader_service.dart';
 import 'package:subtrack/domain/entities/account.dart';
 import 'package:subtrack/domain/entities/platform.dart';
 import 'package:subtrack/domain/entities/platform_category.dart';
+import 'package:subtrack/domain/entities/read_channel.dart';
 import 'package:subtrack/domain/entities/read_status.dart';
 import 'package:subtrack/domain/value_objects/local_date.dart';
 import 'package:subtrack/domain/value_objects/money.dart';
 import 'package:subtrack/features/accounts/account_reading.dart';
 import 'package:subtrack/features/accounts/view/account_card.dart';
+import 'package:subtrack/features/subscriptions/subscription_actions.dart';
 import 'package:subtrack/shared/widgets/platform_avatar.dart';
 
 import '../../helpers/pump_app.dart';
@@ -325,6 +332,142 @@ void main() {
       await tester.pump(const Duration(seconds: 2));
     },
   );
+
+  for (final fromSettings in [true, false]) {
+    testWidgets(
+      'clearing a direct secret logs out even when the page is left midway '
+      '(${fromSettings ? 'saved logins' : 'account menu'})',
+      (tester) async {
+        final vault = _SlowVault();
+        final loggedOut = <String>[];
+        final c = await pumpApp(
+          tester,
+          readerBuilder: (store) =>
+              _TrackingReaderService(store, onLogout: loggedOut.add),
+          overrides: [directSecretVaultProvider.overrideWithValue(vault)],
+        );
+        await vault.writeSecret(
+          accountId: 'acc-vpn',
+          channel: ReadChannel.subUrl.wireValue,
+          secret: 'https://sub.example.com/s?token=x',
+        );
+        c.read(inMemoryStoreProvider)
+          ..platforms.add(
+            const Platform(
+              id: 'vpn-one',
+              name: '极光节点',
+              monogram: 'J',
+              colorLight: '#111111',
+              colorDark: '#EEEEEE',
+              category: PlatformCategory.vpn,
+              readChannel: ReadChannel.subUrl,
+            ),
+          )
+          ..accounts.add(
+            Account(
+              id: 'acc-vpn',
+              platformId: 'vpn-one',
+              label: '主力机场',
+              sessionKey: 'sess-vpn',
+              readStatus: ReadStatus.ok,
+              localUpdatedAt: testNow,
+            ),
+          )
+          ..notify();
+        GoRouter.of(tester.element(find.byType(Scaffold).first))
+            .go(fromSettings ? '/settings/logins' : '/platforms/vpn-one');
+        await tester.pumpAndSettle();
+        if (fromSettings) {
+          final clear = find.byKey(
+            const ValueKey('delete_direct_secret_acc-vpn'),
+          );
+          await tester.scrollUntilVisible(clear, 200);
+          await tester.pumpAndSettle();
+          await tester.tap(clear);
+        } else {
+          await tester.tap(find.byTooltip('更多操作'));
+          await tester.pumpAndSettle();
+          await tester.tap(find.text('清除本机凭据'));
+        }
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('清除凭据'));
+        await tester.pump();
+        expect(vault.deleting, isTrue);
+        expect(loggedOut, isEmpty);
+
+        await tester.pumpWidget(const SizedBox());
+        vault.gate.complete();
+        await tester.pump();
+        expect(loggedOut, ['acc-vpn']);
+        expect(tester.takeException(), isNull);
+      },
+    );
+  }
+
+  testWidgets('a confirmed delete still runs when its row is already gone', (
+    tester,
+  ) async {
+    final c = await pumpWidgetInApp(
+      tester,
+      child: const Scaffold(body: SizedBox()),
+    );
+    final view = await c
+        .read(subscriptionRepositoryProvider)
+        .watchHome()
+        .first
+        .then((views) => views.first);
+    final shown = ValueNotifier(true);
+    addTearDown(shown.dispose);
+    await tester.pumpWidget(
+      UncontrolledProviderScope(
+        container: c,
+        child: MaterialApp(
+          theme: buildAppTheme(Brightness.dark),
+          home: Scaffold(
+            body: ValueListenableBuilder(
+              valueListenable: shown,
+              builder: (_, visible, _) => !visible
+                  ? const SizedBox()
+                  : Consumer(
+                      builder: (context, ref, _) => TextButton(
+                        onPressed: () =>
+                            confirmAndDeleteSubscription(context, ref, view),
+                        child: const Text('移除'),
+                      ),
+                    ),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.tap(find.text('移除'));
+    await tester.pumpAndSettle();
+    shown.value = false;
+    await tester.pump();
+    await tester.tap(find.text('删除'));
+    await tester.pumpAndSettle();
+
+    final left = await c.read(subscriptionRepositoryProvider).watchHome().first;
+    expect(
+      left.map((v) => v.subscription.id),
+      isNot(contains(view.subscription.id)),
+    );
+  });
+}
+
+class _SlowVault extends InMemoryDirectSecretVault {
+  final gate = Completer<void>();
+  bool deleting = false;
+
+  @override
+  Future<void> deleteSecret({
+    required String accountId,
+    required String channel,
+  }) async {
+    deleting = true;
+    await gate.future;
+    await super.deleteSecret(accountId: accountId, channel: channel);
+  }
 }
 
 class _TrackingReaderService extends InMemoryReaderService {

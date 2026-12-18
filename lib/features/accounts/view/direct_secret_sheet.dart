@@ -165,6 +165,8 @@ class _DirectSecretDialogState extends ConsumerState<_DirectSecretDialog> {
       _error = null;
     });
 
+    // Closing the dialog mid-save must not leave an account without its secret.
+    final vault = ref.read(directSecretVaultProvider);
     try {
       if (accountId == null) {
         final created = await ref
@@ -173,18 +175,15 @@ class _DirectSecretDialogState extends ConsumerState<_DirectSecretDialog> {
               platformId: widget.platform.id,
               label: _labelCtrl.text.trim(),
             );
-        if (!mounted) return;
         accountId = created.id;
         _accountId = accountId;
       }
 
-      await ref
-          .read(directSecretVaultProvider)
-          .writeSecret(
-            accountId: accountId,
-            channel: widget.channel.wireValue,
-            secret: secret,
-          );
+      await vault.writeSecret(
+        accountId: accountId,
+        channel: widget.channel.wireValue,
+        secret: secret,
+      );
       if (!mounted) return;
 
       if (refreshNow) {

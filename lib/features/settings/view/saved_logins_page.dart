@@ -165,14 +165,15 @@ class _SavedLoginsPageState extends ConsumerState<SavedLoginsPage> {
     );
     if (!ok || !mounted) return;
     setState(() => _deletingDirectIds.add(entry.account.id));
+    // Read both up front: logout must run even if the page is left meanwhile.
+    final vault = ref.read(directSecretVaultProvider);
+    final reader = ref.read(readerServiceProvider);
     try {
-      await ref
-          .read(directSecretVaultProvider)
-          .deleteSecret(
-            accountId: entry.account.id,
-            channel: entry.channel.wireValue,
-          );
-      await ref.read(readerServiceProvider).logout(entry.account.id);
+      await vault.deleteSecret(
+        accountId: entry.account.id,
+        channel: entry.channel.wireValue,
+      );
+      await reader.logout(entry.account.id);
       if (!mounted) return;
       setState(() => _directSecretEpoch++);
       showToast(context, '已清除直连凭据');

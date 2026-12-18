@@ -97,7 +97,8 @@ class _ReadConfirmViewState extends ConsumerState<ReadConfirmView> {
       confirmText: '确定',
       initialEntryMode: DatePickerEntryMode.calendarOnly,
     );
-    if (picked != null) setState(() => _due = LocalDate.fromDateTime(picked));
+    if (picked == null || !mounted) return;
+    setState(() => _due = LocalDate.fromDateTime(picked));
   }
 
   @override

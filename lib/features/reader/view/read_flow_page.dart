@@ -61,6 +61,9 @@ class _ReadFlowPageState extends ConsumerState<ReadFlowPage> {
   }
 
   Future<void> _load() async {
+    // Read before the first await: the page may be closed while loading.
+    final accounts = ref.read(accountRepositoryProvider);
+    final settings = ref.read(deviceSettingsStoreProvider);
     final platforms = await ref
         .read(platformRepositoryProvider)
         .watchAll()
@@ -68,15 +71,9 @@ class _ReadFlowPageState extends ConsumerState<ReadFlowPage> {
     final platform = platforms
         .where((p) => p.id == widget.platformId)
         .firstOrNull;
-    final siblings = await ref
-        .read(accountRepositoryProvider)
-        .watchByPlatform(widget.platformId)
-        .first;
+    final siblings = await accounts.watchByPlatform(widget.platformId).first;
     final account = siblings.where((a) => a.id == widget.accountId).firstOrNull;
-    final hidden = await ref
-        .read(deviceSettingsStoreProvider)
-        .watchJson(readIntroHiddenKey)
-        .first;
+    final hidden = await settings.watchJson(readIntroHiddenKey).first;
     if (!mounted) return;
     if (platform == null || (widget.accountId != null && account == null)) {
       setState(() => _missing = true);
@@ -86,7 +83,7 @@ class _ReadFlowPageState extends ConsumerState<ReadFlowPage> {
         (hidden?['platforms'] as List?)?.contains(platform.id) ?? false;
     final controller = ReadFlowController(
       reader: ref.read(readerServiceProvider),
-      accounts: ref.read(accountRepositoryProvider),
+      accounts: accounts,
       subscriptions: ref.read(subscriptionRepositoryProvider),
       platform: platform,
       account: account,
@@ -155,10 +152,9 @@ class _ReadFlowPageState extends ConsumerState<ReadFlowPage> {
         }
         if (!mounted) return;
         if (edit) {
-          _exit(
-            ReadFlowExit.editAfter,
-            subscriptionId: await c.savedSubscriptionId(),
-          );
+          final id = await c.savedSubscriptionId();
+          if (!mounted) return;
+          _exit(ReadFlowExit.editAfter, subscriptionId: id);
         } else if (conflicts.isEmpty) {
           _exit(ReadFlowExit.saved);
         }
