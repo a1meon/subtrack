@@ -94,6 +94,12 @@ flutter:
     - rules/chatgpt.json
     - rules/claude.json
     - rules/runninghub.json
+    - rules/cursor.json
+    - rules/midjourney.json
+    - rules/perplexity.json
+    - rules/netflix.json
+    - rules/bilibili.json
+    - rules/spotify.json
 
   # To add assets to your application, add an assets section, like this:
   # assets:

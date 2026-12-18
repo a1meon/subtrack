@@ -1,35 +1,543 @@
 {
-  "schema": 1,
+  "schema": 2,
   "platforms": [
     {
       "platformId": "chatgpt",
       "displayName": "ChatGPT",
       "monogram": "G",
       "color": { "light": "#10A37F", "dark": "#0E8F70" },
-      "category": "ai",
+      "category": "ai_tools",
       "homepageUrl": "https://chatgpt.com",
       "supportsInAppRead": true,
-      "ruleVersion": 1
+      "readChannel": null,
+      "ruleVersion": 1,
+      "planPresets": [
+        { "planName": "Plus", "priceMinor": 2000, "currency": "USD", "cycleUnit": "month", "cycleCount": 1 },
+        { "planName": "Pro", "priceMinor": 20000, "currency": "USD", "cycleUnit": "month", "cycleCount": 1 },
+        { "planName": "Team", "priceMinor": 3000, "currency": "USD", "cycleUnit": "month", "cycleCount": 1 }
+      ]
     },
     {
       "platformId": "claude",
       "displayName": "Claude",
       "monogram": "C",
       "color": { "light": "#D97757", "dark": "#C4694B" },
-      "category": "ai",
+      "category": "ai_tools",
       "homepageUrl": "https://claude.ai",
       "supportsInAppRead": true,
-      "ruleVersion": 1
+      "readChannel": null,
+      "ruleVersion": 1,
+      "planPresets": [
+        { "planName": "Pro", "priceMinor": 2000, "currency": "USD", "cycleUnit": "month", "cycleCount": 1 },
+        { "planName": "Max (5x)", "priceMinor": 10000, "currency": "USD", "cycleUnit": "month", "cycleCount": 1 },
+        { "planName": "Max (20x)", "priceMinor": 20000, "currency": "USD", "cycleUnit": "month", "cycleCount": 1 }
+      ]
     },
     {
       "platformId": "runninghub",
       "displayName": "RunningHub",
       "monogram": "RH",
       "color": { "light": "#2563EB", "dark": "#3B6FE0" },
-      "category": "ai",
+      "category": "ai_tools",
       "homepageUrl": "https://www.runninghub.cn",
       "supportsInAppRead": true,
-      "ruleVersion": 1
+      "readChannel": null,
+      "ruleVersion": 1,
+      "planPresets": [
+        { "planName": "基础会员", "priceMinor": 3990, "currency": "CNY", "cycleUnit": "month", "cycleCount": 1 },
+        { "planName": "年度会员", "priceMinor": 39900, "currency": "CNY", "cycleUnit": "year", "cycleCount": 1 }
+      ]
+    },
+    {
+      "platformId": "cursor",
+      "displayName": "Cursor",
+      "monogram": "CR",
+      "color": { "light": "#18181B", "dark": "#3F3F46" },
+      "category": "ai_tools",
+      "homepageUrl": "https://www.cursor.com",
+      "supportsInAppRead": true,
+      "readChannel": null,
+      "ruleVersion": 1,
+      "planPresets": [
+        { "planName": "Pro", "priceMinor": 2000, "currency": "USD", "cycleUnit": "month", "cycleCount": 1 },
+        { "planName": "Pro+", "priceMinor": 6000, "currency": "USD", "cycleUnit": "month", "cycleCount": 1 },
+        { "planName": "Ultra", "priceMinor": 20000, "currency": "USD", "cycleUnit": "month", "cycleCount": 1 }
+      ]
+    },
+    {
+      "platformId": "midjourney",
+      "displayName": "Midjourney",
+      "monogram": "MJ",
+      "color": { "light": "#312E81", "dark": "#4338CA" },
+      "category": "ai_tools",
+      "homepageUrl": "https://www.midjourney.com",
+      "supportsInAppRead": true,
+      "readChannel": null,
+      "ruleVersion": 1,
+      "planPresets": [
+        { "planName": "Basic", "priceMinor": 1000, "currency": "USD", "cycleUnit": "month", "cycleCount": 1 },
+        { "planName": "Standard", "priceMinor": 3000, "currency": "USD", "cycleUnit": "month", "cycleCount": 1 },
+        { "planName": "Pro", "priceMinor": 6000, "currency": "USD", "cycleUnit": "month", "cycleCount": 1 }
+      ]
+    },
+    {
+      "platformId": "perplexity",
+      "displayName": "Perplexity",
+      "monogram": "PX",
+      "color": { "light": "#0F766E", "dark": "#14B8A6" },
+      "category": "ai_tools",
+      "homepageUrl": "https://www.perplexity.ai",
+      "supportsInAppRead": true,
+      "readChannel": null,
+      "ruleVersion": 1,
+      "planPresets": [
+        { "planName": "Pro", "priceMinor": 2000, "currency": "USD", "cycleUnit": "month", "cycleCount": 1 },
+        { "planName": "Max", "priceMinor": 20000, "currency": "USD", "cycleUnit": "month", "cycleCount": 1 }
+      ]
+    },
+    {
+      "platformId": "deepseek",
+      "displayName": "DeepSeek API",
+      "monogram": "DS",
+      "color": { "light": "#3B5BFF", "dark": "#4F6BFF" },
+      "category": "ai_tools",
+      "homepageUrl": "https://platform.deepseek.com",
+      "supportsInAppRead": false,
+      "readChannel": "api_key",
+      "ruleVersion": null,
+      "planPresets": [
+        { "planName": "API 余额", "priceMinor": null, "currency": null, "cycleUnit": "month", "cycleCount": 1 }
+      ]
+    },
+    {
+      "platformId": "github_copilot",
+      "displayName": "GitHub Copilot",
+      "monogram": "GH",
+      "color": { "light": "#24292F", "dark": "#4B5563" },
+      "category": "ai_tools",
+      "homepageUrl": "https://github.com/features/copilot",
+      "supportsInAppRead": false,
+      "readChannel": null,
+      "ruleVersion": null,
+      "planPresets": [
+        { "planName": "Pro", "priceMinor": 1000, "currency": "USD", "cycleUnit": "month", "cycleCount": 1 },
+        { "planName": "Pro+", "priceMinor": 3900, "currency": "USD", "cycleUnit": "month", "cycleCount": 1 }
+      ]
+    },
+    {
+      "platformId": "gemini",
+      "displayName": "Google AI",
+      "monogram": "GA",
+      "color": { "light": "#1A73E8", "dark": "#3B82F6" },
+      "category": "ai_tools",
+      "homepageUrl": "https://one.google.com",
+      "supportsInAppRead": false,
+      "readChannel": null,
+      "ruleVersion": null,
+      "planPresets": [
+        { "planName": "AI Pro", "priceMinor": 1999, "currency": "USD", "cycleUnit": "month", "cycleCount": 1 }
+      ]
+    },
+    {
+      "platformId": "poe",
+      "displayName": "Poe",
+      "monogram": "P",
+      "color": { "light": "#6D28D9", "dark": "#7C3AED" },
+      "category": "ai_tools",
+      "homepageUrl": "https://poe.com",
+      "supportsInAppRead": false,
+      "readChannel": null,
+      "ruleVersion": null,
+      "planPresets": [
+        { "planName": "Standard", "priceMinor": 1999, "currency": "USD", "cycleUnit": "month", "cycleCount": 1 }
+      ]
+    },
+    {
+      "platformId": "netflix",
+      "displayName": "Netflix",
+      "monogram": "N",
+      "color": { "light": "#E50914", "dark": "#DC2626" },
+      "category": "video",
+      "homepageUrl": "https://www.netflix.com",
+      "supportsInAppRead": true,
+      "readChannel": null,
+      "ruleVersion": 1,
+      "planPresets": [
+        { "planName": "Standard", "priceMinor": 1549, "currency": "USD", "cycleUnit": "month", "cycleCount": 1 },
+        { "planName": "Premium", "priceMinor": 2299, "currency": "USD", "cycleUnit": "month", "cycleCount": 1 }
+      ]
+    },
+    {
+      "platformId": "bilibili",
+      "displayName": "哔哩哔哩",
+      "monogram": "B",
+      "color": { "light": "#FB7299", "dark": "#E15B83" },
+      "category": "video",
+      "homepageUrl": "https://www.bilibili.com",
+      "supportsInAppRead": true,
+      "readChannel": null,
+      "ruleVersion": 1,
+      "planPresets": [
+        { "planName": "连续包月大会员", "priceMinor": 1500, "currency": "CNY", "cycleUnit": "month", "cycleCount": 1 },
+        { "planName": "年度大会员", "priceMinor": 16800, "currency": "CNY", "cycleUnit": "year", "cycleCount": 1 }
+      ]
+    },
+    {
+      "platformId": "youtube_premium",
+      "displayName": "YouTube Premium",
+      "monogram": "YT",
+      "color": { "light": "#FF0000", "dark": "#DC2626" },
+      "category": "video",
+      "homepageUrl": "https://www.youtube.com/premium",
+      "supportsInAppRead": false,
+      "readChannel": null,
+      "ruleVersion": null,
+      "planPresets": [
+        { "planName": "Individual", "priceMinor": 1399, "currency": "USD", "cycleUnit": "month", "cycleCount": 1 },
+        { "planName": "Family", "priceMinor": 2299, "currency": "USD", "cycleUnit": "month", "cycleCount": 1 }
+      ]
+    },
+    {
+      "platformId": "disney_plus",
+      "displayName": "Disney+",
+      "monogram": "D+",
+      "color": { "light": "#113CCF", "dark": "#2563EB" },
+      "category": "video",
+      "homepageUrl": "https://www.disneyplus.com",
+      "supportsInAppRead": false,
+      "readChannel": null,
+      "ruleVersion": null,
+      "planPresets": [
+        { "planName": "Premium", "priceMinor": 1599, "currency": "USD", "cycleUnit": "month", "cycleCount": 1 }
+      ]
+    },
+    {
+      "platformId": "apple_tv_plus",
+      "displayName": "Apple TV+",
+      "monogram": "TV",
+      "color": { "light": "#1C1C1E", "dark": "#3A3A3C" },
+      "category": "video",
+      "homepageUrl": "https://tv.apple.com",
+      "supportsInAppRead": false,
+      "readChannel": null,
+      "ruleVersion": null,
+      "planPresets": [
+        { "planName": "月度订阅", "priceMinor": 999, "currency": "USD", "cycleUnit": "month", "cycleCount": 1 }
+      ]
+    },
+    {
+      "platformId": "tencent_video",
+      "displayName": "腾讯视频",
+      "monogram": "腾",
+      "color": { "light": "#FF6A00", "dark": "#EA580C" },
+      "category": "video",
+      "homepageUrl": "https://v.qq.com",
+      "supportsInAppRead": false,
+      "readChannel": null,
+      "ruleVersion": null,
+      "planPresets": [
+        { "planName": "VIP 连续包月", "priceMinor": 2500, "currency": "CNY", "cycleUnit": "month", "cycleCount": 1 },
+        { "planName": "VIP 年卡", "priceMinor": 25800, "currency": "CNY", "cycleUnit": "year", "cycleCount": 1 }
+      ]
+    },
+    {
+      "platformId": "iqiyi",
+      "displayName": "爱奇艺",
+      "monogram": "爱",
+      "color": { "light": "#00BE06", "dark": "#16A34A" },
+      "category": "video",
+      "homepageUrl": "https://www.iqiyi.com",
+      "supportsInAppRead": false,
+      "readChannel": null,
+      "ruleVersion": null,
+      "planPresets": [
+        { "planName": "黄金 VIP 包月", "priceMinor": 2500, "currency": "CNY", "cycleUnit": "month", "cycleCount": 1 },
+        { "planName": "黄金 VIP 年卡", "priceMinor": 25800, "currency": "CNY", "cycleUnit": "year", "cycleCount": 1 }
+      ]
+    },
+    {
+      "platformId": "youku",
+      "displayName": "优酷",
+      "monogram": "优",
+      "color": { "light": "#00A3FF", "dark": "#0284C7" },
+      "category": "video",
+      "homepageUrl": "https://www.youku.com",
+      "supportsInAppRead": false,
+      "readChannel": null,
+      "ruleVersion": null,
+      "planPresets": [
+        { "planName": "VIP 连续包月", "priceMinor": 2500, "currency": "CNY", "cycleUnit": "month", "cycleCount": 1 },
+        { "planName": "88VIP 附赠", "priceMinor": 0, "currency": "CNY", "cycleUnit": "year", "cycleCount": 1 }
+      ]
+    },
+    {
+      "platformId": "spotify",
+      "displayName": "Spotify",
+      "monogram": "S",
+      "color": { "light": "#1DB954", "dark": "#16A34A" },
+      "category": "music",
+      "homepageUrl": "https://www.spotify.com",
+      "supportsInAppRead": true,
+      "readChannel": null,
+      "ruleVersion": 1,
+      "planPresets": [
+        { "planName": "Premium Individual", "priceMinor": 1199, "currency": "USD", "cycleUnit": "month", "cycleCount": 1 },
+        { "planName": "Premium Duo", "priceMinor": 1699, "currency": "USD", "cycleUnit": "month", "cycleCount": 1 },
+        { "planName": "Premium Family", "priceMinor": 1999, "currency": "USD", "cycleUnit": "month", "cycleCount": 1 }
+      ]
+    },
+    {
+      "platformId": "apple_music",
+      "displayName": "Apple Music",
+      "monogram": "AM",
+      "color": { "light": "#FA243C", "dark": "#E11D48" },
+      "category": "music",
+      "homepageUrl": "https://music.apple.com",
+      "supportsInAppRead": false,
+      "readChannel": null,
+      "ruleVersion": null,
+      "planPresets": [
+        { "planName": "个人", "priceMinor": 1100, "currency": "CNY", "cycleUnit": "month", "cycleCount": 1 },
+        { "planName": "家庭", "priceMinor": 1700, "currency": "CNY", "cycleUnit": "month", "cycleCount": 1 }
+      ]
+    },
+    {
+      "platformId": "netease_music",
+      "displayName": "网易云音乐",
+      "monogram": "云",
+      "color": { "light": "#C20C0C", "dark": "#DC2626" },
+      "category": "music",
+      "homepageUrl": "https://music.163.com",
+      "supportsInAppRead": false,
+      "readChannel": null,
+      "ruleVersion": null,
+      "planPresets": [
+        { "planName": "黑胶 VIP 包月", "priceMinor": 1500, "currency": "CNY", "cycleUnit": "month", "cycleCount": 1 },
+        { "planName": "黑胶 VIP 年卡", "priceMinor": 15800, "currency": "CNY", "cycleUnit": "year", "cycleCount": 1 }
+      ]
+    },
+    {
+      "platformId": "qq_music",
+      "displayName": "QQ 音乐",
+      "monogram": "Q",
+      "color": { "light": "#31C27C", "dark": "#16A34A" },
+      "category": "music",
+      "homepageUrl": "https://y.qq.com",
+      "supportsInAppRead": false,
+      "readChannel": null,
+      "ruleVersion": null,
+      "planPresets": [
+        { "planName": "豪华绿钻包月", "priceMinor": 1500, "currency": "CNY", "cycleUnit": "month", "cycleCount": 1 },
+        { "planName": "豪华绿钻年卡", "priceMinor": 16800, "currency": "CNY", "cycleUnit": "year", "cycleCount": 1 }
+      ]
+    },
+    {
+      "platformId": "vpn_sub_url",
+      "displayName": "通用机场订阅",
+      "monogram": "VP",
+      "color": { "light": "#0EA5E9", "dark": "#0284C7" },
+      "category": "vpn",
+      "homepageUrl": null,
+      "supportsInAppRead": false,
+      "readChannel": "sub_url",
+      "ruleVersion": null,
+      "planPresets": [
+        { "planName": "月付流量套餐", "priceMinor": 2800, "currency": "CNY", "cycleUnit": "month", "cycleCount": 1 },
+        { "planName": "不限时流量包", "priceMinor": null, "currency": null, "cycleUnit": "month", "cycleCount": 1 }
+      ]
+    },
+    {
+      "platformId": "v2board_panel",
+      "displayName": "V2Board 机场面板",
+      "monogram": "V2",
+      "color": { "light": "#4F46E5", "dark": "#6366F1" },
+      "category": "vpn",
+      "homepageUrl": null,
+      "supportsInAppRead": true,
+      "readChannel": "tpl_v2board",
+      "ruleVersion": null,
+      "planPresets": [
+        { "planName": "月付套餐", "priceMinor": 2500, "currency": "CNY", "cycleUnit": "month", "cycleCount": 1 },
+        { "planName": "季付套餐", "priceMinor": 6900, "currency": "CNY", "cycleUnit": "month", "cycleCount": 3 },
+        { "planName": "年付套餐", "priceMinor": 24000, "currency": "CNY", "cycleUnit": "year", "cycleCount": 1 }
+      ]
+    },
+    {
+      "platformId": "mullvad",
+      "displayName": "Mullvad VPN",
+      "monogram": "MV",
+      "color": { "light": "#294D73", "dark": "#3B6998" },
+      "category": "vpn",
+      "homepageUrl": "https://mullvad.net",
+      "supportsInAppRead": false,
+      "readChannel": null,
+      "ruleVersion": null,
+      "planPresets": [
+        { "planName": "月度", "priceMinor": 500, "currency": "EUR", "cycleUnit": "month", "cycleCount": 1 }
+      ]
+    },
+    {
+      "platformId": "tailscale",
+      "displayName": "Tailscale",
+      "monogram": "TS",
+      "color": { "light": "#242424", "dark": "#404040" },
+      "category": "vpn",
+      "homepageUrl": "https://tailscale.com",
+      "supportsInAppRead": false,
+      "readChannel": null,
+      "ruleVersion": null,
+      "planPresets": [
+        { "planName": "Personal Plus", "priceMinor": 600, "currency": "USD", "cycleUnit": "month", "cycleCount": 1 }
+      ]
+    },
+    {
+      "platformId": "expressvpn",
+      "displayName": "ExpressVPN",
+      "monogram": "EV",
+      "color": { "light": "#DA3940", "dark": "#DC2626" },
+      "category": "vpn",
+      "homepageUrl": "https://www.expressvpn.com",
+      "supportsInAppRead": false,
+      "readChannel": null,
+      "ruleVersion": null,
+      "planPresets": [
+        { "planName": "月度", "priceMinor": 1295, "currency": "USD", "cycleUnit": "month", "cycleCount": 1 },
+        { "planName": "年度", "priceMinor": 9995, "currency": "USD", "cycleUnit": "year", "cycleCount": 1 }
+      ]
+    },
+    {
+      "platformId": "icloud_plus",
+      "displayName": "iCloud+",
+      "monogram": "iC",
+      "color": { "light": "#007AFF", "dark": "#2563EB" },
+      "category": "other",
+      "homepageUrl": "https://www.icloud.com",
+      "supportsInAppRead": false,
+      "readChannel": null,
+      "ruleVersion": null,
+      "planPresets": [
+        { "planName": "50GB", "priceMinor": 600, "currency": "CNY", "cycleUnit": "month", "cycleCount": 1 },
+        { "planName": "200GB", "priceMinor": 2100, "currency": "CNY", "cycleUnit": "month", "cycleCount": 1 },
+        { "planName": "2TB", "priceMinor": 6800, "currency": "CNY", "cycleUnit": "month", "cycleCount": 1 }
+      ]
+    },
+    {
+      "platformId": "apple_one",
+      "displayName": "Apple One",
+      "monogram": "A1",
+      "color": { "light": "#1C1C1E", "dark": "#3F3F46" },
+      "category": "other",
+      "homepageUrl": "https://www.apple.com/apple-one/",
+      "supportsInAppRead": false,
+      "readChannel": null,
+      "ruleVersion": null,
+      "planPresets": [
+        { "planName": "Individual", "priceMinor": 1995, "currency": "USD", "cycleUnit": "month", "cycleCount": 1 },
+        { "planName": "Family", "priceMinor": 2595, "currency": "USD", "cycleUnit": "month", "cycleCount": 1 }
+      ]
+    },
+    {
+      "platformId": "taobao_88vip",
+      "displayName": "淘宝 88VIP",
+      "monogram": "88",
+      "color": { "light": "#FF5000", "dark": "#EA580C" },
+      "category": "other",
+      "homepageUrl": "https://www.taobao.com",
+      "supportsInAppRead": false,
+      "readChannel": null,
+      "ruleVersion": null,
+      "planPresets": [
+        { "planName": "年度联合会员", "priceMinor": 8800, "currency": "CNY", "cycleUnit": "year", "cycleCount": 1 }
+      ]
+    },
+    {
+      "platformId": "jd_plus",
+      "displayName": "京东 PLUS",
+      "monogram": "JD",
+      "color": { "light": "#E1251B", "dark": "#DC2626" },
+      "category": "other",
+      "homepageUrl": "https://plus.jd.com",
+      "supportsInAppRead": false,
+      "readChannel": null,
+      "ruleVersion": null,
+      "planPresets": [
+        { "planName": "年度会员", "priceMinor": 9900, "currency": "CNY", "cycleUnit": "year", "cycleCount": 1 }
+      ]
+    },
+    {
+      "platformId": "notion",
+      "displayName": "Notion",
+      "monogram": "No",
+      "color": { "light": "#1F1F1F", "dark": "#3F3F46" },
+      "category": "other",
+      "homepageUrl": "https://www.notion.so",
+      "supportsInAppRead": false,
+      "readChannel": null,
+      "ruleVersion": null,
+      "planPresets": [
+        { "planName": "Plus", "priceMinor": 1000, "currency": "USD", "cycleUnit": "month", "cycleCount": 1 },
+        { "planName": "Business", "priceMinor": 1800, "currency": "USD", "cycleUnit": "month", "cycleCount": 1 }
+      ]
+    },
+    {
+      "platformId": "1password",
+      "displayName": "1Password",
+      "monogram": "1P",
+      "color": { "light": "#0572EC", "dark": "#2563EB" },
+      "category": "other",
+      "homepageUrl": "https://1password.com",
+      "supportsInAppRead": false,
+      "readChannel": null,
+      "ruleVersion": null,
+      "planPresets": [
+        { "planName": "Individual", "priceMinor": 299, "currency": "USD", "cycleUnit": "month", "cycleCount": 1 },
+        { "planName": "Families", "priceMinor": 499, "currency": "USD", "cycleUnit": "month", "cycleCount": 1 }
+      ]
+    },
+    {
+      "platformId": "microsoft_365",
+      "displayName": "Microsoft 365",
+      "monogram": "M3",
+      "color": { "light": "#D83B01", "dark": "#EA580C" },
+      "category": "other",
+      "homepageUrl": "https://www.microsoft.com/microsoft-365",
+      "supportsInAppRead": false,
+      "readChannel": null,
+      "ruleVersion": null,
+      "planPresets": [
+        { "planName": "个人版", "priceMinor": 39800, "currency": "CNY", "cycleUnit": "year", "cycleCount": 1 },
+        { "planName": "家庭版", "priceMinor": 49800, "currency": "CNY", "cycleUnit": "year", "cycleCount": 1 }
+      ]
+    },
+    {
+      "platformId": "setapp",
+      "displayName": "Setapp",
+      "monogram": "SA",
+      "color": { "light": "#E6A972", "dark": "#D97706" },
+      "category": "other",
+      "homepageUrl": "https://setapp.com",
+      "supportsInAppRead": false,
+      "readChannel": null,
+      "ruleVersion": null,
+      "planPresets": [
+        { "planName": "Mac", "priceMinor": 999, "currency": "USD", "cycleUnit": "month", "cycleCount": 1 },
+        { "planName": "Mac + iOS", "priceMinor": 1249, "currency": "USD", "cycleUnit": "month", "cycleCount": 1 }
+      ]
+    },
+    {
+      "platformId": "baidu_netdisk",
+      "displayName": "百度网盘",
+      "monogram": "度",
+      "color": { "light": "#06A7FF", "dark": "#0284C7" },
+      "category": "other",
+      "homepageUrl": "https://pan.baidu.com",
+      "supportsInAppRead": false,
+      "readChannel": null,
+      "ruleVersion": null,
+      "planPresets": [
+        { "planName": "SVIP 连续包月", "priceMinor": 2500, "currency": "CNY", "cycleUnit": "month", "cycleCount": 1 },
+        { "planName": "SVIP 年卡", "priceMinor": 26300, "currency": "CNY", "cycleUnit": "year", "cycleCount": 1 }
+      ]
     }
   ]
 }

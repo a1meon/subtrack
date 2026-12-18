@@ -7,6 +7,7 @@ import 'package:subtrack/domain/entities/read_result.dart';
 import 'package:subtrack/domain/value_objects/local_date.dart';
 import 'package:subtrack/reader/rule_engine/reader_rule.dart';
 import 'package:subtrack/reader/rule_engine/rule_based_reader_adapter.dart';
+import 'package:subtrack/reader/rule_store.dart';
 import 'package:subtrack/reader/rule_verifier.dart';
 
 import '../../tool/ed25519_signer.dart';
@@ -22,16 +23,39 @@ Account _account(String platformId) => Account(
 );
 
 void main() {
-  group('Bundled draft rules (ChatGPT, Claude, RunningHub)', () {
-    for (final platformId in const ['chatgpt', 'claude', 'runninghub']) {
+  const allBundledPlatforms = [
+    'chatgpt',
+    'claude',
+    'runninghub',
+    'cursor',
+    'midjourney',
+    'perplexity',
+    'netflix',
+    'bilibili',
+    'spotify',
+  ];
+
+  group('All 9 bundled P0 rules (V1 + 6 V2 rules)', () {
+    test(
+      'RuleStore.defaultBundledPlatformIds lists all 9 built-in platforms',
+      () {
+        expect(
+          RuleStore.defaultBundledPlatformIds.toSet(),
+          allBundledPlatforms.toSet(),
+        );
+      },
+    );
+
+    for (final platformId in allBundledPlatforms) {
       test(
-        '$platformId draft parses, declares unverifiedFields, and signs/verifies',
+        '$platformId draft parses, enforces security invariants, declares unverifiedFields, and signs/verifies',
         () {
           final raw = File('rules/$platformId.json').readAsStringSync();
           final rule = ReaderRule.parseJsonString(raw);
           expect(rule.schema, 1);
           expect(rule.platformId, platformId);
           expect(rule.version, greaterThanOrEqualTo(1));
+          expect(rule.isCompatibleWithApp('0.1.0'), isTrue);
           expect(rule.isCompatibleWithApp('1.0.0'), isTrue);
           expect(rule.allowedHosts, isNotEmpty);
           expect(rule.steps, isNotEmpty);
@@ -52,7 +76,7 @@ void main() {
       );
     }
 
-    test('executes all three draft rules against local static HTTP fixtures (no external network)', () async {
+    test('executes all 9 draft rules against local static HTTP fixtures (no external network)', () async {
       var freeMode = false;
       final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
       addTearDown(() => server.close(force: true));
@@ -61,7 +85,7 @@ void main() {
         final host = req.headers.value('x-forwarded-host') ?? '';
         final path = req.uri.path;
 
-        // Mock ChatGPT endpoints locally.
+        // 1. ChatGPT
         if (host == 'chatgpt.com' && path == '/api/auth/session') {
           req.response
             ..statusCode = 200
@@ -106,7 +130,7 @@ void main() {
           return;
         }
 
-        // Mock Claude endpoints locally.
+        // 2. Claude
         if (host == 'claude.ai' && path == '/api/organizations') {
           req.response
             ..statusCode = 200
@@ -146,32 +170,170 @@ void main() {
           return;
         }
 
-        // Mock RunningHub static HTML page locally.
+        // 3. RunningHub
         if (host == 'www.runninghub.cn' && path == '/user/vip') {
           final html = freeMode
-              ? '''
-                <!doctype html>
-                <html><body>
-                  <main>
-                    <div class="vip-info">
-                      <span class="vip-plan-name">未开通</span>
-                    </div>
-                  </main>
-                </body></html>
-              '''
-              : '''
-                <!doctype html>
-                <html><body>
-                  <main>
-                    <div class="vip-info">
-                      <span class="vip-plan-name">基础版会员</span>
-                      <span class="vip-expire-date">到期日：2027年1月25日</span>
-                      <span class="vip-auto-renew">已开启自动续费</span>
-                      <span class="vip-price">¥39.00/月</span>
-                    </div>
-                  </main>
-                </body></html>
-              ''';
+              ? '<html><body><main><div class="vip-info"><span class="vip-plan-name">未开通</span></div></main></body></html>'
+              : '<html><body><main><div class="vip-info">'
+                    '<span class="vip-plan-name">基础版会员</span>'
+                    '<span class="vip-expire-date">到期日：2027年1月25日</span>'
+                    '<span class="vip-auto-renew">已开启自动续费</span>'
+                    '<span class="vip-price">¥39.00/月</span>'
+                    '</div></main></body></html>';
+          req.response
+            ..statusCode = 200
+            ..headers.contentType = ContentType.html
+            ..write(html);
+          await req.response.close();
+          return;
+        }
+
+        // 4. Cursor
+        if (host == 'www.cursor.com' && path == '/api/auth/stripe') {
+          req.response
+            ..statusCode = 200
+            ..headers.contentType = ContentType.json
+            ..write(
+              jsonEncode(
+                freeMode
+                    ? {'membershipType': 'free', 'subscriptionStatus': 'none'}
+                    : {'membershipType': 'pro', 'subscriptionStatus': 'active'},
+              ),
+            );
+          await req.response.close();
+          return;
+        }
+        if (host == 'www.cursor.com' && path == '/dashboard') {
+          req.response
+            ..statusCode = 200
+            ..headers.contentType = ContentType.html
+            ..write(
+              '<html><body><main>'
+              '<span class="billing-renewal-date">Renews Jan 15, 2027</span>'
+              '<span class="billing-plan-price">\$20.00/mo</span>'
+              '</main></body></html>',
+            );
+          await req.response.close();
+          return;
+        }
+
+        // 5. Midjourney
+        if (host == 'www.midjourney.com' && path == '/account') {
+          final html = freeMode
+              ? '<html><body><main><span class="subscription-plan-name">No Active Plan</span><span class="subscription-status">inactive</span></main></body></html>'
+              : '<html><body><main>'
+                    '<span class="subscription-plan-name">Standard Plan</span>'
+                    '<span class="subscription-renewal-date">Next billing: Feb 10, 2027</span>'
+                    '<span class="subscription-status">Active</span>'
+                    '<span class="subscription-price">\$30.00</span>'
+                    '</main></body></html>';
+          req.response
+            ..statusCode = 200
+            ..headers.contentType = ContentType.html
+            ..write(html);
+          await req.response.close();
+          return;
+        }
+
+        // 6. Perplexity
+        if (host == 'www.perplexity.ai' && path == '/api/auth/session') {
+          req.response
+            ..statusCode = 200
+            ..headers.contentType = ContentType.json
+            ..write(
+              jsonEncode({
+                'user': freeMode
+                    ? {
+                        'subscription_tier': 'none',
+                        'subscription_status': 'none',
+                      }
+                    : {
+                        'subscription_tier': 'pro',
+                        'subscription_status': 'active',
+                        'subscription_source': 'stripe',
+                      },
+              }),
+            );
+          await req.response.close();
+          return;
+        }
+        if (host == 'www.perplexity.ai' && path == '/settings/subscription') {
+          req.response
+            ..statusCode = 200
+            ..headers.contentType = ContentType.html
+            ..write(
+              '<html><body><main>'
+              '<span class="subscription-renew-date">2027-03-05</span>'
+              '<span class="subscription-price">\$20.00</span>'
+              '</main></body></html>',
+            );
+          await req.response.close();
+          return;
+        }
+
+        // 7. Netflix
+        if (host == 'www.netflix.com' && path == '/account/membership') {
+          final html = freeMode
+              ? '<html><body><main><span data-uia="plan-label">No Membership</span><span data-uia="membership-status">Canceled</span></main></body></html>'
+              : '<html><body><main>'
+                    '<span data-uia="plan-label">Premium</span>'
+                    '<span data-uia="next-billing-date">January 18, 2027</span>'
+                    '<span data-uia="membership-status">Active</span>'
+                    '<span data-uia="plan-price">\$22.99</span>'
+                    '</main></body></html>';
+          req.response
+            ..statusCode = 200
+            ..headers.contentType = ContentType.html
+            ..write(html);
+          await req.response.close();
+          return;
+        }
+
+        // 8. Bilibili
+        if (host == 'api.bilibili.com' && path == '/x/web-interface/nav') {
+          req.response
+            ..statusCode = 200
+            ..headers.contentType = ContentType.json
+            ..write(
+              jsonEncode({
+                'code': 0,
+                'data': freeMode
+                    ? {
+                        'isLogin': true,
+                        'vipStatus': 0,
+                        'vipType': 0,
+                        'vipDueDate': 0,
+                        'vip': {
+                          'label': {'text': ''},
+                        },
+                        'vip_pay_type': 0,
+                      }
+                    : {
+                        'isLogin': true,
+                        'vipStatus': 1,
+                        'vipType': 2,
+                        'vipDueDate': 1801440000000, // 2027-02-01 UTC
+                        'vip': {
+                          'label': {'text': '年度大会员'},
+                        },
+                        'vip_pay_type': 1,
+                      },
+              }),
+            );
+          await req.response.close();
+          return;
+        }
+
+        // 9. Spotify
+        if (host == 'www.spotify.com' && path == '/account/overview/') {
+          final html = freeMode
+              ? '<html><body><main><span class="plan-name">Spotify Free</span></main></body></html>'
+              : '<html><body><main>'
+                    '<span class="plan-name">Premium Individual</span>'
+                    '<span class="recurring-date">Jan 28, 2027</span>'
+                    '<span class="billing-status">Renews</span>'
+                    '<span class="recurring-price">\$11.99</span>'
+                    '</main></body></html>';
           req.response
             ..statusCode = 200
             ..headers.contentType = ContentType.html
@@ -189,70 +351,108 @@ void main() {
           'chatgpt.com': server.port,
           'claude.ai': server.port,
           'www.runninghub.cn': server.port,
+          'www.cursor.com': server.port,
+          'www.midjourney.com': server.port,
+          'www.perplexity.ai': server.port,
+          'www.netflix.com': server.port,
+          'api.bilibili.com': server.port,
+          'www.spotify.com': server.port,
         },
       );
 
-      final chatgpt = RuleBasedReaderAdapter(
+      RuleBasedReaderAdapter adapterFor(String id) => RuleBasedReaderAdapter(
         rule: ReaderRule.parseJsonString(
-          File('rules/chatgpt.json').readAsStringSync(),
-        ),
-        executor: executor,
-      );
-      final claude = RuleBasedReaderAdapter(
-        rule: ReaderRule.parseJsonString(
-          File('rules/claude.json').readAsStringSync(),
-        ),
-        executor: executor,
-      );
-      final runninghub = RuleBasedReaderAdapter(
-        rule: ReaderRule.parseJsonString(
-          File('rules/runninghub.json').readAsStringSync(),
+          File('rules/$id.json').readAsStringSync(),
         ),
         executor: executor,
       );
 
-      // Paid mode: all 3 produce accurate SubscriptionSnapshots.
-      final cgptPaid = await chatgpt.read(_account('chatgpt'));
-      expect(cgptPaid, isA<ReadOk>());
-      final cgptSnap = (cgptPaid as ReadOk).snapshot;
-      expect(cgptSnap.planName, 'Plus');
-      expect(cgptSnap.nextDueDate, LocalDate(2027, 1, 20));
-      expect(cgptSnap.autoRenew, isTrue);
-      expect(cgptSnap.priceMinor, isNull);
-      expect(cgptSnap.currency, isNull);
+      // Paid mode verification for all 9 platforms.
+      final cgpt = (await adapterFor(
+        'chatgpt',
+      ).read(_account('chatgpt')) as ReadOk).snapshot;
+      expect(cgpt.planName, 'Plus');
+      expect(cgpt.nextDueDate, LocalDate(2027, 1, 20));
+      expect(cgpt.autoRenew, isTrue);
 
-      final claudePaid = await claude.read(_account('claude'));
-      expect(claudePaid, isA<ReadOk>());
-      final claudeSnap = (claudePaid as ReadOk).snapshot;
-      expect(claudeSnap.planName, 'Pro');
-      expect(claudeSnap.nextDueDate, LocalDate(2027, 2, 1));
-      expect(claudeSnap.autoRenew, isTrue);
-      expect(claudeSnap.priceMinor, 2000);
-      expect(claudeSnap.currency, 'USD');
+      final claude = (await adapterFor(
+        'claude',
+      ).read(_account('claude')) as ReadOk).snapshot;
+      expect(claude.planName, 'Pro');
+      expect(claude.nextDueDate, LocalDate(2027, 2, 1));
+      expect(claude.priceMinor, 2000);
+      expect(claude.currency, 'USD');
 
-      final rhPaid = await runninghub.read(_account('runninghub'));
-      expect(rhPaid, isA<ReadOk>());
-      final rhSnap = (rhPaid as ReadOk).snapshot;
-      expect(rhSnap.planName, '基础版会员');
-      expect(rhSnap.nextDueDate, LocalDate(2027, 1, 25));
-      expect(rhSnap.autoRenew, isTrue);
-      expect(rhSnap.priceMinor, 3900);
-      expect(rhSnap.currency, 'CNY');
+      final rh = (await adapterFor(
+        'runninghub',
+      ).read(_account('runninghub')) as ReadOk).snapshot;
+      expect(rh.planName, '基础版会员');
+      expect(rh.nextDueDate, LocalDate(2027, 1, 25));
+      expect(rh.priceMinor, 3900);
+      expect(rh.currency, 'CNY');
 
-      // Free mode: all 3 yield ReadNoSubscription via output.noSubscriptionWhen.
+      final cursor = (await adapterFor(
+        'cursor',
+      ).read(_account('cursor')) as ReadOk).snapshot;
+      expect(cursor.planName, 'Pro');
+      expect(cursor.nextDueDate, LocalDate(2027, 1, 15));
+      expect(cursor.autoRenew, isTrue);
+      expect(cursor.priceMinor, 2000);
+      expect(cursor.currency, 'USD');
+
+      final mj = (await adapterFor(
+        'midjourney',
+      ).read(_account('midjourney')) as ReadOk).snapshot;
+      expect(mj.planName, 'Standard');
+      expect(mj.nextDueDate, LocalDate(2027, 2, 10));
+      expect(mj.autoRenew, isTrue);
+      expect(mj.priceMinor, 3000);
+      expect(mj.currency, 'USD');
+
+      final pplx = (await adapterFor(
+        'perplexity',
+      ).read(_account('perplexity')) as ReadOk).snapshot;
+      expect(pplx.planName, 'Pro');
+      expect(pplx.nextDueDate, LocalDate(2027, 3, 5));
+      expect(pplx.autoRenew, isTrue);
+      expect(pplx.priceMinor, 2000);
+      expect(pplx.currency, 'USD');
+
+      final netflix = (await adapterFor(
+        'netflix',
+      ).read(_account('netflix')) as ReadOk).snapshot;
+      expect(netflix.planName, 'Premium');
+      expect(netflix.nextDueDate, LocalDate(2027, 1, 18));
+      expect(netflix.autoRenew, isTrue);
+      expect(netflix.priceMinor, 2299);
+      expect(netflix.currency, 'USD');
+
+      final bili = (await adapterFor(
+        'bilibili',
+      ).read(_account('bilibili')) as ReadOk).snapshot;
+      expect(bili.planName, '年度大会员');
+      expect(bili.nextDueDate, LocalDate(2027, 2, 1));
+      expect(bili.autoRenew, isTrue);
+      expect(bili.priceMinor, isNull);
+
+      final spotify = (await adapterFor(
+        'spotify',
+      ).read(_account('spotify')) as ReadOk).snapshot;
+      expect(spotify.planName, 'Premium Individual');
+      expect(spotify.nextDueDate, LocalDate(2027, 1, 28));
+      expect(spotify.autoRenew, isTrue);
+      expect(spotify.priceMinor, 1199);
+      expect(spotify.currency, 'USD');
+
+      // Free mode: all 9 yield ReadNoSubscription via output.noSubscriptionWhen.
       freeMode = true;
-      expect(
-        await chatgpt.read(_account('chatgpt')),
-        const ReadResult.noSubscription(),
-      );
-      expect(
-        await claude.read(_account('claude')),
-        const ReadResult.noSubscription(),
-      );
-      expect(
-        await runninghub.read(_account('runninghub')),
-        const ReadResult.noSubscription(),
-      );
+      for (final id in allBundledPlatforms) {
+        expect(
+          await adapterFor(id).read(_account(id)),
+          const ReadResult.noSubscription(),
+          reason: '$id free account must return ReadNoSubscription',
+        );
+      }
     });
   });
 }

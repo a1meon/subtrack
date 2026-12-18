@@ -1,0 +1,91 @@
+{
+  "schema": 1,
+  "platformId": "bilibili",
+  "version": 1,
+  "minAppVersion": "0.1.0",
+  "allowedHosts": [
+    "www.bilibili.com",
+    "bilibili.com",
+    "passport.bilibili.com",
+    "account.bilibili.com",
+    "api.bilibili.com",
+    "*.bilibili.com"
+  ],
+  "login": {
+    "url": "https://passport.bilibili.com/login",
+    "loggedInWhen": {
+      "urlMatches": "^https://(?:www|account|space)\\.bilibili\\.com/(?:.*)?$"
+    }
+  },
+  "steps": [
+    {
+      "id": "nav",
+      "type": "fetchJson",
+      "url": "https://api.bilibili.com/x/web-interface/nav",
+      "method": "GET",
+      "withCredentials": true,
+      "timeoutMs": 20000,
+      "extract": {
+        "isLogin": "$.data.isLogin",
+        "vipStatus": "$.data.vipStatus",
+        "vipType": "$.data.vipType",
+        "vipDueDate": "$.data.vipDueDate",
+        "vipLabelText": "$.data.vip.label.text",
+        "vipPayType": "$.data.vip_pay_type"
+      }
+    }
+  ],
+  "output": {
+    "noSubscriptionWhen": {
+      "anyOf": [
+        {
+          "from": "nav.vipStatus",
+          "equals": 0
+        },
+        {
+          "from": "nav.vipType",
+          "equals": 0
+        }
+      ]
+    },
+    "planName": {
+      "from": "nav.vipLabelText",
+      "fallbackFrom": [
+        "nav.vipType"
+      ],
+      "map": {
+        "1": "月度大会员",
+        "2": "年度大会员",
+        "大会员": "大会员",
+        "年度大会员": "年度大会员",
+        "十年大会员": "十年大会员",
+        "百年大会员": "百年大会员"
+      },
+      "parse": "string"
+    },
+    "nextDueDate": {
+      "from": "nav.vipDueDate",
+      "parse": "unixMillis"
+    },
+    "autoRenew": {
+      "from": "nav.vipPayType",
+      "map": {
+        "1": true,
+        "0": false
+      },
+      "parse": "bool"
+    },
+    "priceMinor": {
+      "const": null
+    },
+    "currency": {
+      "const": null
+    }
+  },
+  "unverifiedFields": [
+    "allowedHosts: verify SMS/QR/password login redirects across passport.bilibili.com and account.bilibili.com",
+    "login.url & login.loggedInWhen.urlMatches: verify post-login redirect URL from passport.bilibili.com/login",
+    "steps[nav].url & extract.*: verify CORS/credentials behavior of api.bilibili.com/x/web-interface/nav from WKWebView and confirm vipDueDate (ms) & vip_pay_type values",
+    "output.priceMinor & output.currency: nav API does not include price; verify whether account.bilibili.com/big exposes recurring price"
+  ]
+}

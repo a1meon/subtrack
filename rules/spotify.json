@@ -1,0 +1,108 @@
+{
+  "schema": 1,
+  "platformId": "spotify",
+  "version": 1,
+  "minAppVersion": "0.1.0",
+  "allowedHosts": [
+    "www.spotify.com",
+    "accounts.spotify.com",
+    "open.spotify.com",
+    "*.spotify.com"
+  ],
+  "login": {
+    "url": "https://accounts.spotify.com/login",
+    "loggedInWhen": {
+      "urlMatches": "^https://(?:www|open)\\.spotify\\.com/(?:[a-z]{2}(?:-[a-z]{2})?/)?(?:account(?:/.*)?|status)?(?:\\?.*)?$"
+    }
+  },
+  "steps": [
+    {
+      "id": "overview",
+      "type": "navigate",
+      "url": "https://www.spotify.com/account/overview/",
+      "waitFor": {
+        "selector": "main, [data-testid='your-plan-card']"
+      },
+      "timeoutMs": 20000
+    },
+    {
+      "id": "planText",
+      "type": "domText",
+      "selector": "[data-testid='your-plan-name'], .plan-name",
+      "as": "plan"
+    },
+    {
+      "id": "renewText",
+      "type": "domText",
+      "selector": "[data-testid='next-billing-date'], .recurring-date",
+      "regex": "([A-Za-z]+\\s+\\d{1,2},?\\s+\\d{4}|\\d{4}[-/.年]\\d{1,2}[-/.月]\\d{1,2}日?)",
+      "as": "nextBilling"
+    },
+    {
+      "id": "autoRenewText",
+      "type": "domText",
+      "selector": "[data-testid='plan-billing-status'], .billing-status",
+      "as": "status"
+    },
+    {
+      "id": "priceText",
+      "type": "domText",
+      "selector": "[data-testid='plan-price'], .recurring-price",
+      "regex": "([¥￥$€£]?\\s*\\d+(?:\\.\\d{1,2})?)",
+      "as": "price"
+    }
+  ],
+  "output": {
+    "noSubscriptionWhen": {
+      "from": "planText.plan",
+      "in": [
+        "Spotify Free",
+        "Free",
+        "免费版",
+        ""
+      ],
+      "ignoreCase": true
+    },
+    "planName": {
+      "from": "planText.plan",
+      "map": {
+        "Premium Individual": "Premium Individual",
+        "Premium Duo": "Premium Duo",
+        "Premium Family": "Premium Family",
+        "Premium Student": "Premium Student"
+      },
+      "parse": "string"
+    },
+    "nextDueDate": {
+      "from": "renewText.nextBilling",
+      "parse": "date"
+    },
+    "autoRenew": {
+      "from": "autoRenewText.status",
+      "map": {
+        "Renews": true,
+        "Active": true,
+        "自动续费": true,
+        "Expires": false,
+        "Cancelled": false,
+        "Canceled": false
+      },
+      "parse": "bool"
+    },
+    "priceMinor": {
+      "from": "priceText.price",
+      "parse": "minorUnits"
+    },
+    "currency": {
+      "from": "priceText.price",
+      "parse": "currency"
+    }
+  },
+  "unverifiedFields": [
+    "allowedHosts: verify accounts.spotify.com email/password login redirects",
+    "login.url & login.loggedInWhen.urlMatches: verify localized country prefix redirect (e.g. /us/account/overview/ or /hk-zh/account/overview/)",
+    "steps[overview].url & waitFor.selector: verify /account/overview/ vs /account/manage-your-plan/ route",
+    "steps[planText/renewText/autoRenewText/priceText].selector: placeholder CSS selectors pending real DOM inspection",
+    "output.planName.map & noSubscriptionWhen: verify localized Premium tier labels and Spotify Free wording"
+  ]
+}

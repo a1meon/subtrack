@@ -192,7 +192,17 @@ Stream<RuleStoreStatus> ruleStoreStatus(Ref ref) {
   if (ref.watch(useFakeDataProvider)) {
     return Stream.value(
       RuleStoreStatus(
-        versions: const {'chatgpt': 1, 'claude': 1, 'runninghub': 1},
+        versions: const {
+          'bilibili': 1,
+          'chatgpt': 1,
+          'claude': 1,
+          'cursor': 1,
+          'midjourney': 1,
+          'netflix': 1,
+          'perplexity': 1,
+          'runninghub': 1,
+          'spotify': 1,
+        },
       ),
     );
   }

@@ -1,0 +1,118 @@
+{
+  "schema": 1,
+  "platformId": "perplexity",
+  "version": 1,
+  "minAppVersion": "0.1.0",
+  "allowedHosts": [
+    "www.perplexity.ai",
+    "perplexity.ai",
+    "*.perplexity.ai"
+  ],
+  "login": {
+    "url": "https://www.perplexity.ai/settings/account",
+    "loggedInWhen": {
+      "urlMatches": "^https://(?:www\\.)?perplexity\\.ai/(?:settings(?:/.*)?|\\?.*)?$"
+    }
+  },
+  "steps": [
+    {
+      "id": "session",
+      "type": "fetchJson",
+      "url": "https://www.perplexity.ai/api/auth/session",
+      "method": "GET",
+      "withCredentials": true,
+      "timeoutMs": 20000,
+      "extract": {
+        "subscriptionTier": "$.user.subscription_tier",
+        "subscriptionStatus": "$.user.subscription_status",
+        "subscriptionSource": "$.user.subscription_source"
+      }
+    },
+    {
+      "id": "settingsPage",
+      "type": "navigate",
+      "url": "https://www.perplexity.ai/settings/subscription",
+      "waitFor": {
+        "selector": "main, [data-testid='subscription-settings']"
+      },
+      "timeoutMs": 20000
+    },
+    {
+      "id": "renewText",
+      "type": "domText",
+      "selector": "[data-testid='subscription-renew-date'], .subscription-renew-date",
+      "regex": "([A-Za-z]+\\s+\\d{1,2},?\\s+\\d{4}|\\d{4}-\\d{2}-\\d{2})",
+      "as": "expiresAt"
+    },
+    {
+      "id": "priceText",
+      "type": "domText",
+      "selector": "[data-testid='subscription-price'], .subscription-price",
+      "regex": "(\\$\\s*\\d+(?:\\.\\d{1,2})?)",
+      "as": "price"
+    }
+  ],
+  "output": {
+    "noSubscriptionWhen": {
+      "anyOf": [
+        {
+          "from": "session.subscriptionTier",
+          "in": [
+            "none",
+            "free",
+            ""
+          ],
+          "ignoreCase": true
+        },
+        {
+          "from": "session.subscriptionStatus",
+          "in": [
+            "none",
+            "inactive",
+            "expired"
+          ],
+          "ignoreCase": true
+        }
+      ]
+    },
+    "planName": {
+      "from": "session.subscriptionTier",
+      "map": {
+        "pro": "Pro",
+        "max": "Max",
+        "enterprise": "Enterprise Pro"
+      },
+      "parse": "string"
+    },
+    "nextDueDate": {
+      "from": "renewText.expiresAt",
+      "parse": "date"
+    },
+    "autoRenew": {
+      "from": "session.subscriptionStatus",
+      "map": {
+        "active": true,
+        "trialing": true,
+        "canceled": false,
+        "canceling": false
+      },
+      "parse": "bool"
+    },
+    "priceMinor": {
+      "from": "priceText.price",
+      "parse": "minorUnits"
+    },
+    "currency": {
+      "from": "priceText.price",
+      "parse": "currency"
+    }
+  },
+  "unverifiedFields": [
+    "allowedHosts: verify email OTP sign-in redirect hosts on perplexity.ai",
+    "login.url & login.loggedInWhen.urlMatches: verify post-login landing URL",
+    "steps[session].url & extract.*: verify /api/auth/session user.subscription_tier and subscription_status keys",
+    "steps[settingsPage].url & waitFor.selector: verify /settings/subscription route and selector",
+    "steps[renewText/priceText].selector: placeholder CSS selectors pending real DOM inspection",
+    "output.planName.map & noSubscriptionWhen: verify pro/max/enterprise/free enum strings"
+  ]
+}

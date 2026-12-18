@@ -1,0 +1,121 @@
+{
+  "schema": 1,
+  "platformId": "midjourney",
+  "version": 1,
+  "minAppVersion": "0.1.0",
+  "allowedHosts": [
+    "www.midjourney.com",
+    "midjourney.com",
+    "*.midjourney.com",
+    "discord.com"
+  ],
+  "login": {
+    "url": "https://www.midjourney.com/account",
+    "loggedInWhen": {
+      "urlMatches": "^https://www\\.midjourney\\.com/(?:account|explore|imagine)(?:[/?#].*)?$"
+    }
+  },
+  "steps": [
+    {
+      "id": "accountPage",
+      "type": "navigate",
+      "url": "https://www.midjourney.com/account",
+      "waitFor": {
+        "selector": "main, [data-testid='subscription-card']"
+      },
+      "timeoutMs": 20000
+    },
+    {
+      "id": "planText",
+      "type": "domText",
+      "selector": "[data-testid='subscription-plan-name'], .subscription-plan-name",
+      "as": "plan"
+    },
+    {
+      "id": "renewText",
+      "type": "domText",
+      "selector": "[data-testid='subscription-renewal-date'], .subscription-renewal-date",
+      "regex": "([A-Za-z]+\\s+\\d{1,2},?\\s+\\d{4}|\\d{4}-\\d{2}-\\d{2})",
+      "as": "expiresAt"
+    },
+    {
+      "id": "autoRenewText",
+      "type": "domText",
+      "selector": "[data-testid='subscription-status'], .subscription-status",
+      "as": "status"
+    },
+    {
+      "id": "priceText",
+      "type": "domText",
+      "selector": "[data-testid='subscription-price'], .subscription-price",
+      "regex": "(\\$\\s*\\d+(?:\\.\\d{1,2})?)",
+      "as": "price"
+    }
+  ],
+  "output": {
+    "noSubscriptionWhen": {
+      "anyOf": [
+        {
+          "from": "planText.plan",
+          "in": [
+            "No Active Plan",
+            "Free",
+            "None",
+            ""
+          ],
+          "ignoreCase": true
+        },
+        {
+          "from": "autoRenewText.status",
+          "in": [
+            "inactive",
+            "expired",
+            "none"
+          ],
+          "ignoreCase": true
+        }
+      ]
+    },
+    "planName": {
+      "from": "planText.plan",
+      "map": {
+        "Basic Plan": "Basic",
+        "Standard Plan": "Standard",
+        "Pro Plan": "Pro",
+        "Mega Plan": "Mega"
+      },
+      "parse": "string"
+    },
+    "nextDueDate": {
+      "from": "renewText.expiresAt",
+      "parse": "date"
+    },
+    "autoRenew": {
+      "from": "autoRenewText.status",
+      "map": {
+        "Active": true,
+        "Renews": true,
+        "Auto-renew": true,
+        "Cancelled": false,
+        "Canceled": false,
+        "Expires": false
+      },
+      "parse": "bool"
+    },
+    "priceMinor": {
+      "from": "priceText.price",
+      "parse": "minorUnits"
+    },
+    "currency": {
+      "from": "priceText.price",
+      "parse": "currency"
+    }
+  },
+  "unverifiedFields": [
+    "allowedHosts: verify whether email/Discord login redirects through additional auth domains",
+    "login.url & login.loggedInWhen.urlMatches: verify post-login landing path on www.midjourney.com",
+    "steps[accountPage].url & waitFor.selector: verify /account subscription panel DOM readiness",
+    "steps[planText/renewText/autoRenewText/priceText].selector: placeholder CSS selectors pending real DOM inspection",
+    "output.planName.map & noSubscriptionWhen: verify Basic/Standard/Pro/Mega plan labels and free/canceled copy"
+  ]
+}

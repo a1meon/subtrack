@@ -218,6 +218,12 @@ class RuleStore {
     'chatgpt',
     'claude',
     'runninghub',
+    'cursor',
+    'midjourney',
+    'perplexity',
+    'netflix',
+    'bilibili',
+    'spotify',
   ];
 
   static const _metaKey = 'reader_rules_meta';

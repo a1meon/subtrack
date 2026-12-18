@@ -1,0 +1,123 @@
+{
+  "schema": 1,
+  "platformId": "cursor",
+  "version": 1,
+  "minAppVersion": "0.1.0",
+  "allowedHosts": [
+    "www.cursor.com",
+    "cursor.com",
+    "authenticator.cursor.sh",
+    "*.cursor.com"
+  ],
+  "login": {
+    "url": "https://www.cursor.com/dashboard",
+    "loggedInWhen": {
+      "urlMatches": "^https://(?:www\\.)?cursor\\.com/(?:dashboard|settings)(?:[/?#].*)?$"
+    }
+  },
+  "steps": [
+    {
+      "id": "stripe",
+      "type": "fetchJson",
+      "url": "https://www.cursor.com/api/auth/stripe",
+      "method": "GET",
+      "withCredentials": true,
+      "timeoutMs": 20000,
+      "extract": {
+        "membershipType": "$.membershipType",
+        "subscriptionStatus": "$.subscriptionStatus",
+        "daysRemainingOnTrial": "$.daysRemainingOnTrial",
+        "isOnStudentPlan": "$.isOnStudentPlan"
+      }
+    },
+    {
+      "id": "billing",
+      "type": "navigate",
+      "url": "https://www.cursor.com/dashboard?tab=billing",
+      "waitFor": {
+        "selector": "main, [data-testid='billing-summary']"
+      },
+      "timeoutMs": 20000
+    },
+    {
+      "id": "renewText",
+      "type": "domText",
+      "selector": "[data-testid='billing-next-date'], [data-testid='renewal-date'], .billing-renewal-date",
+      "regex": "([A-Za-z]+\\s+\\d{1,2},?\\s+\\d{4}|\\d{4}-\\d{2}-\\d{2})",
+      "as": "nextDue"
+    },
+    {
+      "id": "priceText",
+      "type": "domText",
+      "selector": "[data-testid='billing-price'], .billing-plan-price",
+      "regex": "(\\$\\s*\\d+(?:\\.\\d{1,2})?)",
+      "as": "price"
+    }
+  ],
+  "output": {
+    "noSubscriptionWhen": {
+      "anyOf": [
+        {
+          "from": "stripe.membershipType",
+          "in": [
+            "free",
+            "free_trial",
+            ""
+          ],
+          "ignoreCase": true
+        },
+        {
+          "from": "stripe.subscriptionStatus",
+          "in": [
+            "canceled",
+            "incomplete_expired",
+            "unpaid",
+            "none"
+          ],
+          "ignoreCase": true
+        }
+      ]
+    },
+    "planName": {
+      "from": "stripe.membershipType",
+      "map": {
+        "pro": "Pro",
+        "pro_plus": "Pro+",
+        "ultra": "Ultra",
+        "business": "Business",
+        "enterprise": "Enterprise"
+      },
+      "parse": "string"
+    },
+    "nextDueDate": {
+      "from": "renewText.nextDue",
+      "parse": "date"
+    },
+    "autoRenew": {
+      "from": "stripe.subscriptionStatus",
+      "map": {
+        "active": true,
+        "trialing": true,
+        "past_due": true,
+        "canceled": false
+      },
+      "parse": "bool"
+    },
+    "priceMinor": {
+      "from": "priceText.price",
+      "parse": "minorUnits"
+    },
+    "currency": {
+      "from": "priceText.price",
+      "parse": "currency"
+    }
+  },
+  "unverifiedFields": [
+    "allowedHosts: verify all login redirect hosts (e.g. authenticator.cursor.sh, cursor.com vs www.cursor.com)",
+    "login.url & login.loggedInWhen.urlMatches: verify post-login dashboard URL path",
+    "steps[stripe].url & extract.*: verify /api/auth/stripe membershipType and subscriptionStatus keys",
+    "steps[billing].url & waitFor.selector: verify billing tab route and DOM readiness selector",
+    "steps[renewText/priceText].selector: placeholder CSS selectors pending real DOM inspection",
+    "output.planName.map & noSubscriptionWhen: verify exact enum strings for free, pro, pro_plus, ultra, business"
+  ]
+}

@@ -2,7 +2,7 @@
 
 Reader rule source JSON files (format in [docs/architecture.md §3.3](../docs/architecture.md#33-读取规则-json-格式v1) and `plugins/session_webview/lib/src/session_webview_client.dart`).
 
-> **Important**: All three files below are **drafts written from public information only**. No real accounts were registered, logged in, or inspected. Every unverified URL, JSONPath, CSS selector and enum value is listed below and inside each file's `unverifiedFields` array so the user can verify them during real-device login integration.
+> **Important**: All nine rule files below are **drafts written from public information only**. No real accounts were registered, logged in, or inspected. Every unverified URL, JSONPath, CSS selector and enum value is listed below and inside each file's `unverifiedFields` array so the user can verify them during real-device login integration.
 
 ## Signing & Verification (Ed25519)
 
@@ -59,3 +59,57 @@ Remote rules and cached remote rules that fail Ed25519 verification are **never 
 | `steps[planText/expireText/autoRenewText/priceText].selector` | `[data-testid='vip-*'], .vip-*`（占位选择器） | **待核实**：登录后检查真实 DOM 结构替换全部 CSS 选择器。 |
 | `steps[expireText/priceText].regex` | 中文/数字日期与价格正则 | **待核实**：确认页面真实日期格式（如 `2027-01-15` vs `2027年1月15日`）与价格展示（区分周期会员与一次性 RH 币充值包）。 |
 | `output.noSubscriptionWhen` / `autoRenew.map` | `免费版`/`普通用户`/`未开通`；`已开启自动续费` 等 | **待核实**：核对未开通会员时的页面文案和自动续费开关状态文案。 |
+
+### 4. Cursor (`rules/cursor.json`)
+
+| Field | Draft Value | Status & What to Verify After User Login |
+| --- | --- | --- |
+| `allowedHosts` | `www.cursor.com`, `cursor.com`, `authenticator.cursor.sh`, `*.cursor.com` | **待核实**：确认邮箱密码/验证码登录过程中的全部跳转域名。 |
+| `login.url` / `loggedInWhen` | `https://www.cursor.com/dashboard` → `/(dashboard\|settings)` | **待核实**：确认登录后落点 URL 及域名（`cursor.com` vs `www.cursor.com`）。 |
+| `steps[stripe]` | `GET /api/auth/stripe` → `membershipType`, `subscriptionStatus` | **待核实**：确认 `/api/auth/stripe` 字段名及 `pro`/`pro_plus`/`ultra`/`free` 枚举值。 |
+| `steps[billing/renewText/priceText]` | `navigate /dashboard?tab=billing` + 占位 CSS 选择器 | **待核实**：登录后核实账单页路由与续费日期/价格选择器。 |
+
+### 5. Midjourney (`rules/midjourney.json`)
+
+| Field | Draft Value | Status & What to Verify After User Login |
+| --- | --- | --- |
+| `allowedHosts` | `www.midjourney.com`, `midjourney.com`, `*.midjourney.com`, `discord.com` | **待核实**：确认邮箱/Discord 登录跳转链路是否涉及其他主框架域。 |
+| `login.url` / `loggedInWhen` | `https://www.midjourney.com/account` → `/(account\|explore\|imagine)` | **待核实**：确认登录完成后的实际落点路径。 |
+| `steps[accountPage/planText/renewText/autoRenewText/priceText]` | `navigate /account` + 占位 CSS 选择器 | **待核实**：登录后检查真实 DOM 结构替换全部选择器并核对 Basic/Standard/Pro/Mega 文案。 |
+
+### 6. Perplexity (`rules/perplexity.json`)
+
+| Field | Draft Value | Status & What to Verify After User Login |
+| --- | --- | --- |
+| `allowedHosts` | `www.perplexity.ai`, `perplexity.ai`, `*.perplexity.ai` | **待核实**：确认邮箱验证码登录过程中涉及的全部域名。 |
+| `steps[session]` | `GET /api/auth/session` → `$.user.{subscription_tier,subscription_status,subscription_source}` | **待核实**：确认会话接口中 `user.subscription_tier` 和 `subscription_status` 字段路径与枚举值。 |
+| `steps[settingsPage/renewText/priceText]` | `navigate /settings/subscription` + 占位 CSS 选择器 | **待核实**：核实订阅管理页路由和到期日/价格 DOM 选择器。 |
+
+### 7. Netflix (`rules/netflix.json`)
+
+| Field | Draft Value | Status & What to Verify After User Login |
+| --- | --- | --- |
+| `allowedHosts` | `www.netflix.com`, `netflix.com`, `*.netflix.com` | **待核实**：确认地区跳转域名。 |
+| `login.url` / `loggedInWhen` | `https://www.netflix.com/login` → `/(browse\|account\|YourAccount\|membership)` | **待核实**：确认选择 Profile 前后的 URL 落点。 |
+| `steps[membershipPage/planText/nextBillingText/statusText/priceText]` | `navigate /account/membership` + `data-uia` 占位选择器 | **待核实**：登录后核实 `/account/membership` vs `/YourAccount` 路由、中英文套餐名及价格/账单日选择器。 |
+
+### 8. Bilibili (`rules/bilibili.json`)
+
+| Field | Draft Value | Status & What to Verify After User Login |
+| --- | --- | --- |
+| `allowedHosts` | `www.bilibili.com`, `bilibili.com`, `passport.bilibili.com`, `account.bilibili.com`, `api.bilibili.com`, `*.bilibili.com` | **待核实**：确认密码/短信/扫码登录跳转域名。 |
+| `steps[nav]` | `GET https://api.bilibili.com/x/web-interface/nav` → `vipStatus`, `vipType`, `vipDueDate` (ms), `vip.label.text`, `vip_pay_type` | **待核实**：确认 WKWebView 同源/跨域带 Cookie 请求 `api.bilibili.com` 是否返回大会员字段，以及 `vipDueDate` 毫秒时间戳与 `vip_pay_type` 自动续费标记。 |
+| `output.priceMinor` / `currency` | `null` | **待核实**：`nav` 接口不含价格；确认是否需补充 `account.bilibili.com/big` 读取价格或由用户手动填写。 |
+
+### 9. Spotify (`rules/spotify.json`)
+
+| Field | Draft Value | Status & What to Verify After User Login |
+| --- | --- | --- |
+| `allowedHosts` | `www.spotify.com`, `accounts.spotify.com`, `open.spotify.com`, `*.spotify.com` | **待核实**：确认邮箱密码登录跳转域名及地区路径前缀（如 `/us/`、`/hk-zh/`）。 |
+| `steps[overview/planText/renewText/autoRenewText/priceText]` | `navigate /account/overview/` + 占位 CSS 选择器 | **待核实**：登录后核实 `/account/overview/` vs `/account/manage-your-plan/` 路由、Premium 档位及自动续费/价格 DOM 选择器。 |
+
+### 10. Parameterized V2Board Template (`tpl_v2board`)
+
+- Implemented in `lib/reader/templates/v2board_template.dart` (not a static host file because each user configures their own HTTPS panel domain).
+- Runtime strictly validates `https://` + SSRF protection and injects **only** the user's exact single host into `allowedHosts` (zero wildcards).
+- Calls `GET https://<panelHost>/api/v1/user/getSubscribe` (`withCredentials: true`) and extracts ONLY `plan_id`, `plan.name`, `expired_at`, `u`, `d`, `transfer_enable` — **never** `token` or `subscribe_url`.

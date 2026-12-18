@@ -1,0 +1,119 @@
+{
+  "schema": 1,
+  "platformId": "netflix",
+  "version": 1,
+  "minAppVersion": "0.1.0",
+  "allowedHosts": [
+    "www.netflix.com",
+    "netflix.com",
+    "*.netflix.com"
+  ],
+  "login": {
+    "url": "https://www.netflix.com/login",
+    "loggedInWhen": {
+      "urlMatches": "^https://www\\.netflix\\.com/(?:browse|account|YourAccount|membership)(?:[/?#].*)?$"
+    }
+  },
+  "steps": [
+    {
+      "id": "membershipPage",
+      "type": "navigate",
+      "url": "https://www.netflix.com/account/membership",
+      "waitFor": {
+        "selector": "main, [data-uia='membership-section']"
+      },
+      "timeoutMs": 20000
+    },
+    {
+      "id": "planText",
+      "type": "domText",
+      "selector": "[data-uia='plan-label'], [data-testid='plan-name']",
+      "as": "plan"
+    },
+    {
+      "id": "nextBillingText",
+      "type": "domText",
+      "selector": "[data-uia='next-billing-date'], [data-testid='next-billing-date']",
+      "regex": "([A-Za-z]+\\s+\\d{1,2},?\\s+\\d{4}|\\d{4}[-/.年]\\d{1,2}[-/.月]\\d{1,2}日?)",
+      "as": "nextBilling"
+    },
+    {
+      "id": "statusText",
+      "type": "domText",
+      "selector": "[data-uia='membership-status'], [data-testid='membership-status']",
+      "as": "status"
+    },
+    {
+      "id": "priceText",
+      "type": "domText",
+      "selector": "[data-uia='plan-price'], [data-testid='plan-price']",
+      "regex": "([¥￥$€£]?\\s*\\d+(?:\\.\\d{1,2})?)",
+      "as": "price"
+    }
+  ],
+  "output": {
+    "noSubscriptionWhen": {
+      "anyOf": [
+        {
+          "from": "planText.plan",
+          "in": [
+            "No Membership",
+            "None",
+            ""
+          ],
+          "ignoreCase": true
+        },
+        {
+          "from": "statusText.status",
+          "in": [
+            "Canceled",
+            "Cancelled",
+            "Former Member",
+            "已取消"
+          ],
+          "ignoreCase": true
+        }
+      ]
+    },
+    "planName": {
+      "from": "planText.plan",
+      "map": {
+        "Standard with ads": "Standard (Ads)",
+        "Standard": "Standard",
+        "Premium": "Premium",
+        "标准版": "Standard",
+        "高级版": "Premium"
+      },
+      "parse": "string"
+    },
+    "nextDueDate": {
+      "from": "nextBillingText.nextBilling",
+      "parse": "date"
+    },
+    "autoRenew": {
+      "from": "statusText.status",
+      "map": {
+        "Active": true,
+        "有效": true,
+        "Ending": false,
+        "即将到期": false
+      },
+      "parse": "bool"
+    },
+    "priceMinor": {
+      "from": "priceText.price",
+      "parse": "minorUnits"
+    },
+    "currency": {
+      "from": "priceText.price",
+      "parse": "currency"
+    }
+  },
+  "unverifiedFields": [
+    "allowedHosts: verify regional Netflix login domains if any redirect occurs",
+    "login.url & login.loggedInWhen.urlMatches: verify profile-picker /browse vs /account landing URL",
+    "steps[membershipPage].url & waitFor.selector: verify /account/membership vs /YourAccount route",
+    "steps[planText/nextBillingText/statusText/priceText].selector: placeholder data-uia selectors pending real DOM inspection",
+    "output.planName.map & autoRenew.map: verify localized English/Chinese plan names and cancellation status strings"
+  ]
+}
