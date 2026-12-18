@@ -687,7 +687,7 @@ final class LoginWebViewController: NSObject, WKNavigationDelegate, WKUIDelegate
       return false
     }
     do {
-      let raw = try await webView.callAsyncJavaScript(
+      let raw: Any? = try await webView.callAsyncJavaScript(
         fillCredentialJavaScript,
         arguments: [
           "expectedOrigin": normalizedExpected,
@@ -695,7 +695,7 @@ final class LoginWebViewController: NSObject, WKNavigationDelegate, WKUIDelegate
           "password": password,
         ],
         in: nil,
-        in: .page
+        contentWorld: .page
       )
       return (raw as? Bool) ?? false
     } catch {
