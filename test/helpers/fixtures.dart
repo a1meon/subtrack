@@ -29,6 +29,8 @@ SubscriptionView view(
   SubscriptionStatus status = SubscriptionStatus.active,
   AlertLevel? level,
   BillingCycle cycle = BillingCycle.monthly,
+  bool noExpiry = false,
+  bool isBundled = false,
 }) {
   final due = fixtureToday.addDays(days);
   final sub = Subscription(
@@ -41,6 +43,8 @@ SubscriptionView view(
     anchorDate: due,
     nextDueDate: due,
     status: status,
+    noExpiry: noExpiry,
+    isBundled: isBundled,
     localUpdatedAt: DateTime(2026, 12, 1),
   );
   return SubscriptionView(

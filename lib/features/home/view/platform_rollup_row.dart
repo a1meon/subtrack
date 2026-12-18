@@ -30,15 +30,21 @@ class PlatformRollupRow extends StatelessWidget {
       '${rollup.accountCount} 个账号',
       if (monthly.isNotEmpty) '每月 $monthly',
     ].join(' · ');
+    final noExpiry = next != null && next.subscription.noExpiry;
     final badgeLabel = next == null
         ? '已暂停'
+        : noExpiry
+        ? '不限时'
         : formatDaysLeftShort(next.daysLeft);
+    final spokenNext = next == null
+        ? ''
+        : noExpiry
+        ? '，不限时'
+        : '，最近 ${formatDaysLeft(next.daysLeft)}';
     return Semantics(
       button: true,
       selected: selected,
-      label:
-          '${rollup.platform.name}，$subtitle'
-          '${next == null ? '' : '，最近 ${formatDaysLeft(next.daysLeft)}'}',
+      label: '${rollup.platform.name}，$subtitle$spokenNext',
       excludeSemantics: true,
       child: InkWell(
         onTap: onTap,
@@ -75,7 +81,7 @@ class PlatformRollupRow extends StatelessWidget {
               DaysBadge(
                 level: next?.alertLevel ?? rollup.views.first.alertLevel,
                 label: badgeLabel,
-                daysLeft: next?.daysLeft,
+                daysLeft: noExpiry ? null : next?.daysLeft,
               ),
               Icon(
                 Icons.chevron_right_rounded,

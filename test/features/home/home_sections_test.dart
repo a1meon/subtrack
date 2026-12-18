@@ -1,6 +1,7 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:subtrack/domain/entities/subscription_status.dart';
 import 'package:subtrack/domain/services/cost_summary.dart';
+import 'package:subtrack/domain/value_objects/alert_level.dart';
 import 'package:subtrack/domain/value_objects/money.dart';
 import 'package:subtrack/domain/value_objects/monthly_total.dart';
 import 'package:subtrack/features/home/home_sections.dart';
@@ -218,5 +219,44 @@ void main() {
     expect(matchesQuery(v, '工作'), isTrue);
     expect(matchesQuery(v, 'plan'), isTrue);
     expect(matchesQuery(v, 'zzz'), isFalse);
+  });
+
+  test('noExpiry never counts as overdue or as the next payment', () {
+    final pack = view('pack', days: -40, level: AlertLevel.ok, noExpiry: true);
+    final gift = view('gift', days: 1, price: 0, isBundled: true);
+    final paid = view('paid', days: 12);
+    expect(groupKindOf(pack), HomeGroupKind.noExpiry);
+    expect(groupHomeViews([pack, paid]).map((g) => g.kind), [
+      HomeGroupKind.thisMonth,
+      HomeGroupKind.noExpiry,
+    ]);
+    expect(
+      buildSpendSummary(const [], [pack, gift, paid]).next?.subscription.id,
+      'paid',
+    );
+    expect(buildSpendSummary(const [], [pack, gift]).next, isNull);
+  });
+
+  test('rollup badge prefers a dated subscription over a noExpiry one', () {
+    final rollups = rollupByPlatform([
+      view(
+        'pack',
+        days: -40,
+        level: AlertLevel.ok,
+        noExpiry: true,
+        platformId: 'vpn',
+      ),
+      view('b', days: 20, platformId: 'vpn'),
+      view(
+        'c',
+        days: -90,
+        level: AlertLevel.ok,
+        noExpiry: true,
+        platformId: 'api',
+      ),
+    ]);
+    expect(rollups.map((r) => r.platform.id), ['vpn', 'api']);
+    expect(rollups.first.next?.subscription.id, 'b');
+    expect(rollups.last.next?.subscription.id, 'c');
   });
 }

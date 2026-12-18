@@ -7,6 +7,7 @@ import '../../domain/entities/read_result.dart';
 import '../../domain/entities/read_status.dart';
 import '../../domain/entities/subscription_view.dart';
 import '../../domain/value_objects/monthly_total.dart';
+import '../../shared/quota_format.dart';
 import 'home_scope.dart';
 
 part 'home_controller.g.dart';
@@ -72,28 +73,38 @@ class SelectedSubscription extends _$SelectedSubscription {
 }
 
 /// Pull-to-refresh / ⌘R (docs/design/04 §1): cloud sync plus a read of
-/// every connected account, at most 3 at a time. Returns the number of
-/// accounts read successfully.
+/// every connected account, at most 3 at a time, saving what was read.
+/// Accounts on a subscription link or API key are also retried after a failed
+/// read. Fields the user edited keep their value (§6); the account card asks
+/// about those. Returns the number of accounts updated.
 Future<int> refreshAll(WidgetRef ref) async {
   final sync = ref.read(syncServiceProvider);
   final reader = ref.read(readerServiceProvider);
   final views = ref.read(homeSubscriptionsProvider).value ?? const [];
   final connected = {
     for (final v in views)
-      if (v.account.readStatus == ReadStatus.ok) v.account.id,
+      if (v.account.readStatus == ReadStatus.ok ||
+          (v.account.readStatus == ReadStatus.ruleError &&
+              supportsDirectSecret(v.platform)))
+        v.account.id,
   }.toList();
+  Future<bool> update(String accountId) async {
+    try {
+      final result = await reader.refresh(accountId);
+      if (result is! ReadOk) return false;
+      await reader.applySnapshot(accountId, result.snapshot);
+      return true;
+    } on Object {
+      return false;
+    }
+  }
+
   var ok = 0;
   final syncing = sync.syncNow().catchError((Object _) {});
   for (var i = 0; i < connected.length; i += 3) {
     final batch = connected.skip(i).take(3);
-    final results = await Future.wait(
-      batch.map(
-        (id) => reader
-            .refresh(id)
-            .catchError((Object _) => const ReadResult.unsupported()),
-      ),
-    );
-    ok += results.whereType<ReadOk>().length;
+    final results = await Future.wait(batch.map(update));
+    ok += results.where((updated) => updated).length;
   }
   await syncing;
   return ok;

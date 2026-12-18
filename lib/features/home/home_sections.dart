@@ -18,6 +18,7 @@ enum HomeGroupKind {
   within7('7 天内'),
   thisMonth('本月'),
   later('之后'),
+  noExpiry('不限时'),
   paused('已暂停');
 
   const HomeGroupKind(this.title);
@@ -37,6 +38,7 @@ bool isPaused(SubscriptionView v) =>
 
 HomeGroupKind groupKindOf(SubscriptionView v) {
   if (isPaused(v)) return HomeGroupKind.paused;
+  if (v.subscription.noExpiry) return HomeGroupKind.noExpiry;
   final d = v.daysLeft;
   if (d < 0) return HomeGroupKind.overdue;
   if (d <= 7) return HomeGroupKind.within7;
@@ -104,8 +106,13 @@ class PlatformRollup {
   /// Monthly cost per currency (known prices, not paused).
   final List<Money> monthly;
 
-  /// Nearest non-paused subscription, for the trailing badge.
-  SubscriptionView? get next => views.where((v) => !isPaused(v)).firstOrNull;
+  /// Nearest non-paused subscription, for the trailing badge; one without
+  /// an expiry date only when nothing else is active.
+  SubscriptionView? get next {
+    final active = views.where((v) => !isPaused(v));
+    return active.where((v) => !v.subscription.noExpiry).firstOrNull ??
+        active.firstOrNull;
+  }
 }
 
 /// Rolls [views] up per platform, ordered by nearest due date.
@@ -126,6 +133,9 @@ List<PlatformRollup> rollupByPlatform(Iterable<SubscriptionView> views) {
   rollups.sort((a, b) {
     final na = a.next ?? a.views.first;
     final nb = b.next ?? b.views.first;
+    if (na.subscription.noExpiry != nb.subscription.noExpiry) {
+      return na.subscription.noExpiry ? 1 : -1;
+    }
     return compareForList(na, nb);
   });
   return rollups;
@@ -191,7 +201,8 @@ class SpendSummary {
   /// Platform shares of the first currency; ≤ [maxSlices] + "其他".
   final List<ShareSlice> slices;
 
-  /// Next payment (nearest non-muted subscription), or null.
+  /// Next payment: the nearest non-muted subscription that is actually
+  /// charged (not `noExpiry`, not bundled with another plan), or null.
   final SubscriptionView? next;
 
   Money? get primary => totals.firstOrNull;
@@ -259,7 +270,12 @@ SpendSummary buildSpendSummary(
     activeCount: countedCount,
     slices: slices,
     next: sortedViews
-        .where((v) => v.alertLevel != AlertLevel.muted)
+        .where(
+          (v) =>
+              v.alertLevel != AlertLevel.muted &&
+              !v.subscription.noExpiry &&
+              !v.subscription.isBundled,
+        )
         .firstOrNull,
   );
 }

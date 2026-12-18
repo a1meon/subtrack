@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:material_ui/material_ui.dart';
 
 import '../../app/theme/app_motion.dart';
@@ -45,50 +47,59 @@ class VpnQuotaMeter extends StatelessWidget {
     return Semantics(
       label: '流量$label',
       excludeSemantics: true,
-      child: Row(
-        children: [
-          Flexible(
-            child: ConstrainedBox(
-              constraints: BoxConstraints(maxWidth: trackMaxWidth),
-              child: ClipRRect(
-                borderRadius: BorderRadius.circular(t.radius.full),
-                child: SizedBox(
-                  height: 2,
-                  child: Stack(
-                    fit: StackFit.expand,
-                    children: [
-                      ColoredBox(color: c.vpnTrack),
-                      TweenAnimationBuilder<double>(
-                        tween: Tween<double>(
-                          begin: reduced ? ratio : 0.0,
-                          end: ratio,
+      child: LayoutBuilder(
+        builder: (context, constraints) => Row(
+          children: [
+            Flexible(
+              child: ConstrainedBox(
+                constraints: BoxConstraints(maxWidth: trackMaxWidth),
+                child: ClipRRect(
+                  borderRadius: BorderRadius.circular(t.radius.full),
+                  child: SizedBox(
+                    height: 2,
+                    child: Stack(
+                      fit: StackFit.expand,
+                      children: [
+                        ColoredBox(color: c.vpnTrack),
+                        TweenAnimationBuilder<double>(
+                          tween: Tween<double>(
+                            begin: reduced ? ratio : 0.0,
+                            end: ratio,
+                          ),
+                          duration: reduced ? Duration.zero : AppMotionV2.roll,
+                          curve: AppMotionV2.decel,
+                          builder: (context, value, _) => FractionallySizedBox(
+                            alignment: Alignment.centerLeft,
+                            widthFactor: value.clamp(0.0, 1.0),
+                            child: ColoredBox(color: fillColor),
+                          ),
                         ),
-                        duration: reduced ? Duration.zero : AppMotionV2.roll,
-                        curve: AppMotionV2.decel,
-                        builder: (context, value, _) => FractionallySizedBox(
-                          alignment: Alignment.centerLeft,
-                          widthFactor: value.clamp(0.0, 1.0),
-                          child: ColoredBox(color: fillColor),
-                        ),
-                      ),
-                    ],
+                      ],
+                    ),
                   ),
                 ),
               ),
             ),
-          ),
-          const SizedBox(width: 8),
-          Text(
-            label,
-            style: t.text.caption.tabular.copyWith(
-              fontSize: 11,
-              fontWeight: FontWeight.w500,
-              color: textColor,
+            const SizedBox(width: 8),
+            // Keeps at least 24px of track beside long or enlarged text.
+            ConstrainedBox(
+              constraints: BoxConstraints(
+                maxWidth: math.max(0, constraints.maxWidth - 8 - 24),
+              ),
+              child: Text(
+                label,
+                style: t.text.caption.tabular.copyWith(
+                  fontSize: 11,
+                  fontWeight: FontWeight.w500,
+                  color: textColor,
+                ),
+                maxLines: 1,
+                softWrap: false,
+                overflow: TextOverflow.ellipsis,
+              ),
             ),
-            maxLines: 1,
-            softWrap: false,
-          ),
-        ],
+          ],
+        ),
       ),
     );
   }

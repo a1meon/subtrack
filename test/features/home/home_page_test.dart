@@ -420,4 +420,26 @@ void main() {
     );
     expect(tooltip.message, contains('上次读取：今天 09:12'));
   });
+
+  testWidgets('refresh saves what was read, not just the read status', (
+    tester,
+  ) async {
+    final c = await pumpApp(
+      tester,
+      size: const Size(1280, 800),
+      platform: TargetPlatform.macOS,
+    );
+    final store = c.read(inMemoryStoreProvider);
+    final i = store.accounts.indexWhere((a) => a.id == 'acc-claude');
+    store.accounts[i] = store.accounts[i].copyWith(readStatus: ReadStatus.ok);
+    store.notify();
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byTooltip('刷新（⌘R）'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('已更新 1 个账号'), findsOneWidget);
+    final sub = store.subscriptions.firstWhere((s) => s.id == 'sub-3');
+    expect((sub.planName, sub.nextDueDate), ('Plus', testToday.addDays(17)));
+  });
 }

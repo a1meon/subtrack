@@ -1,5 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:subtrack/app/theme/app_tokens.dart';
 import 'package:subtrack/domain/entities/account.dart';
 import 'package:subtrack/domain/entities/data_source.dart';
 import 'package:subtrack/domain/entities/platform.dart';
@@ -202,4 +203,41 @@ void main() {
       });
     },
   );
+
+  testWidgets('meter colour: >20% plain, 10–20% amber, <10% red; no overflow '
+      'in a narrow row', (tester) async {
+    Future<Color?> colorAt(int remaining) async {
+      await pumpWidgetInApp(
+        tester,
+        child: Scaffold(
+          body: Center(
+            child: SizedBox(
+              width: 120,
+              child: VpnQuotaMeter(
+                key: UniqueKey(),
+                quotaUsed: 1000 - remaining,
+                quotaTotal: 1000,
+              ),
+            ),
+          ),
+        ),
+      );
+      expect(tester.takeException(), isNull);
+      return tester
+          .widget<ColoredBox>(
+            find.descendant(
+              of: find.byType(FractionallySizedBox),
+              matching: find.byType(ColoredBox),
+            ),
+          )
+          .color;
+    }
+
+    final plain = await colorAt(201);
+    final c = tester.element(find.byType(VpnQuotaMeter)).tokens.colors;
+    expect(plain, c.vpnFill);
+    expect(await colorAt(200), c.warningFg);
+    expect(await colorAt(100), c.warningFg);
+    expect(await colorAt(99), c.dangerDot);
+  });
 }
