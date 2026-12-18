@@ -11,7 +11,7 @@ bool isDesktopPlatform(TargetPlatform platform) => switch (platform) {
   _ => false,
 };
 
-/// Builds [ThemeData] for [brightness] from [AppTokens] (docs/design/01).
+/// Builds [ThemeData] for [brightness] from [AppTokens] (V2 Obsidian / Porcelain).
 ///
 /// [platform] picks the mobile or desktop type scale; defaults to the
 /// current target platform.
@@ -26,13 +26,13 @@ ThemeData buildAppTheme(Brightness brightness, {TargetPlatform? platform}) {
     primary: c.accent,
     onPrimary: c.textOnAccent,
     primaryContainer: c.accentSoft,
-    onPrimaryContainer: c.accent,
+    onPrimaryContainer: c.textPrimary,
     secondary: c.accent,
     onSecondary: c.textOnAccent,
     secondaryContainer: c.accentSoft,
-    onSecondaryContainer: c.accent,
+    onSecondaryContainer: c.textPrimary,
     error: c.dangerFg,
-    onError: c.textOnAccent,
+    onError: const Color(0xFFFFFFFF),
     errorContainer: c.dangerBg,
     onErrorContainer: c.dangerFg,
     surface: c.bgSurface,
@@ -44,11 +44,11 @@ ThemeData buildAppTheme(Brightness brightness, {TargetPlatform? platform}) {
     surfaceContainerHigh: c.bgElevated,
     surfaceContainerHighest: c.bgSubtle,
     outline: c.borderStrong,
-    outlineVariant: c.borderDefault,
+    outlineVariant: c.borderHairline,
     inverseSurface: c.textPrimary,
     onInverseSurface: c.bgSurface,
-    shadow: const Color(0xFF0F1115),
-    scrim: const Color(0x59000000),
+    shadow: const Color(0xFF000000),
+    scrim: c.scrim,
   );
   final textTheme = TextTheme(
     displayLarge: t.display,
@@ -82,10 +82,10 @@ ThemeData buildAppTheme(Brightness brightness, {TargetPlatform? platform}) {
     textTheme: textTheme,
     scaffoldBackgroundColor: c.bgCanvas,
     canvasColor: c.bgCanvas,
-    dividerColor: c.borderDefault,
+    dividerColor: c.borderHairline,
     focusColor: c.focusRing,
-    hoverColor: c.bgSubtle,
-    highlightColor: c.bgSubtle,
+    hoverColor: c.bgHover,
+    highlightColor: c.bgSelected,
     splashFactory: tokens.isDesktop
         ? NoSplash.splashFactory
         : InkSparkle.splashFactory,
@@ -103,12 +103,12 @@ ThemeData buildAppTheme(Brightness brightness, {TargetPlatform? platform}) {
       scrolledUnderElevation: 0,
       centerTitle: !tokens.isDesktop,
       titleTextStyle: t.headline,
-      iconTheme: IconThemeData(color: c.accent),
-      actionsIconTheme: IconThemeData(color: c.accent),
+      iconTheme: IconThemeData(color: c.textPrimary),
+      actionsIconTheme: IconThemeData(color: c.textPrimary),
     ),
     iconTheme: IconThemeData(color: c.textSecondary, size: 20),
     dividerTheme: DividerThemeData(
-      color: c.borderDefault,
+      color: c.borderHairline,
       thickness: 1,
       space: 1,
     ),
@@ -124,7 +124,7 @@ ThemeData buildAppTheme(Brightness brightness, {TargetPlatform? platform}) {
     ),
     textButtonTheme: TextButtonThemeData(
       style: TextButton.styleFrom(
-        foregroundColor: c.accent,
+        foregroundColor: c.textPrimary,
         textStyle: t.headline,
         minimumSize: buttonSize,
         padding: buttonPadding,
@@ -138,12 +138,13 @@ ThemeData buildAppTheme(Brightness brightness, {TargetPlatform? platform}) {
         minimumSize: buttonSize,
         padding: buttonPadding,
         shape: buttonShape,
-        side: BorderSide(color: c.borderStrong),
+        side: BorderSide(color: c.borderDefault),
       ),
     ),
     iconButtonTheme: IconButtonThemeData(
       style: IconButton.styleFrom(
-        foregroundColor: c.accent,
+        foregroundColor: c.textPrimary,
+        hoverColor: c.bgHover,
         minimumSize: Size.square(tokens.minTapTarget),
       ),
     ),
@@ -160,15 +161,15 @@ ThemeData buildAppTheme(Brightness brightness, {TargetPlatform? platform}) {
       ),
       border: OutlineInputBorder(
         borderRadius: BorderRadius.circular(r.sm),
-        borderSide: BorderSide.none,
+        borderSide: BorderSide(color: c.borderHairline),
       ),
       enabledBorder: OutlineInputBorder(
         borderRadius: BorderRadius.circular(r.sm),
-        borderSide: BorderSide.none,
+        borderSide: BorderSide(color: c.borderHairline),
       ),
       focusedBorder: OutlineInputBorder(
         borderRadius: BorderRadius.circular(r.sm),
-        borderSide: BorderSide(color: c.accent, width: 1.5),
+        borderSide: BorderSide(color: c.borderStrong, width: 1.25),
       ),
       errorBorder: OutlineInputBorder(
         borderRadius: BorderRadius.circular(r.sm),
@@ -181,7 +182,7 @@ ThemeData buildAppTheme(Brightness brightness, {TargetPlatform? platform}) {
     ),
     textSelectionTheme: TextSelectionThemeData(
       cursorColor: c.accent,
-      selectionColor: c.accentSoft,
+      selectionColor: c.bgSelected,
       selectionHandleColor: c.accent,
     ),
     switchTheme: SwitchThemeData(
@@ -208,14 +209,12 @@ ThemeData buildAppTheme(Brightness brightness, {TargetPlatform? platform}) {
       circularTrackColor: Colors.transparent,
     ),
     dialogTheme: DialogThemeData(
-      backgroundColor: c.bgElevated,
+      backgroundColor: c.bgSurface,
       surfaceTintColor: Colors.transparent,
       elevation: tokens.isDark ? 0 : 8,
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(r.lg),
-        side: tokens.isDark
-            ? BorderSide(color: c.borderDefault)
-            : BorderSide.none,
+        side: BorderSide(color: c.borderDefault),
       ),
       titleTextStyle: t.title2,
       contentTextStyle: t.callout.copyWith(color: c.textSecondary),
@@ -226,13 +225,13 @@ ThemeData buildAppTheme(Brightness brightness, {TargetPlatform? platform}) {
       surfaceTintColor: Colors.transparent,
       showDragHandle: true,
       dragHandleColor: c.borderStrong,
-      dragHandleSize: const Size(36, 5),
+      dragHandleSize: const Size(36, 4),
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(r.lg)),
       ),
     ),
     popupMenuTheme: PopupMenuThemeData(
-      color: c.bgElevated,
+      color: c.bgSurface,
       surfaceTintColor: Colors.transparent,
       textStyle: t.body,
       shape: RoundedRectangleBorder(
@@ -242,7 +241,7 @@ ThemeData buildAppTheme(Brightness brightness, {TargetPlatform? platform}) {
     ),
     menuTheme: MenuThemeData(
       style: MenuStyle(
-        backgroundColor: WidgetStatePropertyAll(c.bgElevated),
+        backgroundColor: WidgetStatePropertyAll(c.bgSurface),
         surfaceTintColor: const WidgetStatePropertyAll(Colors.transparent),
         shape: WidgetStatePropertyAll(
           RoundedRectangleBorder(
@@ -254,11 +253,18 @@ ThemeData buildAppTheme(Brightness brightness, {TargetPlatform? platform}) {
     ),
     snackBarTheme: SnackBarThemeData(
       behavior: SnackBarBehavior.floating,
-      backgroundColor: c.textPrimary,
-      contentTextStyle: t.callout.copyWith(color: c.bgSurface),
-      actionTextColor: tokens.isDark ? c.accentPressed : c.accentSoft,
+      backgroundColor: tokens.isDark ? const Color(0xFF1E1E24) : c.textPrimary,
+      contentTextStyle: t.callout.copyWith(
+        color: tokens.isDark ? c.textPrimary : c.bgSurface,
+      ),
+      actionTextColor: tokens.isDark ? c.accent : c.bgSurface,
       elevation: 4,
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(r.sm)),
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(r.sm),
+        side: tokens.isDark
+            ? BorderSide(color: c.borderDefault)
+            : BorderSide.none,
+      ),
     ),
     tooltipTheme: TooltipThemeData(
       textStyle: t.footnote.copyWith(color: c.bgSurface),
@@ -268,15 +274,21 @@ ThemeData buildAppTheme(Brightness brightness, {TargetPlatform? platform}) {
       ),
     ),
     datePickerTheme: DatePickerThemeData(
-      backgroundColor: c.bgElevated,
+      backgroundColor: c.bgSurface,
       surfaceTintColor: Colors.transparent,
-      headerBackgroundColor: c.bgElevated,
+      headerBackgroundColor: c.bgSurface,
       headerForegroundColor: c.textPrimary,
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(r.lg)),
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(r.lg),
+        side: BorderSide(color: c.borderDefault),
+      ),
     ),
     timePickerTheme: TimePickerThemeData(
-      backgroundColor: c.bgElevated,
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(r.lg)),
+      backgroundColor: c.bgSurface,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(r.lg),
+        side: BorderSide(color: c.borderDefault),
+      ),
     ),
     pageTransitionsTheme: const PageTransitionsTheme(
       builders: {

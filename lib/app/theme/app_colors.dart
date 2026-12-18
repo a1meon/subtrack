@@ -1,6 +1,6 @@
 import 'dart:ui' show Color;
 
-/// Colour tokens for one brightness (docs/design/01 §2, tokens.json).
+/// Colour tokens for one brightness (V2 Obsidian Dark Pro default & Porcelain Light).
 class AppColors {
   const AppColors({
     required this.bgCanvas,
@@ -8,6 +8,11 @@ class AppColors {
     required this.bgElevated,
     required this.bgSidebar,
     required this.bgSubtle,
+    required this.bgThumb,
+    required this.bgHover,
+    required this.bgSelected,
+    required this.borderHairline,
+    required this.borderSpecular,
     required this.borderDefault,
     required this.borderStrong,
     required this.textPrimary,
@@ -18,6 +23,7 @@ class AppColors {
     required this.accentPressed,
     required this.accentSoft,
     required this.focusRing,
+    required this.dangerDot,
     required this.dangerFg,
     required this.dangerBg,
     required this.dangerSolid,
@@ -27,6 +33,9 @@ class AppColors {
     required this.okFg,
     required this.okBg,
     required this.okSolid,
+    required this.vpnTrack,
+    required this.vpnFill,
+    required this.scrim,
     required this.chart,
     required this.chartOther,
   });
@@ -36,6 +45,11 @@ class AppColors {
   final Color bgElevated;
   final Color bgSidebar;
   final Color bgSubtle;
+  final Color bgThumb;
+  final Color bgHover;
+  final Color bgSelected;
+  final Color borderHairline;
+  final Color borderSpecular;
   final Color borderDefault;
   final Color borderStrong;
   final Color textPrimary;
@@ -46,6 +60,7 @@ class AppColors {
   final Color accentPressed;
   final Color accentSoft;
   final Color focusRing;
+  final Color dangerDot;
   final Color dangerFg;
   final Color dangerBg;
   final Color dangerSolid;
@@ -55,8 +70,11 @@ class AppColors {
   final Color okFg;
   final Color okBg;
   final Color okSolid;
+  final Color vpnTrack;
+  final Color vpnFill;
+  final Color scrim;
 
-  /// Six categorical colours for the cost breakdown.
+  /// Categorical colours for desktop overview charts and custom platform hashes.
   final List<Color> chart;
   final Color chartOther;
 
@@ -68,6 +86,11 @@ class AppColors {
       bgElevated: c(a.bgElevated, b.bgElevated),
       bgSidebar: c(a.bgSidebar, b.bgSidebar),
       bgSubtle: c(a.bgSubtle, b.bgSubtle),
+      bgThumb: c(a.bgThumb, b.bgThumb),
+      bgHover: c(a.bgHover, b.bgHover),
+      bgSelected: c(a.bgSelected, b.bgSelected),
+      borderHairline: c(a.borderHairline, b.borderHairline),
+      borderSpecular: c(a.borderSpecular, b.borderSpecular),
       borderDefault: c(a.borderDefault, b.borderDefault),
       borderStrong: c(a.borderStrong, b.borderStrong),
       textPrimary: c(a.textPrimary, b.textPrimary),
@@ -78,6 +101,7 @@ class AppColors {
       accentPressed: c(a.accentPressed, b.accentPressed),
       accentSoft: c(a.accentSoft, b.accentSoft),
       focusRing: c(a.focusRing, b.focusRing),
+      dangerDot: c(a.dangerDot, b.dangerDot),
       dangerFg: c(a.dangerFg, b.dangerFg),
       dangerBg: c(a.dangerBg, b.dangerBg),
       dangerSolid: c(a.dangerSolid, b.dangerSolid),
@@ -87,6 +111,9 @@ class AppColors {
       okFg: c(a.okFg, b.okFg),
       okBg: c(a.okBg, b.okBg),
       okSolid: c(a.okSolid, b.okSolid),
+      vpnTrack: c(a.vpnTrack, b.vpnTrack),
+      vpnFill: c(a.vpnFill, b.vpnFill),
+      scrim: c(a.scrim, b.scrim),
       chart: [
         for (var i = 0; i < a.chart.length && i < b.chart.length; i++)
           c(a.chart[i], b.chart[i]),

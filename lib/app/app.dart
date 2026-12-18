@@ -9,13 +9,14 @@ import '../features/settings/reminder_controller.dart';
 import 'appearance.dart';
 import 'di.dart';
 import 'router.dart';
+import 'theme/app_motion.dart';
 import 'theme/app_theme.dart';
 import 'window_appearance.dart';
 
 /// The app's only locale (simplified Chinese).
 const Locale appLocale = Locale('zh', 'CN');
 
-/// Root widget; appearance follows the system unless set in 设置 › 外观.
+/// Root widget; defaults to Obsidian Dark Pro unless changed in 设置 › 外观.
 class SubTrackApp extends ConsumerStatefulWidget {
   const SubTrackApp({super.key, this.router, this.platform});
 
@@ -43,8 +44,10 @@ class _SubTrackAppState extends ConsumerState<SubTrackApp> {
     );
     unawaited(ref.read(notificationPermissionProvider.notifier).sync());
     _lifecycleListener = AppLifecycleListener(
-      onResume: () =>
-          unawaited(ref.read(notificationPermissionProvider.notifier).sync()),
+      onResume: () {
+        ref.read(appearanceProvider.notifier).refresh();
+        unawaited(ref.read(notificationPermissionProvider.notifier).sync());
+      },
     );
   }
 
@@ -57,6 +60,7 @@ class _SubTrackAppState extends ConsumerState<SubTrackApp> {
   @override
   Widget build(BuildContext context) {
     final router = widget.router ?? appRouter;
+    final reducedMotion = AppMotionV2.isReduced(context);
     ref
       ..listen(appearanceProvider, (_, next) {
         unawaited(syncWindowAppearance(next, platform: widget.platform));
@@ -84,6 +88,10 @@ class _SubTrackAppState extends ConsumerState<SubTrackApp> {
       theme: buildAppTheme(Brightness.light, platform: widget.platform),
       darkTheme: buildAppTheme(Brightness.dark, platform: widget.platform),
       themeMode: ref.watch(appearanceProvider),
+      themeAnimationDuration: reducedMotion
+          ? AppMotionV2.reduced
+          : AppMotionV2.base,
+      themeAnimationCurve: AppMotionV2.standard,
       routerConfig: router,
     );
   }
