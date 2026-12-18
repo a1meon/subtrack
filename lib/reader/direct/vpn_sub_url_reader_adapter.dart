@@ -7,6 +7,7 @@ import 'dart:io'
         HttpClientResponse,
         HttpHeaders,
         HttpStatus,
+        InternetAddress,
         SocketException,
         TlsException;
 
@@ -122,7 +123,8 @@ class SubscriptionUserinfo {
 /// - Reads the user's private subscription URL exclusively from
 ///   [DirectSecretVault] (on-device Keychain, never synced).
 /// - Validates `https://` + SSRF constraints on the initial URL and every
-///   redirect hop.
+///   redirect hop, including the addresses each host resolves to. A host that
+///   cannot be resolved is refused.
 /// - Uses standard `HttpClient()` so global [SystemProxyHttpOverrides] apply.
 /// - Sends `HEAD` first; falls back to `GET` reading headers and at most 4 KB
 ///   of body before aborting so full proxy node lists are never downloaded.
@@ -132,17 +134,20 @@ class VpnSubUrlReaderAdapter implements ReaderAdapter {
     required this.platformId,
     required this.secretVault,
     HttpClient Function()? httpClientFactory,
+    Future<List<InternetAddress>> Function(String host)? hostLookup,
     this.timeout = const Duration(seconds: 15),
     this.maxRedirects = 5,
     this.maxBodyBytes = 4096,
     @visibleForTesting this.allowInsecureLoopbackForTesting = false,
-  }) : _httpClientFactory = httpClientFactory ?? HttpClient.new;
+  }) : _httpClientFactory = httpClientFactory ?? HttpClient.new,
+       _hostLookup = hostLookup ?? InternetAddress.lookup;
 
   @override
   final String platformId;
 
   final DirectSecretVault secretVault;
   final HttpClient Function() _httpClientFactory;
+  final Future<List<InternetAddress>> Function(String host) _hostLookup;
   final Duration timeout;
   final int maxRedirects;
   final int maxBodyBytes;
@@ -263,6 +268,9 @@ class VpnSubUrlReaderAdapter implements ReaderAdapter {
   }) async {
     var current = uri;
     for (var hop = 0; hop <= maxRedirects; hop++) {
+      final blocked = await _checkResolvedAddresses(current.host);
+      if (blocked != null) return _FetchOutcome(error: blocked);
+
       final HttpClientRequest request = await client
           .openUrl(method, current)
           .timeout(timeout);
@@ -371,6 +379,36 @@ class VpnSubUrlReaderAdapter implements ReaderAdapter {
         message: '订阅链接重定向次数过多',
       ),
     );
+  }
+
+  /// Refuses [host] when any address it resolves to is not public, or when it
+  /// does not resolve. IP literals were already judged by [SsrfUrlGuard].
+  Future<ReadResult?> _checkResolvedAddresses(String host) async {
+    if (InternetAddress.tryParse(host) != null) return null;
+
+    List<InternetAddress> addresses;
+    try {
+      addresses = await _hostLookup(host).timeout(timeout);
+    } on Object {
+      addresses = const [];
+    }
+    if (addresses.isEmpty) {
+      appLogger.w('VPN sub_url [$platformId] host lookup failed');
+      return const ReadResult.ruleError(
+        stepId: 'sub_url_network_error',
+        message: '无法解析订阅服务器地址，请检查网络或订阅链接',
+      );
+    }
+    if (addresses.any(SsrfUrlGuard.isForbiddenAddress)) {
+      appLogger.w(
+        'VPN sub_url [$platformId] host resolves to a non-public address',
+      );
+      return const ReadResult.ruleError(
+        stepId: 'sub_url_invalid',
+        message: '订阅链接不合法：域名指向本地或内网地址',
+      );
+    }
+    return null;
   }
 
   Future<void> _abortBody(HttpClientResponse response) async {

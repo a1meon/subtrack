@@ -112,6 +112,11 @@ abstract final class SsrfUrlGuard {
     return labels.length < 2 || labels.contains('');
   }
 
+  /// Returns `true` when a resolved [address] is loopback, private,
+  /// link-local, multicast, CGNAT, or otherwise not a public server.
+  static bool isForbiddenAddress(InternetAddress address) =>
+      _isForbiddenIp(address);
+
   /// Returns a log-safe representation containing only scheme and host
   /// (never path, query, fragment, or userinfo).
   static String redactUriForLog(Uri uri) =>
@@ -152,8 +157,14 @@ abstract final class SsrfUrlGuard {
     if (bytes.take(8).every((b) => b == 0)) return true;
     // Unique local addresses `fc00::/7` (fc00..fdff)
     if ((bytes[0] & 0xFE) == 0xFC) return true;
-    // Link-local `fe80::/10`
-    if (bytes[0] == 0xFE && (bytes[1] & 0xC0) == 0x80) return true;
+    // Link-local `fe80::/10` and deprecated site-local `fec0::/10`
+    if (bytes[0] == 0xFE && (bytes[1] & 0x80) == 0x80) return true;
+    // NAT64 `64:ff9b::a.b.c.d`: IPv6-only networks return this for every
+    // IPv4-only server, so judge the embedded address.
+    const nat64Prefix = [0, 0x64, 0xFF, 0x9B, 0, 0, 0, 0, 0, 0, 0, 0];
+    if (Iterable<int>.generate(12).every((i) => bytes[i] == nat64Prefix[i])) {
+      return _isForbiddenIpv4Bytes(bytes[12], bytes[13], bytes[14], bytes[15]);
+    }
     return false;
   }
 

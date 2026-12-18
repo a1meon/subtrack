@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
@@ -387,5 +388,171 @@ void main() {
         );
       },
     );
+  });
+
+  group('VpnSubUrlReaderAdapter resolved address check', () {
+    late HttpServer server;
+    late List<String> requests;
+    late List<String> lookups;
+    late Map<String, String> redirects;
+
+    setUp(() async {
+      requests = [];
+      lookups = [];
+      redirects = {};
+      server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+      addTearDown(() => server.close(force: true));
+      server.listen((req) async {
+        final host = req.headers.host!;
+        requests.add('${req.method} $host');
+        final target = redirects[host];
+        if (target != null) {
+          req.response
+            ..statusCode = 302
+            ..headers.set('location', target);
+        } else {
+          req.response.headers.set(
+            'subscription-userinfo',
+            'upload=1; download=2; total=10; expire=0',
+          );
+        }
+        await req.response.close();
+      });
+    });
+
+    /// Reads [url] with [dns] as the only resolver. Every connection goes to
+    /// the local mock server, so nothing leaves this machine.
+    Future<ReadResult> read(
+      String url,
+      Map<String, List<String>> dns, {
+      Future<List<InternetAddress>> Function(String)? lookup,
+    }) async {
+      final vault = InMemoryDirectSecretVault();
+      await vault.writeSecret(
+        accountId: 'acc-vpn',
+        channel: ReadChannel.subUrl.wireValue,
+        secret: url,
+      );
+      return VpnSubUrlReaderAdapter(
+        platformId: 'vpn_sub_url',
+        secretVault: vault,
+        timeout: const Duration(seconds: 2),
+        httpClientFactory: () => HttpClient()
+          ..findProxy = ((_) => 'DIRECT')
+          ..connectionFactory = (_, _, _) =>
+              Socket.startConnect(InternetAddress.loopbackIPv4, server.port),
+        hostLookup:
+            lookup ??
+            (host) async {
+              lookups.add(host);
+              final found = dns[host];
+              if (found == null) throw const SocketException('no such host');
+              return [for (final a in found) InternetAddress(a)];
+            },
+      ).read(_vpnAccount());
+    }
+
+    test('reads when every hop resolves to public addresses', () async {
+      redirects['a.example.com'] = 'https://b.example.com/sub';
+      final result = await read('https://a.example.com/sub', {
+        'a.example.com': ['203.0.113.10', '2606:4700::1111'],
+        'b.example.com': ['64:ff9b::808:808'],
+      });
+      expect(result, isA<ReadOk>());
+      expect(requests, ['HEAD a.example.com', 'HEAD b.example.com']);
+      expect(lookups, ['a.example.com', 'b.example.com']);
+    });
+
+    test('refuses a host with any non-public address, unconnected', () async {
+      for (final address in const [
+        '127.0.0.1',
+        '0.0.0.0',
+        '10.0.0.1',
+        '172.16.0.1',
+        '192.168.1.1',
+        '169.254.169.254',
+        '100.64.0.1',
+        '::1',
+        '::ffff:127.0.0.1',
+        '::127.0.0.1',
+        'fe80::1',
+        'fec0::1',
+        'fd00::1',
+        '64:ff9b::7f00:1',
+        '64:ff9b::a00:1',
+      ]) {
+        final result = await read('https://a.example.com/sub?token=SECRET', {
+          'a.example.com': ['203.0.113.10', address],
+        });
+        expect(
+          result,
+          isA<ReadRuleError>()
+              .having((e) => e.stepId, 'stepId', 'sub_url_invalid')
+              .having((e) => e.message, 'message', isNot(contains('SECRET')))
+              .having((e) => e.message, 'message', isNot(contains(address))),
+          reason: address,
+        );
+      }
+      expect(requests, isEmpty);
+    });
+
+    test('checks every redirect hop', () async {
+      redirects['a.example.com'] = 'https://b.example.com/sub';
+      redirects['b.example.com'] = 'https://c.example.com/sub';
+      final result = await read('https://a.example.com/sub', {
+        'a.example.com': ['203.0.113.10'],
+        'b.example.com': ['203.0.113.11'],
+        'c.example.com': ['192.168.1.1'],
+      });
+      expect((result as ReadRuleError).stepId, 'sub_url_invalid');
+      expect(requests, ['HEAD a.example.com', 'HEAD b.example.com']);
+    });
+
+    test('refuses redirects to non-standard IP notation', () async {
+      for (final host in const [
+        '127.1',
+        '0x7f.0x1',
+        '0177.0.0.1',
+        '2130706433',
+        '[::127.0.0.1]',
+      ]) {
+        requests.clear();
+        redirects['a.example.com'] = 'https://$host/sub';
+        final result = await read('https://a.example.com/sub', {
+          'a.example.com': ['203.0.113.10'],
+        });
+        expect((result as ReadRuleError).stepId, 'sub_url_invalid');
+        expect(requests, ['HEAD a.example.com'], reason: host);
+      }
+    });
+
+    test('refuses when resolution fails, is empty or hangs', () async {
+      final results = [
+        await read('https://a.example.com/sub', const {}),
+        await read('https://a.example.com/sub', const {'a.example.com': []}),
+        await read(
+          'https://a.example.com/sub',
+          const {},
+          lookup: (_) => Completer<List<InternetAddress>>().future,
+        ),
+      ];
+      for (final result in results) {
+        expect((result as ReadRuleError).stepId, 'sub_url_network_error');
+      }
+      expect(requests, isEmpty);
+
+      redirects['a.example.com'] = 'https://gone.example.com/sub';
+      final hop = await read('https://a.example.com/sub', {
+        'a.example.com': ['203.0.113.10'],
+      });
+      expect((hop as ReadRuleError).stepId, 'sub_url_network_error');
+      expect(requests, ['HEAD a.example.com']);
+    });
+
+    test('a standard public IP link needs no lookup', () async {
+      final result = await read('https://203.0.113.10/sub', const {});
+      expect(result, isA<ReadOk>());
+      expect(lookups, isEmpty);
+    });
   });
 }
