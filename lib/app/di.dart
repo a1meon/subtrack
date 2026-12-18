@@ -10,6 +10,7 @@ import '../data/local/drift_cost_summary_service.dart';
 import '../data/local/drift_device_settings_store.dart';
 import '../data/local/drift_platform_repository.dart';
 import '../data/local/drift_subscription_repository.dart';
+import '../data/local/keychain_credential_vault.dart';
 import '../data/local/platform_catalog_loader.dart';
 import '../data/local/session_webview_cleaner.dart';
 import '../data/remote/local_only_sync_service.dart';
@@ -17,9 +18,11 @@ import '../data/remote/supabase_client.dart';
 import '../data/remote/supabase_sync_gateway.dart';
 import '../data/repositories/account_repository.dart';
 import '../data/repositories/cost_summary_service.dart';
+import '../data/repositories/credential_vault.dart';
 import '../data/repositories/device_settings_store.dart';
 import '../data/repositories/in_memory/in_memory_account_repository.dart';
 import '../data/repositories/in_memory/in_memory_cost_summary_service.dart';
+import '../data/repositories/in_memory/in_memory_credential_vault.dart';
 import '../data/repositories/in_memory/in_memory_device_settings_store.dart';
 import '../data/repositories/in_memory/in_memory_platform_repository.dart';
 import '../data/repositories/in_memory/in_memory_reader_service.dart';
@@ -238,6 +241,19 @@ DeviceSettingsStore deviceSettingsStore(Ref ref) {
     return store;
   }
   return ref.watch(driftDeviceSettingsStoreProvider);
+}
+
+@Riverpod(keepAlive: true)
+CredentialVault credentialVault(Ref ref) {
+  final clock = ref.watch(clockProvider);
+  if (ref.watch(useFakeDataProvider)) {
+    final vault = InMemoryCredentialVault(clock: clock);
+    ref.onDispose(vault.dispose);
+    return vault;
+  }
+  final vault = KeychainCredentialVault(clock: clock);
+  ref.onDispose(vault.dispose);
+  return vault;
 }
 
 /// The device time zone reminders are placed in (IANA id from the OS).

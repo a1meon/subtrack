@@ -32,7 +32,12 @@ Future<ReadFlowResult?> openReadFlow(
       builder: (context) => Dialog(
         backgroundColor: t.colors.bgCanvas,
         insetPadding: EdgeInsets.all(t.space.s6),
-        clipBehavior: Clip.antiAlias,
+        // Avoid anti-aliased ClipRRect layers over native PlatformView
+        // (AppKitView / UiKitView), which break macOS WebView hit-testing.
+        clipBehavior: Clip.none,
+        shape: RoundedRectangleBorder(
+          side: BorderSide(color: t.colors.borderDefault),
+        ),
         child: ConstrainedBox(
           constraints: BoxConstraints(
             maxWidth: 900,

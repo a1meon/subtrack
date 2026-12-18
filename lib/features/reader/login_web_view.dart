@@ -26,10 +26,19 @@ LoginWebViewBuilder loginWebViewBuilder(Ref ref) =>
 Widget sessionLoginWebView(
   BuildContext context,
   LoginSpec spec,
-  ValueChanged<Uri> onUrlChanged,
-) => SessionWebView(
+  ValueChanged<Uri> onUrlChanged, {
+  ValueChanged<int>? onViewCreated,
+  ValueChanged<String>? onBlockedThirdPartyAuth,
+  void Function(String origin, bool hasPasswordField)? onLoginFormDetected,
+  void Function(String origin, String username, String password)?
+  onCredentialSubmitted,
+}) => SessionWebView(
   sessionKey: spec.sessionKey,
   initialUrl: spec.loginUrl,
   allowedHosts: spec.allowedHosts,
   onUrlChanged: onUrlChanged,
+  onViewCreated: onViewCreated,
+  onBlockedThirdPartyAuth: onBlockedThirdPartyAuth,
+  onLoginFormDetected: onLoginFormDetected,
+  onCredentialSubmitted: onCredentialSubmitted,
 );

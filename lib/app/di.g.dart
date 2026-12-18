@@ -881,6 +881,48 @@ final class DeviceSettingsStoreProvider
 String _$deviceSettingsStoreHash() =>
     r'd5fa328fb3c228809e0c17706bf1b12add98d294';
 
+@ProviderFor(credentialVault)
+final credentialVaultProvider = CredentialVaultProvider._();
+
+final class CredentialVaultProvider
+    extends
+        $FunctionalProvider<CredentialVault, CredentialVault, CredentialVault>
+    with $Provider<CredentialVault> {
+  CredentialVaultProvider._()
+    : super(
+        from: null,
+        argument: null,
+        retry: null,
+        name: r'credentialVaultProvider',
+        isAutoDispose: false,
+        dependencies: null,
+        $allTransitiveDependencies: null,
+      );
+
+  @override
+  String debugGetCreateSourceHash() => _$credentialVaultHash();
+
+  @$internal
+  @override
+  $ProviderElement<CredentialVault> $createElement($ProviderPointer pointer) =>
+      $ProviderElement(pointer);
+
+  @override
+  CredentialVault create(Ref ref) {
+    return credentialVault(ref);
+  }
+
+  /// {@macro riverpod.override_with_value}
+  Override overrideWithValue(CredentialVault value) {
+    return $ProviderOverride(
+      origin: this,
+      providerOverride: $SyncValueProvider<CredentialVault>(value),
+    );
+  }
+}
+
+String _$credentialVaultHash() => r'609158cb3ecbd7d19c638843187d461362146d6a';
+
 /// The device time zone reminders are placed in (IANA id from the OS).
 
 @ProviderFor(deviceTimeZone)
