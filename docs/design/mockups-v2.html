@@ -1,0 +1,2858 @@
+<!doctype html>
+<html lang="zh-CN" data-theme="dark" data-view="split">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SubTrack V2 — Obsidian Dark Pro 极简专业风与丝滑动效原型</title>
+<style>
+/* ==========================================================================
+   1. V2 Design Tokens (Linear / Apple Restrained Minimalism)
+   ========================================================================== */
+:root {
+  --motion-scale: 1;
+  --ease-decel: cubic-bezier(0.22, 1, 0.36, 1);
+  --ease-standard: cubic-bezier(0.25, 0.1, 0.25, 1);
+  --ease-spring-snappy: cubic-bezier(0.22, 1.18, 0.36, 1);
+  --ease-spring-smooth: cubic-bezier(0.19, 1, 0.22, 1);
+  --ease-exit: cubic-bezier(0.4, 0, 1, 1);
+
+  /* Light — Porcelain Minimal */
+  --stage-bg: #EFEFF1;
+  --stage-grid: rgba(9, 9, 11, 0.035);
+  --canvas: #FAFAFA;
+  --surface: #FFFFFF;
+  --elevated: rgba(255, 255, 255, 0.84);
+  --sidebar: #F4F4F5;
+  --subtle: #F4F4F5;
+  --hover: rgba(9, 9, 11, 0.036);
+  --selected: rgba(9, 9, 11, 0.06);
+  --hairline: rgba(9, 9, 11, 0.065);
+  --border: rgba(9, 9, 11, 0.10);
+  --border-strong: rgba(9, 9, 11, 0.18);
+
+  --t1: #09090B;
+  --t2: #52525B;
+  --t3: #A1A1AA;
+  --accent: #18181B;
+  --on-accent: #FFFFFF;
+  --focus-ring: rgba(24, 24, 27, 0.20);
+
+  --danger-dot: #E5484D;
+  --danger-fg: #DC2626;
+  --danger-glow: rgba(229, 72, 77, 0.28);
+  --warn-fg: #B45309;
+  --warn-dot: #D97706;
+  --ok-fg: #16A34A;
+
+  --vpn-track: rgba(9, 9, 11, 0.08);
+  --vpn-fill: #27272A;
+
+  --shadow-card: 0 1px 2px rgba(9, 9, 11, 0.035), 0 8px 24px -8px rgba(9, 9, 11, 0.05);
+  --shadow-thumb: 0 1px 2px rgba(9, 9, 11, 0.06), 0 2px 6px rgba(9, 9, 11, 0.04);
+  --shadow-glass: 0 18px 48px -12px rgba(9, 9, 11, 0.16), 0 2px 8px rgba(9, 9, 11, 0.06);
+  --shadow-device: 0 32px 80px -20px rgba(9, 9, 11, 0.18), 0 0 0 1px rgba(9, 9, 11, 0.08);
+  --shadow-avatar: inset 0 1px 0 rgba(255, 255, 255, 0.7);
+  --shadow-cta: 0 1px 2px rgba(9, 9, 11, 0.14);
+  --cta-bg: #18181B;
+  --surface-sheen: none;
+  --hero-sheen: none;
+  --row-hover-solid: #F5F5F6;
+  --backdrop: rgba(9, 9, 11, 0.24);
+}
+
+[data-theme="dark"] {
+  /* Obsidian Dark Pro — 5-tier Linear / Raycast Desktop Luminance Ramp */
+  --stage-bg: #050507;
+  --stage-grid: rgba(255, 255, 255, 0.028);
+  --canvas: #0A0A0C;
+  --sidebar: #0E0E11;
+  --surface: #131317;
+  --elevated: rgba(22, 22, 27, 0.84);
+  --subtle: #1A1A20;
+  --hover: rgba(255, 255, 255, 0.045);
+  --selected: rgba(255, 255, 255, 0.08);
+  --hairline: rgba(255, 255, 255, 0.075);
+  --border: rgba(255, 255, 255, 0.12);
+  --border-strong: rgba(255, 255, 255, 0.22);
+
+  --t1: #F4F4F6;
+  --t2: #A1A1AA;
+  --t3: #63636E;
+  --accent: #F4F4F6;
+  --on-accent: #09090B;
+  --focus-ring: rgba(244, 244, 246, 0.26);
+
+  --danger-dot: #FF6166;
+  --danger-fg: #F87171;
+  --danger-glow: rgba(255, 97, 102, 0.30);
+  --warn-fg: #F5A623;
+  --warn-dot: #F5A623;
+  --ok-fg: #4ADE80;
+
+  --vpn-track: rgba(255, 255, 255, 0.10);
+  --vpn-fill: #E4E4E7;
+
+  /* Top Specular Micro-Highlight Rim + Grounded Dark Ambient Shadow */
+  --shadow-card: inset 0 1px 0 rgba(255, 255, 255, 0.068), 0 1px 2px rgba(0, 0, 0, 0.45), 0 10px 28px -10px rgba(0, 0, 0, 0.62);
+  --shadow-thumb: inset 0 1px 0 rgba(255, 255, 255, 0.12), 0 2px 8px rgba(0, 0, 0, 0.48);
+  --shadow-glass: inset 0 1px 0 rgba(255, 255, 255, 0.10), 0 24px 64px -12px rgba(0, 0, 0, 0.74), 0 2px 10px rgba(0, 0, 0, 0.45);
+  --shadow-device: 0 40px 100px -18px rgba(0, 0, 0, 0.82), 0 0 0 1px rgba(255, 255, 255, 0.11), inset 0 1px 0 rgba(255, 255, 255, 0.07);
+  --shadow-avatar: inset 0 1px 0 rgba(255, 255, 255, 0.065), 0 1px 2px rgba(0, 0, 0, 0.34);
+  --shadow-cta: inset 0 1px 0 #FFFFFF, 0 1px 3px rgba(0, 0, 0, 0.5);
+  --cta-bg: linear-gradient(180deg, #FFFFFF 0%, #E4E4E8 100%);
+  --surface-sheen: linear-gradient(180deg, rgba(255, 255, 255, 0.022) 0%, rgba(255, 255, 255, 0) 100%);
+  --hero-sheen: radial-gradient(120% 90% at 50% 0%, rgba(255, 255, 255, 0.048) 0%, rgba(255, 255, 255, 0) 72%);
+  --row-hover-solid: #1A1A20;
+  --backdrop: rgba(0, 0, 0, 0.58);
+}
+
+[data-slow="true"] {
+  --motion-scale: 2.5;
+}
+
+*, *::before, *::after {
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+}
+
+html, body {
+  height: 100%;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+body {
+  font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Inter", "PingFang SC", "Hiragino Sans GB", sans-serif;
+  font-size: 14px;
+  line-height: 1.45;
+  color: var(--t1);
+  background: var(--stage-bg);
+  background-image: radial-gradient(var(--stage-grid) 1px, transparent 1px);
+  background-size: 20px 20px;
+  font-variant-numeric: tabular-nums;
+  transition: background-color calc(240ms * var(--motion-scale)) var(--ease-standard),
+              color calc(240ms * var(--motion-scale)) var(--ease-standard);
+  overflow-x: hidden;
+}
+
+button, input {
+  font: inherit;
+  color: inherit;
+}
+
+button {
+  background: none;
+  border: none;
+  cursor: pointer;
+}
+
+/* Tactile Press Scale (0.98x) */
+.tactile {
+  transition: transform calc(260ms * var(--motion-scale)) var(--ease-spring-snappy),
+              background-color calc(140ms * var(--motion-scale)) var(--ease-standard),
+              border-color calc(140ms * var(--motion-scale)) var(--ease-standard),
+              opacity calc(140ms * var(--motion-scale)) var(--ease-standard);
+  will-change: transform;
+}
+.tactile:active {
+  transform: scale(0.98);
+  transition-duration: calc(90ms * var(--motion-scale));
+  transition-timing-function: ease-out;
+}
+
+/* ==========================================================================
+   2. Studio Control Bar (Top Floating Header)
+   ========================================================================== */
+.studio-bar {
+  position: sticky;
+  top: 0;
+  z-index: 40;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  flex-wrap: wrap;
+  padding: 12px 24px;
+  background: var(--elevated);
+  backdrop-filter: blur(20px) saturate(180%);
+  -webkit-backdrop-filter: blur(20px) saturate(180%);
+  border-bottom: 1px solid var(--hairline);
+}
+
+.studio-brand {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.studio-logo {
+  width: 26px;
+  height: 26px;
+  border-radius: 7px;
+  background: var(--accent);
+  color: var(--on-accent);
+  display: grid;
+  place-items: center;
+  font-weight: 600;
+  font-size: 13px;
+  letter-spacing: -0.02em;
+}
+
+.studio-title {
+  font-size: 13.5px;
+  font-weight: 600;
+  letter-spacing: -0.015em;
+}
+
+.studio-sub {
+  font-size: 12px;
+  color: var(--t3);
+  margin-left: 4px;
+}
+
+.studio-controls {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.ctrl-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 30px;
+  padding: 0 11px;
+  border-radius: 8px;
+  font-size: 12.5px;
+  font-weight: 500;
+  color: var(--t2);
+  background: var(--surface);
+  border: 1px solid var(--border);
+  box-shadow: 0 1px 2px rgba(9, 9, 11, 0.03);
+}
+.ctrl-btn:hover {
+  color: var(--t1);
+  border-color: var(--border-strong);
+}
+.ctrl-btn.active {
+  background: var(--cta-bg);
+  color: var(--on-accent);
+  border-color: transparent;
+  box-shadow: var(--shadow-cta);
+}
+.ctrl-btn.primary {
+  background: var(--cta-bg);
+  color: var(--on-accent);
+  border-color: transparent;
+  box-shadow: var(--shadow-cta);
+}
+
+/* Studio Segmented Pill */
+.seg-rail {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  padding: 3px;
+  border-radius: 10px;
+  background: var(--subtle);
+  border: 1px solid var(--hairline);
+  user-select: none;
+}
+.seg-thumb {
+  position: absolute;
+  top: 3px;
+  bottom: 3px;
+  left: 3px;
+  border-radius: 7.5px;
+  background: var(--surface);
+  border: 1px solid var(--hairline);
+  box-shadow: var(--shadow-thumb);
+  transition: transform calc(280ms * var(--motion-scale)) var(--ease-spring-snappy),
+              width calc(280ms * var(--motion-scale)) var(--ease-spring-snappy);
+  pointer-events: none;
+  will-change: transform, width;
+}
+[data-theme="dark"] .seg-thumb {
+  background: #24242C;
+  border-color: rgba(255, 255, 255, 0.10);
+}
+.seg-btn {
+  position: relative;
+  z-index: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  height: 24px;
+  padding: 0 10px;
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--t2);
+  white-space: nowrap;
+  transition: color calc(160ms * var(--motion-scale)) var(--ease-standard);
+}
+.seg-btn.active {
+  color: var(--t1);
+}
+.seg-count {
+  font-size: 10.5px;
+  color: var(--t3);
+  font-weight: 500;
+  transition: color calc(160ms * var(--motion-scale)) var(--ease-standard);
+}
+.seg-btn.active .seg-count {
+  color: var(--t2);
+}
+
+/* ==========================================================================
+   3. Stage Layout (macOS + iOS Showcase)
+   ========================================================================== */
+.stage {
+  max-width: 1580px;
+  margin: 0 auto;
+  padding: 28px 24px 64px;
+  display: flex;
+  align-items: flex-start;
+  justify-content: center;
+  gap: 32px;
+}
+
+.frame-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  transition: opacity calc(240ms * var(--motion-scale)) var(--ease-decel),
+              transform calc(280ms * var(--motion-scale)) var(--ease-decel);
+}
+
+.frame-caption {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 4px;
+  font-size: 12px;
+  color: var(--t3);
+}
+.frame-caption strong {
+  color: var(--t2);
+  font-weight: 500;
+}
+
+[data-view="mac"] .frame-ios { display: none; }
+[data-view="ios"] .frame-mac { display: none; }
+
+@media (max-width: 1320px) {
+  [data-view="split"] .stage {
+    flex-direction: column;
+    align-items: center;
+  }
+}
+
+/* ==========================================================================
+   4. Shared Minimalist App Components
+   ========================================================================== */
+.surface-card {
+  background-color: var(--surface);
+  background-image: var(--surface-sheen);
+  border: 1px solid var(--hairline);
+  border-radius: 16px;
+  box-shadow: var(--shadow-card);
+}
+
+/* Hero Spend Card — Zero ShareBar Clutter + Top Specular Spotlight */
+.hero-card {
+  background-color: var(--surface);
+  background-image: var(--hero-sheen), var(--surface-sheen);
+  border: 1px solid var(--hairline);
+  border-radius: 20px;
+  box-shadow: var(--shadow-card);
+  padding: 20px 22px 16px;
+  margin-bottom: 16px;
+}
+
+.hero-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 10px;
+}
+
+.hero-label {
+  font-size: 12.5px;
+  color: var(--t2);
+  font-weight: 500;
+  letter-spacing: -0.005em;
+}
+
+.hero-period-rail {
+  padding: 2px;
+  border-radius: 8px;
+}
+.hero-period-rail .seg-thumb {
+  top: 2px;
+  bottom: 2px;
+  left: 2px;
+  border-radius: 6px;
+}
+.hero-period-rail .seg-btn {
+  height: 22px;
+  padding: 0 9px;
+  font-size: 11.5px;
+}
+
+.hero-amount-wrap {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: flex-start;
+  cursor: pointer;
+  border-radius: 10px;
+  padding: 2px 4px;
+  margin-left: -4px;
+}
+.hero-amount-wrap:hover {
+  background: var(--hover);
+}
+
+.hero-primary {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 4px;
+  font-size: 36px;
+  line-height: 1.12;
+  font-weight: 600;
+  letter-spacing: -0.032em;
+  color: var(--t1);
+}
+.hero-primary .sym {
+  font-size: 20px;
+  font-weight: 500;
+  color: var(--t2);
+  letter-spacing: 0;
+}
+
+.hero-secondary-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-top: 4px;
+  min-height: 22px;
+}
+.hero-secondary {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 2px;
+  font-size: 15px;
+  font-weight: 500;
+  color: var(--t2);
+  letter-spacing: -0.015em;
+}
+.hero-meta-note {
+  font-size: 12px;
+  color: var(--t3);
+}
+
+/* Rolling Odometer Digits */
+.odo-group {
+  display: inline-flex;
+  align-items: baseline;
+  font-variant-numeric: tabular-nums;
+}
+.odo-slot {
+  display: inline-block;
+  position: relative;
+  height: 1.15em;
+  overflow: hidden;
+  vertical-align: bottom;
+}
+.odo-strip {
+  display: flex;
+  flex-direction: column;
+  will-change: transform;
+  transition: transform calc(420ms * var(--motion-scale)) var(--ease-decel);
+}
+.odo-digit {
+  height: 1.15em;
+  line-height: 1.15em;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.odo-static {
+  display: inline-block;
+  line-height: 1.15em;
+}
+
+.hero-footer {
+  margin-top: 14px;
+  padding-top: 12px;
+  border-top: 1px solid var(--hairline);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 12px;
+  color: var(--t2);
+  cursor: pointer;
+  border-radius: 6px;
+}
+.hero-footer:hover .hero-next-name {
+  color: var(--t1);
+}
+.hero-next-left {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  overflow: hidden;
+}
+.hero-next-name {
+  color: var(--t1);
+  font-weight: 500;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* Semantic Micro-dot (ONLY for <= 3d / Overdue) */
+.urgent-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 11.5px;
+  font-weight: 500;
+  color: var(--danger-fg);
+  white-space: nowrap;
+}
+.micro-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 999px;
+  background: var(--danger-dot);
+  flex: none;
+  box-shadow: 0 0 0 0 var(--danger-glow);
+}
+.micro-dot.pulse {
+  animation: dotPulse calc(2400ms * var(--motion-scale)) ease-in-out infinite;
+}
+@keyframes dotPulse {
+  0%, 100% { box-shadow: 0 0 0 0 var(--danger-glow); }
+  50% { box-shadow: 0 0 0 4px rgba(229, 72, 77, 0); }
+}
+
+.quiet-due {
+  font-size: 11.5px;
+  font-weight: 500;
+  color: var(--t3);
+  white-space: nowrap;
+}
+
+/* Category Sliding Switcher */
+.cat-scroll {
+  overflow-x: auto;
+  scrollbar-width: none;
+  margin-bottom: 16px;
+  padding-bottom: 2px;
+}
+.cat-scroll::-webkit-scrollbar { display: none; }
+.cat-rail {
+  display: inline-flex;
+  min-width: 100%;
+  padding: 3px;
+  border-radius: 12px;
+}
+.cat-rail .seg-thumb {
+  border-radius: 9px;
+}
+.cat-rail .seg-btn {
+  flex: 1;
+  height: 28px;
+  padding: 0 11px;
+  font-size: 12.5px;
+}
+
+/* Section Label */
+.sec-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 4px 8px;
+  font-size: 11.5px;
+  font-weight: 500;
+  color: var(--t3);
+  letter-spacing: 0.01em;
+}
+.sec-head.urgent-head {
+  color: var(--t2);
+}
+
+/* Monochrome Minimalist Platform Avatar (Keycap Specular Bevel in Dark) */
+.avatar {
+  width: 34px;
+  height: 34px;
+  border-radius: 9px;
+  background: var(--subtle);
+  border: 1px solid var(--border);
+  box-shadow: var(--shadow-avatar);
+  color: var(--t1);
+  display: grid;
+  place-items: center;
+  font-size: 13px;
+  font-weight: 600;
+  letter-spacing: -0.02em;
+  flex: none;
+  transition: transform calc(200ms * var(--motion-scale)) var(--ease-decel),
+              border-color calc(160ms * var(--motion-scale)) var(--ease-standard);
+}
+.avatar.sm { width: 22px; height: 22px; border-radius: 6px; font-size: 10px; }
+.avatar.lg { width: 44px; height: 44px; border-radius: 12px; font-size: 16px; }
+.avatar svg { width: 16px; height: 16px; stroke: currentColor; fill: none; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
+
+/* Subscription List Card & Row */
+.list-card {
+  background-color: var(--surface);
+  background-image: var(--surface-sheen);
+  border: 1px solid var(--hairline);
+  border-radius: 16px;
+  box-shadow: var(--shadow-card);
+  overflow: hidden;
+  margin-bottom: 16px;
+}
+
+.row-shell {
+  position: relative;
+  overflow: hidden;
+  background: var(--surface);
+}
+.row-shell + .row-shell::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  left: 62px;
+  right: 16px;
+  height: 1px;
+  background: var(--hairline);
+  z-index: 2;
+  pointer-events: none;
+}
+
+/* Staggered Entrance Animation */
+@keyframes rowEnter {
+  from {
+    opacity: 0;
+    transform: translateY(12px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+.stagger-item {
+  animation: rowEnter calc(320ms * var(--motion-scale)) var(--ease-decel) both;
+  animation-delay: calc(var(--stagger-idx, 0) * 35ms * var(--motion-scale));
+}
+
+/* Swipe-Left Renew Layer (Mobile) */
+.swipe-action-bg {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  padding-right: 16px;
+  background: var(--subtle);
+  pointer-events: none;
+}
+.swipe-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 30px;
+  padding: 0 12px;
+  border-radius: 999px;
+  background: var(--accent);
+  color: var(--on-accent);
+  font-size: 12px;
+  font-weight: 500;
+  transform: scale(0.84);
+  opacity: 0.45;
+  transition: transform calc(200ms * var(--motion-scale)) var(--ease-spring-snappy),
+              opacity calc(150ms * var(--motion-scale)) var(--ease-standard);
+}
+.swipe-pill.ready {
+  transform: scale(1);
+  opacity: 1;
+}
+
+.row-main {
+  position: relative;
+  z-index: 1;
+  background: var(--surface);
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 13px 16px;
+  min-height: 62px;
+  cursor: pointer;
+  user-select: none;
+  transition: background-color calc(140ms * var(--motion-scale)) var(--ease-standard),
+              transform calc(300ms * var(--motion-scale)) var(--ease-spring-snappy);
+}
+.row-main.dragging {
+  transition: none;
+}
+.row-main:hover {
+  background: var(--hover);
+}
+.row-main.selected {
+  background: var(--selected);
+}
+.row-main:active:not(.dragging) {
+  transform: scale(0.988);
+  transition-duration: calc(90ms * var(--motion-scale));
+}
+
+.row-mid {
+  flex: 1;
+  min-width: 0;
+}
+.row-title-line {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 13.5px;
+  font-weight: 500;
+  color: var(--t1);
+  letter-spacing: -0.01em;
+}
+.row-title-line .acct {
+  color: var(--t3);
+  font-weight: 400;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.row-sub {
+  margin-top: 2px;
+  font-size: 12px;
+  color: var(--t2);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* VPN Hairline Traffic Bar (2px minimal) */
+.vpn-meter {
+  margin-top: 7px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.vpn-track {
+  flex: 0 1 118px;
+  height: 2px;
+  border-radius: 999px;
+  background: var(--vpn-track);
+  overflow: hidden;
+}
+.vpn-fill {
+  height: 100%;
+  border-radius: 999px;
+  background: var(--vpn-fill);
+  transform-origin: left center;
+  animation: vpnBarGrow calc(440ms * var(--motion-scale)) var(--ease-decel) both;
+  animation-delay: calc((var(--stagger-idx, 0) * 35ms + 80ms) * var(--motion-scale));
+}
+.vpn-fill.warn { background: var(--warn-dot); }
+.vpn-fill.low { background: var(--danger-dot); }
+@keyframes vpnBarGrow {
+  from { transform: scaleX(0); }
+  to { transform: scaleX(1); }
+}
+.vpn-text {
+  font-size: 11px;
+  color: var(--t3);
+  white-space: nowrap;
+}
+.vpn-text.low { color: var(--danger-fg); }
+.vpn-text.warn { color: var(--warn-fg); }
+
+.row-right {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 3px;
+  flex: none;
+  position: relative;
+}
+.row-price {
+  font-size: 13.5px;
+  font-weight: 500;
+  color: var(--t1);
+  letter-spacing: -0.01em;
+}
+
+/* macOS Hover Quick Actions (fade+slide on hover) */
+.hover-actions {
+  position: absolute;
+  right: 0;
+  top: 50%;
+  transform: translate(6px, -50%);
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  opacity: 0;
+  pointer-events: none;
+  padding-left: 20px;
+  background: linear-gradient(90deg, transparent, var(--row-hover-solid) 28%);
+  transition: opacity calc(160ms * var(--motion-scale)) var(--ease-decel),
+              transform calc(180ms * var(--motion-scale)) var(--ease-decel);
+}
+.mac-app .row-main:hover .hover-actions {
+  opacity: 1;
+  transform: translate(0, -50%);
+  pointer-events: auto;
+}
+.mac-app .row-main:hover .row-price-col {
+  opacity: 0.08;
+  transition: opacity calc(140ms * var(--motion-scale)) var(--ease-standard);
+}
+.row-price-col {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 3px;
+  transition: opacity calc(140ms * var(--motion-scale)) var(--ease-standard);
+}
+.ghost-icon-btn {
+  height: 26px;
+  padding: 0 8px;
+  border-radius: 7px;
+  font-size: 11.5px;
+  font-weight: 500;
+  color: var(--t2);
+  background: var(--surface);
+  border: 1px solid var(--border);
+}
+.ghost-icon-btn:hover {
+  color: var(--t1);
+  border-color: var(--border-strong);
+  background: var(--subtle);
+}
+
+.row-chevron {
+  width: 14px;
+  height: 14px;
+  color: var(--t3);
+  margin-left: 2px;
+  transition: transform calc(260ms * var(--motion-scale)) var(--ease-decel);
+  flex: none;
+}
+.row-shell.expanded .row-chevron {
+  transform: rotate(180deg);
+}
+
+/* Inline Accordion Expansion (Smooth Grid-Rows Spring Transition) */
+.row-drawer {
+  display: grid;
+  grid-template-rows: 0fr;
+  transition: grid-template-rows calc(340ms * var(--motion-scale)) var(--ease-spring-smooth);
+  background: var(--surface);
+}
+.row-shell.expanded .row-drawer {
+  grid-template-rows: 1fr;
+}
+.row-drawer-inner {
+  overflow: hidden;
+}
+.row-drawer-content {
+  padding: 0 16px 14px 62px;
+  opacity: 0;
+  transform: translateY(6px);
+  transition: opacity calc(220ms * var(--motion-scale)) var(--ease-decel) calc(40ms * var(--motion-scale)),
+              transform calc(240ms * var(--motion-scale)) var(--ease-decel) calc(40ms * var(--motion-scale));
+}
+.row-shell.expanded .row-drawer-content {
+  opacity: 1;
+  transform: translateY(0);
+}
+.drawer-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px 14px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: var(--subtle);
+  border: 1px solid var(--hairline);
+  margin-bottom: 10px;
+}
+.drawer-kv span {
+  display: block;
+  font-size: 10.5px;
+  color: var(--t3);
+}
+.drawer-kv strong {
+  display: block;
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--t1);
+  margin-top: 1px;
+}
+.drawer-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+.mini-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 28px;
+  padding: 0 10px;
+  border-radius: 8px;
+  font-size: 12px;
+  font-weight: 500;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--t1);
+}
+.mini-btn:hover {
+  border-color: var(--border-strong);
+  background: var(--hover);
+}
+.mini-btn.solid {
+  background: var(--cta-bg);
+  color: var(--on-accent);
+  border-color: transparent;
+  box-shadow: var(--shadow-cta);
+}
+
+/* ==========================================================================
+   5. macOS Desktop 3-Column Window
+   ========================================================================== */
+.mac-window {
+  width: 1080px;
+  height: 740px;
+  border-radius: 16px;
+  background: var(--canvas);
+  box-shadow: var(--shadow-device);
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  position: relative;
+}
+
+.mac-titlebar {
+  height: 38px;
+  display: flex;
+  align-items: center;
+  padding: 0 14px;
+  background: var(--sidebar);
+  border-bottom: 1px solid var(--hairline);
+  flex: none;
+  gap: 12px;
+}
+.traffic-lights {
+  display: flex;
+  gap: 7px;
+  width: 60px;
+}
+.tl {
+  width: 11px;
+  height: 11px;
+  border-radius: 999px;
+  background: var(--border-strong);
+  transition: background-color 150ms;
+}
+.mac-window:hover .tl.r { background: #FF5F57; }
+.mac-window:hover .tl.y { background: #FEBC2E; }
+.mac-window:hover .tl.g { background: #28C840; }
+
+.mac-titlebar-center {
+  flex: 1;
+  text-align: center;
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--t3);
+}
+
+.mac-body {
+  flex: 1;
+  display: flex;
+  min-height: 0;
+}
+
+/* Sidebar */
+.mac-sidebar {
+  width: 212px;
+  background: var(--sidebar);
+  border-right: 1px solid var(--hairline);
+  padding: 12px 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  flex: none;
+}
+
+.search-box {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  height: 30px;
+  padding: 0 9px;
+  border-radius: 8px;
+  background: var(--surface);
+  border: 1px solid var(--hairline);
+  margin-bottom: 10px;
+  transition: border-color 150ms, box-shadow 150ms;
+}
+.search-box:focus-within {
+  border-color: var(--border-strong);
+  box-shadow: 0 0 0 3px var(--focus-ring);
+}
+.search-box input {
+  width: 100%;
+  border: none;
+  outline: none;
+  background: transparent;
+  font-size: 12.5px;
+}
+.search-box input::placeholder { color: var(--t3); }
+
+.side-group-label {
+  padding: 12px 8px 4px;
+  font-size: 11px;
+  font-weight: 500;
+  color: var(--t3);
+}
+.side-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  height: 30px;
+  padding: 0 9px;
+  border-radius: 8px;
+  font-size: 12.5px;
+  color: var(--t2);
+  width: 100%;
+  text-align: left;
+}
+.side-item:hover {
+  background: var(--hover);
+  color: var(--t1);
+}
+.side-item.active {
+  background: var(--selected);
+  color: var(--t1);
+  font-weight: 500;
+}
+.side-item-left {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+.side-item-count {
+  font-size: 11px;
+  color: var(--t3);
+}
+.side-spacer { flex: 1; }
+.side-footer {
+  padding-top: 8px;
+  border-top: 1px solid var(--hairline);
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.sync-pill {
+  padding: 6px 9px 2px;
+  font-size: 11px;
+  color: var(--t3);
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.sync-dot {
+  width: 5px;
+  height: 5px;
+  border-radius: 99px;
+  background: var(--ok-fg);
+}
+
+/* Middle List Pane */
+.mac-list-pane {
+  width: 446px;
+  border-right: 1px solid var(--hairline);
+  background: var(--canvas);
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  flex: none;
+}
+
+.pane-header {
+  height: 50px;
+  padding: 0 18px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  border-bottom: 1px solid var(--hairline);
+  flex: none;
+}
+.pane-title {
+  font-size: 14px;
+  font-weight: 600;
+  letter-spacing: -0.015em;
+}
+.add-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 28px;
+  padding: 0 11px;
+  border-radius: 8px;
+  font-size: 12px;
+  font-weight: 500;
+  background: var(--cta-bg);
+  color: var(--on-accent);
+  box-shadow: var(--shadow-cta);
+}
+.add-btn:hover { opacity: 0.9; }
+
+.pane-scroll {
+  flex: 1;
+  overflow-y: auto;
+  padding: 18px;
+}
+
+/* Right Detail Pane */
+.mac-detail-pane {
+  flex: 1;
+  background: var(--canvas);
+  overflow-y: auto;
+  padding: 24px 26px;
+  min-width: 0;
+}
+
+@keyframes detailGlide {
+  from {
+    opacity: 0;
+    transform: translateX(14px);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(0);
+  }
+}
+.detail-animate {
+  animation: detailGlide calc(280ms * var(--motion-scale)) var(--ease-decel) both;
+}
+
+.detail-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  margin-bottom: 20px;
+}
+.detail-id {
+  display: flex;
+  align-items: center;
+  gap: 13px;
+}
+.detail-name {
+  font-size: 18px;
+  font-weight: 600;
+  letter-spacing: -0.02em;
+}
+.detail-sub {
+  font-size: 12.5px;
+  color: var(--t2);
+  margin-top: 2px;
+}
+
+.detail-card {
+  background-color: var(--surface);
+  background-image: var(--surface-sheen);
+  border: 1px solid var(--hairline);
+  border-radius: 16px;
+  box-shadow: var(--shadow-card);
+  padding: 18px;
+  margin-bottom: 14px;
+}
+.detail-stat-row {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 14px;
+}
+.detail-stat label {
+  display: block;
+  font-size: 11.5px;
+  color: var(--t3);
+  margin-bottom: 4px;
+}
+.detail-stat .val {
+  font-size: 20px;
+  font-weight: 600;
+  letter-spacing: -0.025em;
+}
+.detail-list-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 10px 0;
+  font-size: 12.5px;
+  border-top: 1px solid var(--hairline);
+}
+.detail-list-row:first-child { border-top: none; padding-top: 0; }
+.detail-list-row:last-child { padding-bottom: 0; }
+.detail-list-row span { color: var(--t2); }
+.detail-list-row strong { font-weight: 500; color: var(--t1); }
+
+/* ==========================================================================
+   6. iOS Mobile Frame
+   ========================================================================== */
+.ios-device {
+  width: 390px;
+  height: 740px;
+  border-radius: 44px;
+  background: var(--canvas);
+  border: 8px solid #18181B;
+  box-shadow: var(--shadow-device);
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  position: relative;
+}
+[data-theme="dark"] .ios-device {
+  border-color: #27272A;
+}
+.ios-statusbar {
+  height: 44px;
+  padding: 0 24px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 13px;
+  font-weight: 600;
+  flex: none;
+}
+.ios-notch {
+  width: 96px;
+  height: 24px;
+  border-radius: 999px;
+  background: #09090B;
+}
+.ios-nav {
+  padding: 4px 18px 8px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex: none;
+}
+.ios-title {
+  font-size: 26px;
+  font-weight: 600;
+  letter-spacing: -0.028em;
+}
+.ios-icon-btn {
+  width: 32px;
+  height: 32px;
+  border-radius: 999px;
+  display: grid;
+  place-items: center;
+  background: var(--surface);
+  border: 1px solid var(--hairline);
+  color: var(--t1);
+}
+.ios-icon-btn.solid {
+  background: var(--accent);
+  color: var(--on-accent);
+  border-color: transparent;
+}
+.ios-scroll {
+  flex: 1;
+  overflow-y: auto;
+  padding: 8px 16px 28px;
+}
+.ios-hint {
+  font-size: 11.5px;
+  color: var(--t3);
+  text-align: center;
+  padding: 4px 0 12px;
+}
+
+/* ==========================================================================
+   7. Modal — Add Subscription (Blurred Backdrop + Damped Spring)
+   ========================================================================== */
+.modal-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 90;
+  display: grid;
+  place-items: center;
+  padding: 20px;
+  background: transparent;
+  backdrop-filter: blur(0px);
+  -webkit-backdrop-filter: blur(0px);
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity calc(260ms * var(--motion-scale)) var(--ease-decel),
+              background-color calc(280ms * var(--motion-scale)) var(--ease-decel),
+              backdrop-filter calc(280ms * var(--motion-scale)) var(--ease-decel);
+}
+.modal-overlay.open {
+  pointer-events: auto;
+  opacity: 1;
+  background: var(--backdrop);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+}
+
+.modal-sheet {
+  width: 100%;
+  max-width: 540px;
+  max-height: 86vh;
+  display: flex;
+  flex-direction: column;
+  border-radius: 20px;
+  background: var(--elevated);
+  backdrop-filter: blur(24px) saturate(180%);
+  -webkit-backdrop-filter: blur(24px) saturate(180%);
+  border: 1px solid var(--border);
+  box-shadow: var(--shadow-glass);
+  overflow: hidden;
+  transform: translateY(20px) scale(0.96);
+  opacity: 0;
+  transition: transform calc(360ms * var(--motion-scale)) var(--ease-spring-smooth),
+              opacity calc(220ms * var(--motion-scale)) var(--ease-decel);
+}
+.modal-overlay.open .modal-sheet {
+  transform: translateY(0) scale(1);
+  opacity: 1;
+}
+
+.modal-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 16px 20px;
+  border-bottom: 1px solid var(--hairline);
+}
+.modal-title {
+  font-size: 15px;
+  font-weight: 600;
+  letter-spacing: -0.015em;
+}
+.modal-body {
+  padding: 18px 20px 22px;
+  overflow-y: auto;
+  position: relative;
+}
+
+/* Shared-axis step transition */
+@keyframes stepInRight {
+  from { opacity: 0; transform: translateX(24px); }
+  to { opacity: 1; transform: translateX(0); }
+}
+@keyframes stepInLeft {
+  from { opacity: 0; transform: translateX(-24px); }
+  to { opacity: 1; transform: translateX(0); }
+}
+.step-enter-right { animation: stepInRight calc(260ms * var(--motion-scale)) var(--ease-decel) both; }
+.step-enter-left { animation: stepInLeft calc(260ms * var(--motion-scale)) var(--ease-decel) both; }
+
+.platform-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+  margin-top: 12px;
+}
+@media (max-width: 520px) {
+  .platform-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+.plat-tile {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 11px 12px;
+  border-radius: 12px;
+  background: var(--surface);
+  border: 1px solid var(--hairline);
+  text-align: left;
+}
+.plat-tile:hover {
+  border-color: var(--border-strong);
+  background: var(--hover);
+}
+.plat-tile-name {
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--t1);
+}
+.plat-tile-sub {
+  font-size: 11px;
+  color: var(--t3);
+  margin-top: 1px;
+}
+
+.form-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+  margin-top: 14px;
+}
+.field {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+.field.full { grid-column: 1 / -1; }
+.field label {
+  font-size: 11.5px;
+  font-weight: 500;
+  color: var(--t2);
+}
+.field input, .field select {
+  height: 36px;
+  padding: 0 11px;
+  border-radius: 9px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  font-size: 13px;
+  outline: none;
+  color: var(--t1);
+  transition: border-color 150ms, box-shadow 150ms;
+}
+.field input:focus, .field select:focus {
+  border-color: var(--border-strong);
+  box-shadow: 0 0 0 3px var(--focus-ring);
+}
+
+/* ==========================================================================
+   8. Embedded WebView Login & Password Autofill Glass Bar
+   ========================================================================== */
+.login-sheet {
+  max-width: 440px;
+}
+.webview-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 12px 16px;
+  border-bottom: 1px solid var(--hairline);
+  font-size: 12.5px;
+}
+.webview-domain {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-weight: 500;
+  color: var(--t1);
+}
+.webview-stage {
+  position: relative;
+  padding: 26px 24px 96px;
+  background: var(--canvas);
+  min-height: 340px;
+}
+.mock-login-card {
+  background: var(--surface);
+  border: 1px solid var(--hairline);
+  border-radius: 14px;
+  padding: 20px;
+  box-shadow: var(--shadow-card);
+}
+.mock-login-card h4 {
+  font-size: 15px;
+  font-weight: 600;
+  margin-bottom: 4px;
+}
+.mock-login-card p {
+  font-size: 12px;
+  color: var(--t3);
+  margin-bottom: 14px;
+}
+.autofill-input {
+  width: 100%;
+  height: 36px;
+  padding: 0 11px;
+  border-radius: 9px;
+  background: var(--subtle);
+  border: 1px solid var(--hairline);
+  margin-bottom: 10px;
+  font-size: 13px;
+  outline: none;
+  transition: background-color calc(320ms * var(--motion-scale)) var(--ease-decel),
+              border-color calc(320ms * var(--motion-scale)) var(--ease-decel),
+              box-shadow calc(320ms * var(--motion-scale)) var(--ease-decel);
+}
+.autofill-input.shimmer {
+  background: var(--surface);
+  border-color: var(--ok-fg);
+  box-shadow: 0 0 0 3px rgba(22, 163, 74, 0.14);
+}
+
+/* Frosted Glass Password Autofill Bar */
+.autofill-bar {
+  position: absolute;
+  left: 14px;
+  right: 14px;
+  bottom: 14px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 11px 12px 11px 14px;
+  border-radius: 14px;
+  background: var(--elevated);
+  backdrop-filter: blur(22px) saturate(180%);
+  -webkit-backdrop-filter: blur(22px) saturate(180%);
+  border: 1px solid var(--border);
+  box-shadow: var(--shadow-glass);
+  transform: translateY(18px) scale(0.97);
+  opacity: 0;
+  pointer-events: none;
+  transition: transform calc(360ms * var(--motion-scale)) var(--ease-spring-smooth),
+              opacity calc(240ms * var(--motion-scale)) var(--ease-decel);
+}
+.autofill-bar.visible {
+  transform: translateY(0) scale(1);
+  opacity: 1;
+  pointer-events: auto;
+}
+.autofill-left {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+.key-badge {
+  width: 30px;
+  height: 30px;
+  border-radius: 8px;
+  background: var(--subtle);
+  border: 1px solid var(--hairline);
+  display: grid;
+  place-items: center;
+  flex: none;
+  color: var(--t1);
+}
+.autofill-title {
+  font-size: 12.5px;
+  font-weight: 500;
+  color: var(--t1);
+}
+.autofill-sub {
+  font-size: 11px;
+  color: var(--t3);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.autofill-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex: none;
+}
+
+/* ==========================================================================
+   9. Floating Glass Toast (Renew / Undo)
+   ========================================================================== */
+.toast {
+  position: fixed;
+  left: 50%;
+  bottom: 24px;
+  z-index: 120;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 14px;
+  border-radius: 12px;
+  background: var(--elevated);
+  backdrop-filter: blur(20px) saturate(180%);
+  -webkit-backdrop-filter: blur(20px) saturate(180%);
+  border: 1px solid var(--border);
+  box-shadow: var(--shadow-glass);
+  font-size: 13px;
+  color: var(--t1);
+  transform: translate(-50%, 16px) scale(0.96);
+  opacity: 0;
+  pointer-events: none;
+  transition: transform calc(320ms * var(--motion-scale)) var(--ease-spring-smooth),
+              opacity calc(200ms * var(--motion-scale)) var(--ease-decel);
+}
+.toast.show {
+  transform: translate(-50%, 0) scale(1);
+  opacity: 1;
+  pointer-events: auto;
+}
+.toast-undo {
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--t1);
+  padding: 3px 8px;
+  border-radius: 6px;
+  background: var(--subtle);
+  border: 1px solid var(--hairline);
+}
+
+/* Reduced Motion Respect */
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 120ms !important;
+  }
+}
+</style>
+</head>
+<body>
+
+<!-- Studio Control Header -->
+<header class="studio-bar">
+  <div class="studio-brand">
+    <div class="studio-logo">S</div>
+    <div>
+      <span class="studio-title">SubTrack V2 交互原型</span>
+      <span class="studio-sub">Obsidian Dark Pro 默认黑色专业风 · 四大分类 · 高帧率物理动效</span>
+    </div>
+  </div>
+
+  <div class="studio-controls">
+    <!-- View Mode Sliding Rail -->
+    <div class="seg-rail" id="view-rail" role="tablist" aria-label="视图模式">
+      <div class="seg-thumb"></div>
+      <button class="seg-btn active" data-val="split">双端同屏</button>
+      <button class="seg-btn" data-val="mac">macOS 宽屏</button>
+      <button class="seg-btn" data-val="ios">iOS 手机</button>
+    </div>
+
+    <button class="ctrl-btn tactile" id="btn-theme" title="切换默认深色/备选浅色">☀ 切换浅色</button>
+    <button class="ctrl-btn tactile" id="btn-slow" title="0.4倍慢放检视物理动效">◎ 0.4× 慢放</button>
+    <button class="ctrl-btn tactile" id="btn-autofill-demo">🔑 体验自动填充条</button>
+    <button class="ctrl-btn primary tactile" id="btn-open-add">＋ 添加订阅</button>
+  </div>
+</header>
+
+<!-- Main Interactive Showcase -->
+<main class="stage">
+  <!-- macOS Wide 3-Column Frame -->
+  <section class="frame-wrap frame-mac">
+    <div class="frame-caption">
+      <span><strong>macOS 三栏工作台</strong> · 悬停行显现快捷操作 · 点击切换详情</span>
+      <span>1080 × 740</span>
+    </div>
+    <div class="mac-window mac-app" id="mac-app">
+      <div class="mac-titlebar">
+        <div class="traffic-lights"><i class="tl r"></i><i class="tl y"></i><i class="tl g"></i></div>
+        <div class="mac-titlebar-center">SubTrack</div>
+        <div style="width:60px"></div>
+      </div>
+      <div class="mac-body">
+        <!-- Sidebar -->
+        <aside class="mac-sidebar">
+          <div class="search-box">
+            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="color:var(--t3)"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+            <input type="text" id="mac-search" placeholder="搜索订阅 ⌘F" aria-label="搜索订阅">
+          </div>
+          <button class="side-item tactile active" data-side-cat="all">
+            <span class="side-item-left">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg>
+              全部订阅
+            </span>
+            <span class="side-item-count" data-count="all">10</span>
+          </button>
+          <button class="side-item tactile" data-side-cat="urgent">
+            <span class="side-item-left">
+              <i class="micro-dot" style="margin:0 4px"></i>
+              即将到期
+            </span>
+            <span class="side-item-count" data-count="urgent">2</span>
+          </button>
+
+          <div class="side-group-label">分类</div>
+          <button class="side-item tactile" data-side-cat="ai">
+            <span class="side-item-left">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M12 3v3m0 12v3M3 12h3m12 0h3m-2.6-6.4-2.1 2.1M7.7 16.3l-2.1 2.1m0-12.8 2.1 2.1m8.6 8.6 2.1 2.1"/></svg>
+              AI 工具
+            </span>
+            <span class="side-item-count" data-count="ai">4</span>
+          </button>
+          <button class="side-item tactile" data-side-cat="video">
+            <span class="side-item-left">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><polygon points="6 4 20 12 6 20 6 4"/></svg>
+              视频
+            </span>
+            <span class="side-item-count" data-count="video">2</span>
+          </button>
+          <button class="side-item tactile" data-side-cat="music">
+            <span class="side-item-left">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/></svg>
+              音乐
+            </span>
+            <span class="side-item-count" data-count="music">2</span>
+          </button>
+          <button class="side-item tactile" data-side-cat="vpn">
+            <span class="side-item-left">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18"/></svg>
+              VPN 节点
+            </span>
+            <span class="side-item-count" data-count="vpn">2</span>
+          </button>
+
+          <div class="side-spacer"></div>
+          <div class="side-footer">
+            <button class="side-item tactile" id="mac-autofill-side">
+              <span class="side-item-left">
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="8" cy="15" r="4"/><path d="M11 12l9-9m-2 2 2 2m-4 0 2 2"/></svg>
+                已保存凭证
+              </span>
+              <span class="side-item-count">5</span>
+            </button>
+            <div class="sync-pill"><i class="sync-dot"></i> 本机与云端已同步</div>
+          </div>
+        </aside>
+
+        <!-- Middle List Column -->
+        <section class="mac-list-pane">
+          <div class="pane-header">
+            <span class="pane-title" id="mac-pane-title">全部订阅</span>
+            <button class="add-btn tactile" data-open-add>＋ 添加</button>
+          </div>
+          <div class="pane-scroll">
+            <div id="mac-hero"></div>
+            <div class="cat-scroll">
+              <div class="seg-rail cat-rail" id="mac-cat-rail"></div>
+            </div>
+            <div id="mac-list"></div>
+          </div>
+        </section>
+
+        <!-- Right Detail Pane -->
+        <section class="mac-detail-pane" id="mac-detail"></section>
+      </div>
+    </div>
+  </section>
+
+  <!-- iOS Mobile Frame -->
+  <section class="frame-wrap frame-ios">
+    <div class="frame-caption">
+      <span><strong>iOS 移动端</strong> · 点击行内联展开 · <strong>按住左滑行续费</strong></span>
+      <span>390 × 740</span>
+    </div>
+    <div class="ios-device" id="ios-app">
+      <div class="ios-statusbar">
+        <span>9:41</span>
+        <div class="ios-notch"></div>
+        <span>5G</span>
+      </div>
+      <div class="ios-nav">
+        <div class="ios-title">订阅</div>
+        <div style="display:flex;gap:8px">
+          <button class="ios-icon-btn tactile" id="ios-autofill-btn" title="已保存凭证">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="8" cy="15" r="4"/><path d="M11 12l9-9m-2 2 2 2"/></svg>
+          </button>
+          <button class="ios-icon-btn solid tactile" data-open-add title="添加订阅">＋</button>
+        </div>
+      </div>
+      <div class="ios-scroll">
+        <div id="ios-hero"></div>
+        <div class="cat-scroll">
+          <div class="seg-rail cat-rail" id="ios-cat-rail"></div>
+        </div>
+        <div id="ios-list"></div>
+        <div class="ios-hint">提示：点击任意行展开详情 · 按住并向左滑动即可续费一期</div>
+      </div>
+    </div>
+  </section>
+</main>
+
+<!-- Add Subscription Modal (Frosted Glass + Damped Spring) -->
+<div class="modal-overlay" id="add-modal" role="dialog" aria-modal="true" aria-label="添加订阅">
+  <div class="modal-sheet">
+    <div class="modal-header">
+      <div style="display:flex;align-items:center;gap:8px">
+        <button class="ghost-icon-btn tactile" id="add-back-btn" style="display:none">← 返回</button>
+        <span class="modal-title" id="add-modal-title">添加订阅</span>
+      </div>
+      <button class="ghost-icon-btn tactile" id="add-close-btn">✕</button>
+    </div>
+    <div class="modal-body" id="add-modal-body"></div>
+  </div>
+</div>
+
+<!-- Embedded Login + Password Autofill Glass Bar Preview -->
+<div class="modal-overlay" id="login-modal" role="dialog" aria-modal="true" aria-label="平台登录与自动填充预览">
+  <div class="modal-sheet login-sheet">
+    <div class="webview-bar">
+      <button class="ghost-icon-btn tactile" id="login-close-btn">取消</button>
+      <span class="webview-domain">
+        <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="color:var(--ok-fg)"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>
+        <span id="login-domain-text">auth.openai.com</span>
+      </span>
+      <button class="ghost-icon-btn tactile" id="login-mode-toggle">切换保存态</button>
+    </div>
+    <div class="webview-stage">
+      <div class="mock-login-card">
+        <h4 id="login-card-title">登录 ChatGPT</h4>
+        <p>登录会话仅留在本机系统安全容器，凭证加密保存于钥匙串</p>
+        <input class="autofill-input" id="af-email" placeholder="邮箱地址" autocomplete="off">
+        <input class="autofill-input" id="af-pass" type="password" placeholder="密码" autocomplete="off">
+        <button class="ctrl-btn primary tactile" style="width:100%;justify-content:center;height:36px;margin-top:4px" id="af-submit-btn">继续登录</button>
+      </div>
+
+      <!-- Frosted Glass Autofill Bar -->
+      <div class="autofill-bar" id="autofill-bar">
+        <div class="autofill-left">
+          <div class="key-badge">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="8" cy="15" r="4"/><path d="M11 12l9-9m-2 2 2 2m-4 0 2 2"/></svg>
+          </div>
+          <div style="min-width:0">
+            <div class="autofill-title" id="af-bar-title">使用已保存的账号自动填充</div>
+            <div class="autofill-sub" id="af-bar-sub">aim@workspace.dev · ••••••••••</div>
+          </div>
+        </div>
+        <div class="autofill-actions">
+          <button class="mini-btn solid tactile" id="af-action-btn">一键填充</button>
+          <button class="ghost-icon-btn tactile" id="af-dismiss-btn" style="padding:0 6px">✕</button>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- Floating Glass Toast -->
+<div class="toast" id="toast">
+  <span id="toast-msg">已续费一期</span>
+  <button class="toast-undo tactile" id="toast-undo">撤销</button>
+</div>
+
+<script>
+(() => {
+  /* ========================================================================
+     Data & State
+     ======================================================================== */
+  const CATEGORIES = [
+    { id: 'all', label: '全部' },
+    { id: 'ai', label: 'AI 工具' },
+    { id: 'video', label: '视频' },
+    { id: 'music', label: '音乐' },
+    { id: 'vpn', label: 'VPN 节点' }
+  ];
+
+  const PRESETS = [
+    { id: 'chatgpt', name: 'ChatGPT', mono: 'G', cat: 'ai', domain: 'auth.openai.com', auto: true },
+    { id: 'claude', name: 'Claude', mono: 'C', cat: 'ai', domain: 'claude.ai', auto: true },
+    { id: 'cursor', name: 'Cursor', mono: 'Cu', cat: 'ai', domain: 'authenticator.cursor.sh', auto: true },
+    { id: 'runninghub', name: 'RunningHub', mono: 'RH', cat: 'ai', domain: 'runninghub.cn', auto: true },
+    { id: 'midjourney', name: 'Midjourney', mono: 'MJ', cat: 'ai', domain: 'midjourney.com', auto: false },
+    { id: 'netflix', name: 'Netflix', mono: 'N', cat: 'video', domain: 'netflix.com', auto: true },
+    { id: 'youtube', name: 'YouTube', mono: 'YT', cat: 'video', domain: 'accounts.google.com', auto: false },
+    { id: 'bilibili', name: 'Bilibili', mono: 'B', cat: 'video', domain: 'bilibili.com', auto: true },
+    { id: 'spotify', name: 'Spotify', mono: 'Sp', cat: 'music', domain: 'accounts.spotify.com', auto: true },
+    { id: 'applemusic', name: 'Apple Music', mono: '♪', cat: 'music', domain: 'music.apple.com', auto: false },
+    { id: 'netease', name: '网易云音乐', mono: '云', cat: 'music', domain: 'music.163.com', auto: true },
+    { id: 'clash', name: 'Clash 节点', mono: '⚡', cat: 'vpn', domain: 'panel.airport.io', auto: true },
+    { id: 'mullvad', name: 'Mullvad VPN', mono: 'M', cat: 'vpn', domain: 'mullvad.net', auto: false },
+    { id: 'tailscale', name: 'Tailscale', mono: 'TS', cat: 'vpn', domain: 'login.tailscale.com', auto: true }
+  ];
+
+  let subscriptions = [
+    {
+      id: 'sub-1', name: 'ChatGPT', mono: 'G', account: '主号', cat: 'ai',
+      plan: 'Plus', cycle: '按月', monthlyFactor: 1, currency: 'USD', price: 20.00,
+      daysLeft: 2, dueText: '12月19日', source: '自动读取', savedCred: 'aim@workspace.dev',
+      domain: 'auth.openai.com', autoRenew: true
+    },
+    {
+      id: 'sub-2', name: 'Clash 专线节点', mono: '⚡', account: '香港/日本', cat: 'vpn',
+      plan: 'Pro 500G', cycle: '按月', monthlyFactor: 1, currency: 'CNY', price: 28.00,
+      daysLeft: 1, dueText: '12月18日', source: '订阅链接', savedCred: 'sub@airport.io',
+      domain: 'panel.airport.io', autoRenew: true,
+      trafficRemainGb: 358, trafficTotalGb: 500, resetDay: '每月 18 日'
+    },
+    {
+      id: 'sub-3', name: 'Claude', mono: 'C', account: '工作', cat: 'ai',
+      plan: 'Pro', cycle: '按月', monthlyFactor: 1, currency: 'USD', price: 20.00,
+      daysLeft: 11, dueText: '12月28日', source: '自动读取', savedCred: 'aim@workspace.dev',
+      domain: 'claude.ai', autoRenew: true
+    },
+    {
+      id: 'sub-4', name: 'Mullvad VPN', mono: 'M', account: '欧美备用', cat: 'vpn',
+      plan: 'Standard 200G', cycle: '按月', monthlyFactor: 1, currency: 'CNY', price: 38.00,
+      daysLeft: 14, dueText: '12月31日', source: '手动记录', savedCred: null,
+      domain: 'mullvad.net', autoRenew: false,
+      trafficRemainGb: 18, trafficTotalGb: 200, resetDay: '每月 1 日'
+    },
+    {
+      id: 'sub-5', name: 'Netflix', mono: 'N', account: '家庭组', cat: 'video',
+      plan: '4K 高级版', cycle: '按月', monthlyFactor: 1, currency: 'USD', price: 15.49,
+      daysLeft: 9, dueText: '12月26日', source: '手动记录', savedCred: 'family@mail.com',
+      domain: 'netflix.com', autoRenew: true
+    },
+    {
+      id: 'sub-6', name: 'Apple Music', mono: '♪', account: '个人', cat: 'music',
+      plan: '个人方案', cycle: '按月', monthlyFactor: 1, currency: 'CNY', price: 11.00,
+      daysLeft: 15, dueText: '1月1日', source: '手动记录', savedCred: null,
+      domain: 'music.apple.com', autoRenew: true
+    },
+    {
+      id: 'sub-7', name: 'Cursor', mono: 'Cu', account: '开发', cat: 'ai',
+      plan: 'Pro', cycle: '按月', monthlyFactor: 1, currency: 'USD', price: 20.00,
+      daysLeft: 19, dueText: '1月5日', source: '自动读取', savedCred: 'dev@workspace.dev',
+      domain: 'authenticator.cursor.sh', autoRenew: true
+    },
+    {
+      id: 'sub-8', name: 'Spotify', mono: 'Sp', account: '美区', cat: 'music',
+      plan: 'Individual', cycle: '按月', monthlyFactor: 1, currency: 'USD', price: 11.99,
+      daysLeft: 22, dueText: '1月8日', source: '自动读取', savedCred: 'music@mail.com',
+      domain: 'accounts.spotify.com', autoRenew: true
+    },
+    {
+      id: 'sub-9', name: 'RunningHub', mono: 'RH', account: '算力', cat: 'ai',
+      plan: '专业会员', cycle: '按月', monthlyFactor: 1, currency: 'CNY', price: 99.00,
+      daysLeft: 24, dueText: '1月10日', source: '自动读取', savedCred: '138****8820',
+      domain: 'runninghub.cn', autoRenew: true
+    },
+    {
+      id: 'sub-10', name: 'Bilibili', mono: 'B', account: '大号', cat: 'video',
+      plan: '年度大会员', cycle: '按年', monthlyFactor: 1 / 12, currency: 'CNY', price: 148.00,
+      daysLeft: 68, dueText: '2月23日', source: '手动记录', savedCred: null,
+      domain: 'bilibili.com', autoRenew: false
+    }
+  ];
+
+  const state = {
+    category: 'all', // all | urgent | ai | video | music | vpn
+    yearly: false,
+    search: '',
+    selectedId: 'sub-1',
+    expandedIosId: null,
+    expandedMacId: null,
+    listGen: 1,
+    prevTotals: { CNY: 0, USD: 0 },
+    lastRenewUndo: null,
+    addStep: 1,
+    addCat: 'all',
+    addSearch: '',
+    addPicked: null,
+    autofillSaveMode: false
+  };
+
+  /* ========================================================================
+     Helpers: Filtering, Totals & Formatting
+     ======================================================================== */
+  function catLabel(cat) {
+    const found = CATEGORIES.find(c => c.id === cat);
+    return found ? found.label : (cat === 'urgent' ? '即将到期' : '全部');
+  }
+
+  function getFiltered() {
+    const q = state.search.trim().toLowerCase();
+    return subscriptions.filter(s => {
+      if (state.category === 'urgent' && s.daysLeft > 3) return false;
+      if (state.category !== 'all' && state.category !== 'urgent' && s.cat !== state.category) return false;
+      if (q && !(`${s.name} ${s.account} ${s.plan}`.toLowerCase().includes(q))) return false;
+      return true;
+    }).sort((a, b) => a.daysLeft - b.daysLeft);
+  }
+
+  function computeTotals(list) {
+    let cny = 0, usd = 0;
+    const mult = state.yearly ? 12 : 1;
+    list.forEach(s => {
+      const m = s.price * s.monthlyFactor * mult;
+      if (s.currency === 'CNY') cny += m;
+      else usd += m;
+    });
+    return { CNY: cny, USD: usd };
+  }
+
+  function fmtNum(n) {
+    return n.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  }
+
+  function fmtMoney(currency, price) {
+    return (currency === 'CNY' ? '¥' : '$') + fmtNum(price);
+  }
+
+  function fmtDays(d) {
+    if (d < 0) return `已过期 ${Math.abs(d)} 天`;
+    if (d === 0) return '今天到期';
+    if (d === 1) return '明天到期';
+    return `${d} 天后`;
+  }
+
+  /* ========================================================================
+     Sliding Thumb Engine (Spring Glide)
+     ======================================================================== */
+  function syncThumb(rail) {
+    if (!rail) return;
+    const thumb = rail.querySelector('.seg-thumb');
+    const active = rail.querySelector('.seg-btn.active');
+    if (!thumb || !active) return;
+    const padLeft = parseFloat(getComputedStyle(rail).paddingLeft) || 3;
+    const left = active.offsetLeft - padLeft;
+    thumb.style.width = `${active.offsetWidth}px`;
+    thumb.style.transform = `translateX(${left}px)`;
+  }
+
+  /* ========================================================================
+     Rolling Odometer Digits (Smooth Vertical Drum)
+     ======================================================================== */
+  function buildOdometerHTML(formatted, prevFormatted, goingUp) {
+    const chars = formatted.split('');
+    const prevChars = prevFormatted.split('');
+    return `<span class="odo-group">${chars.map((ch, idx) => {
+      if (!/[0-9]/.test(ch)) {
+        return `<span class="odo-static">${ch}</span>`;
+      }
+      const target = Number(ch);
+      const prevChar = prevChars[prevChars.length - (chars.length - idx)];
+      const start = /[0-9]/.test(prevChar) ? Number(prevChar) : (goingUp ? (target + 8) % 10 : (target + 2) % 10);
+      const delay = idx * 18;
+      // Render 0..9 digit column so transitions glide smoothly between digits
+      let digits = '';
+      for (let d = 0; d <= 9; d++) digits += `<span class="odo-digit">${d}</span>`;
+      return `<span class="odo-slot" data-target="${target}" data-start="${start}" data-delay="${delay}"><span class="odo-strip" style="transform:translateY(${-start * 1.15}em)">${digits}</span></span>`;
+    }).join('')}</span>`;
+  }
+
+  function triggerOdometers(container) {
+    requestAnimationFrame(() => {
+      container.querySelectorAll('.odo-slot').forEach(slot => {
+        const strip = slot.querySelector('.odo-strip');
+        const target = Number(slot.dataset.target);
+        const delay = Number(slot.dataset.delay) || 0;
+        strip.style.transitionDelay = `calc(${delay}ms * var(--motion-scale))`;
+        strip.style.transform = `translateY(${-target * 1.15}em)`;
+      });
+    });
+  }
+
+  /* ========================================================================
+     Render: Hero Summary Card (Both macOS & iOS)
+     ======================================================================== */
+  function renderHero(targetId, list, totals, prevTotals) {
+    const el = document.getElementById(targetId);
+    if (!el) return;
+    const hasCny = totals.CNY > 0 || totals.USD === 0;
+    const primaryCur = hasCny ? 'CNY' : 'USD';
+    const primaryVal = hasCny ? totals.CNY : totals.USD;
+    const prevPrimary = hasCny ? prevTotals.CNY : prevTotals.USD;
+    const secondaryCur = hasCny && totals.USD > 0 ? 'USD' : null;
+    const secondaryVal = secondaryCur ? totals.USD : 0;
+    const prevSecondary = secondaryCur ? prevTotals.USD : 0;
+
+    const goingUp = primaryVal >= prevPrimary;
+    const nextDue = list[0] || null;
+    const catSuffix = state.category === 'all' ? '' : ` · ${catLabel(state.category)}`;
+
+    el.innerHTML = `
+      <div class="hero-card">
+        <div class="hero-top">
+          <span class="hero-label">${state.yearly ? '全年预计支出' : '本月预计支出'}${catSuffix}</span>
+          <div class="seg-rail hero-period-rail" data-period-rail>
+            <div class="seg-thumb"></div>
+            <button class="seg-btn ${!state.yearly ? 'active' : ''}" data-yearly="false">月度</button>
+            <button class="seg-btn ${state.yearly ? 'active' : ''}" data-yearly="true">年度</button>
+          </div>
+        </div>
+
+        <div class="hero-amount-wrap tactile" data-toggle-yearly title="点击切换月度/年度">
+          <div class="hero-primary">
+            <span class="sym">${primaryCur === 'CNY' ? '¥' : '$'}</span>
+            ${buildOdometerHTML(fmtNum(primaryVal), fmtNum(prevPrimary), goingUp)}
+          </div>
+          <div class="hero-secondary-row">
+            ${secondaryCur ? `
+              <span class="hero-secondary">
+                + ${secondaryCur === 'CNY' ? '¥' : '$'}${buildOdometerHTML(fmtNum(secondaryVal), fmtNum(prevSecondary), secondaryVal >= prevSecondary)}
+              </span>
+            ` : ''}
+            <span class="hero-meta-note">${list.length} 项有效 · 按币种汇总</span>
+          </div>
+        </div>
+
+        ${nextDue ? `
+          <div class="hero-footer" data-jump-sub="${nextDue.id}">
+            <div class="hero-next-left">
+              <span style="color:var(--t3)">下一笔</span>
+              <span class="hero-next-name">${nextDue.name}</span>
+              <span style="color:var(--t2)">${fmtMoney(nextDue.currency, nextDue.price)}</span>
+            </div>
+            ${nextDue.daysLeft <= 3
+              ? `<span class="urgent-pill"><i class="micro-dot pulse"></i>${fmtDays(nextDue.daysLeft)}</span>`
+              : `<span class="quiet-due">${fmtDays(nextDue.daysLeft)}</span>`}
+          </div>
+        ` : ''}
+      </div>
+    `;
+
+    syncThumb(el.querySelector('[data-period-rail]'));
+    triggerOdometers(el);
+
+    el.querySelectorAll('[data-yearly]').forEach(btn => {
+      btn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        const nextY = btn.dataset.yearly === 'true';
+        if (nextY !== state.yearly) toggleYearly();
+      });
+    });
+    el.querySelector('[data-toggle-yearly]')?.addEventListener('click', toggleYearly);
+    el.querySelector('[data-jump-sub]')?.addEventListener('click', (e) => {
+      const id = e.currentTarget.dataset.jumpSub;
+      state.selectedId = id;
+      state.expandedIosId = id;
+      renderAll({ animateList: false });
+    });
+  }
+
+  /* ========================================================================
+     Render: Category Switcher Rails
+     ======================================================================== */
+  function renderCategoryRail(railId) {
+    const rail = document.getElementById(railId);
+    if (!rail) return;
+    const counts = {
+      all: subscriptions.length,
+      ai: subscriptions.filter(s => s.cat === 'ai').length,
+      video: subscriptions.filter(s => s.cat === 'video').length,
+      music: subscriptions.filter(s => s.cat === 'music').length,
+      vpn: subscriptions.filter(s => s.cat === 'vpn').length
+    };
+    const activeId = state.category === 'urgent' ? 'all' : state.category;
+
+    if (!rail.dataset.initialized) {
+      rail.innerHTML = `<div class="seg-thumb"></div>` + CATEGORIES.map(c => `
+        <button class="seg-btn ${c.id === activeId ? 'active' : ''}" data-cat="${c.id}">
+          <span>${c.label}</span>
+          <span class="seg-count">${counts[c.id]}</span>
+        </button>
+      `).join('');
+      rail.dataset.initialized = '1';
+      rail.querySelectorAll('.seg-btn').forEach(btn => {
+        btn.addEventListener('click', () => setCategory(btn.dataset.cat));
+      });
+    } else {
+      rail.querySelectorAll('.seg-btn').forEach(btn => {
+        const id = btn.dataset.cat;
+        btn.classList.toggle('active', id === activeId);
+        const cnt = btn.querySelector('.seg-count');
+        if (cnt) cnt.textContent = counts[id];
+      });
+    }
+    requestAnimationFrame(() => syncThumb(rail));
+  }
+
+  /* ========================================================================
+     Render: Subscription Rows (macOS & iOS)
+     ======================================================================== */
+  function rowHTML(s, idx, isMac, animateList) {
+    const urgent = s.daysLeft <= 3;
+    const isExpanded = isMac ? state.expandedMacId === s.id : state.expandedIosId === s.id;
+    const isSelected = isMac && state.selectedId === s.id;
+
+    let vpnBlock = '';
+    if (s.cat === 'vpn' && s.trafficTotalGb) {
+      const pct = Math.max(0, Math.min(100, Math.round((s.trafficRemainGb / s.trafficTotalGb) * 100)));
+      const level = pct < 10 ? 'low' : (pct < 20 ? 'warn' : '');
+      vpnBlock = `
+        <div class="vpn-meter">
+          <div class="vpn-track">
+            <div class="vpn-fill ${level}" style="width:${pct}%"></div>
+          </div>
+          <span class="vpn-text ${level}">余 ${s.trafficRemainGb} GB / ${s.trafficTotalGb} GB</span>
+        </div>
+      `;
+    }
+
+    return `
+      <div class="row-shell ${animateList ? 'stagger-item' : ''} ${isExpanded ? 'expanded' : ''}"
+           style="--stagger-idx:${Math.min(idx, 7)}" data-row-id="${s.id}">
+        ${!isMac ? `
+          <div class="swipe-action-bg">
+            <span class="swipe-pill">↻ 续费 +1 期</span>
+          </div>
+        ` : ''}
+        <div class="row-main ${isSelected ? 'selected' : ''}" data-row-tap="${s.id}" data-platform="${isMac ? 'mac' : 'ios'}">
+          <div class="avatar">${s.mono}</div>
+          <div class="row-mid">
+            <div class="row-title-line">
+              <span>${s.name}</span>
+              <span class="acct">· ${s.account}</span>
+            </div>
+            <div class="row-sub">${s.plan} · ${s.cycle} · ${s.dueText}</div>
+            ${vpnBlock}
+          </div>
+          <div class="row-right">
+            <div class="row-price-col">
+              <div class="row-price">${fmtMoney(s.currency, s.price)}</div>
+              ${urgent
+                ? `<span class="urgent-pill"><i class="micro-dot ${s.daysLeft <= 1 ? 'pulse' : ''}"></i>${fmtDays(s.daysLeft)}</span>`
+                : `<span class="quiet-due">${fmtDays(s.daysLeft)}</span>`}
+            </div>
+            ${isMac ? `
+              <div class="hover-actions">
+                <button class="ghost-icon-btn tactile" data-renew="${s.id}">续费</button>
+                <button class="ghost-icon-btn tactile" data-login-preview="${s.id}">登录</button>
+              </div>
+            ` : ''}
+          </div>
+          ${!isMac ? `
+            <svg class="row-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m6 9 6 6 6-6"/></svg>
+          ` : ''}
+        </div>
+
+        <div class="row-drawer">
+          <div class="row-drawer-inner">
+            <div class="row-drawer-content">
+              <div class="drawer-grid">
+                <div class="drawer-kv"><span>分类</span><strong>${catLabel(s.cat)}</strong></div>
+                <div class="drawer-kv"><span>数据来源</span><strong>${s.source}</strong></div>
+                <div class="drawer-kv"><span>续费方式</span><strong>${s.autoRenew ? '自动续费' : '手动续费'}</strong></div>
+                <div class="drawer-kv"><span>${s.resetDay ? '流量重置' : '下次扣款'}</span><strong>${s.resetDay || s.dueText}</strong></div>
+              </div>
+              <div class="drawer-actions">
+                <button class="mini-btn solid tactile" data-renew="${s.id}">↻ 续费一期</button>
+                <button class="mini-btn tactile" data-login-preview="${s.id}">🔑 自动填充登录</button>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    `;
+  }
+
+  function renderList(containerId, list, isMac, animateList) {
+    const el = document.getElementById(containerId);
+    if (!el) return;
+    if (list.length === 0) {
+      el.innerHTML = `
+        <div class="surface-card" style="padding:36px 20px;text-align:center">
+          <div style="font-size:13.5px;font-weight:500;color:var(--t1)">当前分类暂无订阅</div>
+          <div style="font-size:12px;color:var(--t3);margin:4px 0 14px">点击下方按钮快速添加该分类订阅</div>
+          <button class="mini-btn solid tactile" data-open-add>＋ 添加订阅</button>
+        </div>
+      `;
+      el.querySelector('[data-open-add]')?.addEventListener('click', openAddModal);
+      return;
+    }
+
+    const urgent = list.filter(s => s.daysLeft <= 3);
+    const later = list.filter(s => s.daysLeft > 3);
+    let html = '';
+    let idx = 0;
+
+    if (urgent.length > 0) {
+      html += `<div class="sec-head urgent-head"><span>即将到期（≤3 天）</span><span>${urgent.length}</span></div>`;
+      html += `<div class="list-card">${urgent.map(s => rowHTML(s, idx++, isMac, animateList)).join('')}</div>`;
+    }
+    if (later.length > 0) {
+      html += `<div class="sec-head"><span>计划中</span><span>${later.length}</span></div>`;
+      html += `<div class="list-card">${later.map(s => rowHTML(s, idx++, isMac, animateList)).join('')}</div>`;
+    }
+
+    el.innerHTML = html;
+
+    // Bind row interactions
+    el.querySelectorAll('[data-row-tap]').forEach(rowEl => {
+      const id = rowEl.dataset.rowTap;
+      rowEl.addEventListener('click', (e) => {
+        if (e.target.closest('button')) return;
+        if (rowEl.dataset.wasDragged === '1') {
+          rowEl.dataset.wasDragged = '0';
+          return;
+        }
+        if (isMac) {
+          state.selectedId = id;
+          state.expandedMacId = state.expandedMacId === id ? null : id;
+          renderAll({ animateList: false, animateDetail: true });
+        } else {
+          state.expandedIosId = state.expandedIosId === id ? null : id;
+          // Toggle class in-place so accordion animates smoothly without re-mounting DOM
+          el.querySelectorAll('.row-shell').forEach(sh => {
+            sh.classList.toggle('expanded', sh.dataset.rowId === state.expandedIosId);
+          });
+        }
+      });
+
+      // Attach pointer left-swipe renew on iOS rows
+      if (!isMac) attachSwipeRenew(rowEl, id);
+    });
+
+    el.querySelectorAll('[data-renew]').forEach(btn => {
+      btn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        renewSubscription(btn.dataset.renew);
+      });
+    });
+
+    el.querySelectorAll('[data-login-preview]').forEach(btn => {
+      btn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        const sub = subscriptions.find(x => x.id === btn.dataset.loginPreview);
+        openLoginModal(sub);
+      });
+    });
+  }
+
+  /* ========================================================================
+     iOS Progressive Tension Left-Swipe Renew
+     ======================================================================== */
+  function attachSwipeRenew(rowEl, id) {
+    let startX = 0, startY = 0, dx = 0, active = false, locked = false;
+    const shell = rowEl.closest('.row-shell');
+    const pill = shell?.querySelector('.swipe-pill');
+
+    rowEl.addEventListener('pointerdown', (e) => {
+      if (e.target.closest('button')) return;
+      startX = e.clientX;
+      startY = e.clientY;
+      dx = 0;
+      active = true;
+      locked = false;
+      rowEl.setPointerCapture(e.pointerId);
+    });
+
+    rowEl.addEventListener('pointermove', (e) => {
+      if (!active) return;
+      const mx = e.clientX - startX;
+      const my = e.clientY - startY;
+      if (!locked && Math.abs(my) > 10 && Math.abs(my) > Math.abs(mx)) {
+        active = false;
+        return;
+      }
+      if (mx < -6) {
+        locked = true;
+        rowEl.classList.add('dragging');
+        const raw = Math.abs(mx);
+        const resisted = raw <= 84 ? raw : 84 + (raw - 84) * 0.35;
+        dx = -resisted;
+        rowEl.style.transform = `translateX(${dx}px)`;
+        if (pill) pill.classList.toggle('ready', resisted >= 68);
+      }
+    });
+
+    const finish = () => {
+      if (!active) return;
+      active = false;
+      rowEl.classList.remove('dragging');
+      const triggered = Math.abs(dx) >= 68;
+      if (locked) rowEl.dataset.wasDragged = '1';
+      rowEl.style.transform = '';
+      if (pill) pill.classList.remove('ready');
+      if (triggered) {
+        setTimeout(() => renewSubscription(id), 120);
+      }
+    };
+    rowEl.addEventListener('pointerup', finish);
+    rowEl.addEventListener('pointercancel', finish);
+  }
+
+  /* ========================================================================
+     Render: macOS Right Detail Pane
+     ======================================================================== */
+  function renderMacDetail(animateDetail) {
+    const el = document.getElementById('mac-detail');
+    if (!el) return;
+    const s = subscriptions.find(x => x.id === state.selectedId) || subscriptions[0];
+    if (!s) { el.innerHTML = ''; return; }
+
+    const annualCost = s.price * s.monthlyFactor * 12;
+    const pct = s.trafficTotalGb ? Math.round((s.trafficRemainGb / s.trafficTotalGb) * 100) : null;
+    const vpnLevel = pct !== null ? (pct < 10 ? 'low' : pct < 20 ? 'warn' : '') : '';
+
+    el.innerHTML = `
+      <div class="${animateDetail ? 'detail-animate' : ''}">
+        <div class="detail-header">
+          <div class="detail-id">
+            <div class="avatar lg">${s.mono}</div>
+            <div>
+              <div class="detail-name">${s.name}</div>
+              <div class="detail-sub">${catLabel(s.cat)} · ${s.account} · ${s.plan}</div>
+            </div>
+          </div>
+          <div style="display:flex;gap:6px">
+            <button class="mini-btn tactile" data-detail-login="${s.id}">🔑 自动填充</button>
+            <button class="mini-btn solid tactile" data-detail-renew="${s.id}">↻ 续费一期</button>
+          </div>
+        </div>
+
+        <div class="detail-card">
+          <div class="detail-stat-row">
+            <div class="detail-stat">
+              <label>当前账单（${s.cycle}）</label>
+              <div class="val">${fmtMoney(s.currency, s.price)}</div>
+            </div>
+            <div class="detail-stat">
+              <label>折合年度支出</label>
+              <div class="val" style="color:var(--t2)">${fmtMoney(s.currency, annualCost)}</div>
+            </div>
+          </div>
+        </div>
+
+        ${pct !== null ? `
+          <div class="detail-card">
+            <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px">
+              <span style="font-size:12.5px;font-weight:500">VPN 节点流量余量</span>
+              <span class="vpn-text ${vpnLevel}" style="font-size:12px">剩余 ${s.trafficRemainGb} GB / ${s.trafficTotalGb} GB（${pct}%）</span>
+            </div>
+            <div class="vpn-track" style="flex:none;width:100%;height:3px">
+              <div class="vpn-fill ${vpnLevel}" style="width:${pct}%"></div>
+            </div>
+            <div style="margin-top:8px;font-size:11.5px;color:var(--t3)">流量重置周期：${s.resetDay}</div>
+          </div>
+        ` : ''}
+
+        <div class="detail-card">
+          <div class="detail-list-row">
+            <span>下次到期</span>
+            <strong>${s.daysLeft <= 3
+              ? `<span class="urgent-pill"><i class="micro-dot"></i>${s.dueText}（${fmtDays(s.daysLeft)}）</span>`
+              : `${s.dueText}（${fmtDays(s.daysLeft)}）`}</strong>
+          </div>
+          <div class="detail-list-row"><span>自动续费</span><strong>${s.autoRenew ? '已开启' : '未开启（到期前提醒）'}</strong></div>
+          <div class="detail-list-row"><span>数据来源</span><strong>${s.source}</strong></div>
+          <div class="detail-list-row">
+            <span>本机钥匙串自动填充</span>
+            <strong>${s.savedCred ? `${s.savedCred} · 已保存` : '未保存凭证'}</strong>
+          </div>
+        </div>
+      </div>
+    `;
+
+    el.querySelector('[data-detail-renew]')?.addEventListener('click', () => renewSubscription(s.id));
+    el.querySelector('[data-detail-login]')?.addEventListener('click', () => openLoginModal(s));
+  }
+
+  /* ========================================================================
+     Actions: Category, Yearly Toggle, Renew & Undo Toast
+     ======================================================================== */
+  function setCategory(cat) {
+    if (state.category === cat) return;
+    const prevTotals = computeTotals(getFiltered());
+    state.prevTotals = prevTotals;
+    state.category = cat;
+    state.listGen++;
+    renderAll({ animateList: true, animateDetail: false });
+  }
+
+  function toggleYearly() {
+    state.prevTotals = computeTotals(getFiltered());
+    state.yearly = !state.yearly;
+    renderAll({ animateList: false, animateDetail: false });
+  }
+
+  let toastTimer = null;
+  function showToast(msg, canUndo = true) {
+    const toast = document.getElementById('toast');
+    document.getElementById('toast-msg').textContent = msg;
+    document.getElementById('toast-undo').style.display = canUndo ? 'inline-block' : 'none';
+    toast.classList.add('show');
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => toast.classList.remove('show'), 3600);
+  }
+
+  function renewSubscription(id) {
+    const s = subscriptions.find(x => x.id === id);
+    if (!s) return;
+    state.lastRenewUndo = { id: s.id, prevDays: s.daysLeft, prevDue: s.dueText };
+    s.daysLeft += 30;
+    s.dueText = '1月19日';
+    renderAll({ animateList: false, animateDetail: true });
+    showToast(`已为 ${s.name} 续费一期（更新至 ${s.dueText}）`, true);
+  }
+
+  document.getElementById('toast-undo').addEventListener('click', () => {
+    if (!state.lastRenewUndo) return;
+    const { id, prevDays, prevDue } = state.lastRenewUndo;
+    const s = subscriptions.find(x => x.id === id);
+    if (s) {
+      s.daysLeft = prevDays;
+      s.dueText = prevDue;
+      state.lastRenewUndo = null;
+      renderAll({ animateList: false, animateDetail: true });
+    }
+    document.getElementById('toast').classList.remove('show');
+  });
+
+  /* ========================================================================
+     Main Render Orchestrator
+     ======================================================================== */
+  function renderAll({ animateList = false, animateDetail = false } = {}) {
+    const filtered = getFiltered();
+    const totals = computeTotals(filtered);
+
+    // Update sidebar counts & active state
+    document.querySelector('[data-count="all"]').textContent = subscriptions.length;
+    document.querySelector('[data-count="urgent"]').textContent = subscriptions.filter(s => s.daysLeft <= 3).length;
+    ['ai', 'video', 'music', 'vpn'].forEach(c => {
+      document.querySelector(`[data-count="${c}"]`).textContent = subscriptions.filter(s => s.cat === c).length;
+    });
+    document.querySelectorAll('[data-side-cat]').forEach(btn => {
+      btn.classList.toggle('active', btn.dataset.sideCat === state.category);
+    });
+    document.getElementById('mac-pane-title').textContent =
+      state.category === 'all' ? '全部订阅' : catLabel(state.category);
+
+    renderHero('mac-hero', filtered, totals, state.prevTotals);
+    renderHero('ios-hero', filtered, totals, state.prevTotals);
+    renderCategoryRail('mac-cat-rail');
+    renderCategoryRail('ios-cat-rail');
+    renderList('mac-list', filtered, true, animateList);
+    renderList('ios-list', filtered, false, animateList);
+    renderMacDetail(animateDetail);
+
+    state.prevTotals = totals;
+  }
+
+  /* ========================================================================
+     Add Subscription Modal (Step 1 Platform + 4 Categories -> Step 2 Form)
+     ======================================================================== */
+  const addModal = document.getElementById('add-modal');
+  const addBody = document.getElementById('add-modal-body');
+  const addBackBtn = document.getElementById('add-back-btn');
+  const addTitle = document.getElementById('add-modal-title');
+
+  function openAddModal() {
+    state.addStep = 1;
+    state.addCat = state.category !== 'all' && state.category !== 'urgent' ? state.category : 'all';
+    state.addSearch = '';
+    state.addPicked = null;
+    renderAddStep('none');
+    addModal.classList.add('open');
+  }
+
+  function closeAddModal() {
+    addModal.classList.remove('open');
+  }
+
+  function renderAddStep(dir) {
+    const animClass = dir === 'right' ? 'step-enter-right' : (dir === 'left' ? 'step-enter-left' : '');
+    if (state.addStep === 1) {
+      addBackBtn.style.display = 'none';
+      addTitle.textContent = '添加订阅 · 选择平台';
+      const q = state.addSearch.trim().toLowerCase();
+      const filteredPresets = PRESETS.filter(p => {
+        if (state.addCat !== 'all' && p.cat !== state.addCat) return false;
+        if (q && !p.name.toLowerCase().includes(q)) return false;
+        return true;
+      });
+
+      addBody.innerHTML = `
+        <div class="${animClass}">
+          <div class="search-box" style="height:34px;margin-bottom:12px">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="color:var(--t3)"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+            <input type="text" id="add-search-input" value="${state.addSearch}" placeholder="搜索平台（如 ChatGPT、Netflix、Clash 节点）">
+          </div>
+          <div class="seg-rail cat-rail" id="add-cat-rail" style="margin-bottom:6px">
+            <div class="seg-thumb"></div>
+            ${CATEGORIES.map(c => `
+              <button class="seg-btn ${c.id === state.addCat ? 'active' : ''}" data-add-cat="${c.id}">${c.label}</button>
+            `).join('')}
+          </div>
+          <div class="platform-grid">
+            ${filteredPresets.map((p, i) => `
+              <button class="plat-tile tactile stagger-item" style="--stagger-idx:${Math.min(i, 7)}" data-pick-plat="${p.id}">
+                <div class="avatar sm" style="width:30px;height:30px;font-size:12px">${p.mono}</div>
+                <div style="min-width:0">
+                  <div class="plat-tile-name">${p.name}</div>
+                  <div class="plat-tile-sub">${p.auto ? '可自动读取' : '手动记录'}</div>
+                </div>
+              </button>
+            `).join('')}
+          </div>
+        </div>
+      `;
+
+      const rail = document.getElementById('add-cat-rail');
+      requestAnimationFrame(() => syncThumb(rail));
+      rail.querySelectorAll('[data-add-cat]').forEach(btn => {
+        btn.addEventListener('click', () => {
+          state.addCat = btn.dataset.addCat;
+          renderAddStep('none');
+        });
+      });
+
+      const input = document.getElementById('add-search-input');
+      input.addEventListener('input', (e) => {
+        state.addSearch = e.target.value;
+        renderAddStep('none');
+        const nextInput = document.getElementById('add-search-input');
+        nextInput?.focus();
+        nextInput?.setSelectionRange(state.addSearch.length, state.addSearch.length);
+      });
+
+      addBody.querySelectorAll('[data-pick-plat]').forEach(btn => {
+        btn.addEventListener('click', () => {
+          state.addPicked = PRESETS.find(x => x.id === btn.dataset.pickPlat);
+          state.addStep = 2;
+          renderAddStep('right');
+        });
+      });
+    } else {
+      const p = state.addPicked;
+      addBackBtn.style.display = 'inline-flex';
+      addTitle.textContent = `添加 ${p.name}`;
+      const isVpn = p.cat === 'vpn';
+
+      addBody.innerHTML = `
+        <div class="${animClass}">
+          <div style="display:flex;align-items:center;justify-content:space-between;padding:12px 14px;border-radius:12px;background:var(--surface);border:1px solid var(--hairline)">
+            <div style="display:flex;align-items:center;gap:10px">
+              <div class="avatar">${p.mono}</div>
+              <div>
+                <div style="font-size:13.5px;font-weight:500">${p.name}</div>
+                <div style="font-size:11.5px;color:var(--t3)">${catLabel(p.cat)} · ${p.domain}</div>
+              </div>
+            </div>
+            ${p.auto ? `<button class="mini-btn tactile" id="step2-auto-read">🔑 登录自动读取</button>` : ''}
+          </div>
+
+          <div class="form-grid">
+            <div class="field">
+              <label>账号备注</label>
+              <input id="f-acct" value="主号">
+            </div>
+            <div class="field">
+              <label>套餐名称</label>
+              <input id="f-plan" value="${isVpn ? 'Pro 300G' : 'Pro'}">
+            </div>
+            <div class="field">
+              <label>价格</label>
+              <input id="f-price" type="number" step="0.01" value="${isVpn ? '32.00' : '20.00'}">
+            </div>
+            <div class="field">
+              <label>币种</label>
+              <select id="f-cur">
+                <option value="CNY" ${isVpn ? 'selected' : ''}>CNY (¥)</option>
+                <option value="USD" ${!isVpn ? 'selected' : ''}>USD ($)</option>
+              </select>
+            </div>
+            ${isVpn ? `
+              <div class="field">
+                <label>剩余流量 GB（可选）</label>
+                <input id="f-rem" type="number" value="240">
+              </div>
+              <div class="field">
+                <label>总流量 GB（可选）</label>
+                <input id="f-tot" type="number" value="300">
+              </div>
+            ` : ''}
+          </div>
+
+          <div style="display:flex;justify-content:flex-end;gap:8px;margin-top:18px">
+            <button class="mini-btn tactile" id="step2-cancel">取消</button>
+            <button class="mini-btn solid tactile" id="step2-save">保存订阅</button>
+          </div>
+        </div>
+      `;
+
+      document.getElementById('step2-cancel').addEventListener('click', closeAddModal);
+      document.getElementById('step2-auto-read')?.addEventListener('click', () => {
+        closeAddModal();
+        openLoginModal({ name: p.name, domain: p.domain, savedCred: 'aim@workspace.dev' });
+      });
+      document.getElementById('step2-save').addEventListener('click', () => {
+        const newSub = {
+          id: 'sub-' + Date.now(),
+          name: p.name,
+          mono: p.mono,
+          account: document.getElementById('f-acct').value.trim() || '默认',
+          cat: p.cat,
+          plan: document.getElementById('f-plan').value.trim() || '标准版',
+          cycle: '按月',
+          monthlyFactor: 1,
+          currency: document.getElementById('f-cur').value,
+          price: parseFloat(document.getElementById('f-price').value) || 0,
+          daysLeft: 30,
+          dueText: '1月16日',
+          source: '手动记录',
+          savedCred: null,
+          domain: p.domain,
+          autoRenew: true
+        };
+        if (isVpn) {
+          const tot = parseFloat(document.getElementById('f-tot')?.value);
+          const rem = parseFloat(document.getElementById('f-rem')?.value);
+          if (tot > 0) {
+            newSub.trafficTotalGb = tot;
+            newSub.trafficRemainGb = isNaN(rem) ? tot : Math.min(tot, Math.max(0, rem));
+            newSub.resetDay = '每月 16 日';
+          }
+        }
+        state.prevTotals = computeTotals(getFiltered());
+        subscriptions.unshift(newSub);
+        state.selectedId = newSub.id;
+        closeAddModal();
+        renderAll({ animateList: true, animateDetail: true });
+        showToast(`已添加 ${newSub.name} 订阅`, false);
+      });
+    }
+  }
+
+  addBackBtn.addEventListener('click', () => {
+    state.addStep = 1;
+    renderAddStep('left');
+  });
+  document.getElementById('add-close-btn').addEventListener('click', closeAddModal);
+  addModal.addEventListener('click', (e) => { if (e.target === addModal) closeAddModal(); });
+
+  /* ========================================================================
+     Password Autofill Glass Bar Demo Modal
+     ======================================================================== */
+  const loginModal = document.getElementById('login-modal');
+  const afBar = document.getElementById('autofill-bar');
+  const afEmail = document.getElementById('af-email');
+  const afPass = document.getElementById('af-pass');
+  const afActionBtn = document.getElementById('af-action-btn');
+
+  function updateAutofillBarCopy() {
+    const title = document.getElementById('af-bar-title');
+    const sub = document.getElementById('af-bar-sub');
+    const modeBtn = document.getElementById('login-mode-toggle');
+    if (state.autofillSaveMode) {
+      title.textContent = '保存账号密码到本机钥匙串？';
+      sub.textContent = '下次打开将自动弹出快捷填充，绝不上传云端';
+      afActionBtn.textContent = '保存凭证';
+      modeBtn.textContent = '切回填充态';
+    } else {
+      title.textContent = '使用已保存的账号自动填充';
+      sub.textContent = 'aim@workspace.dev · ••••••••••';
+      afActionBtn.textContent = '一键填充';
+      modeBtn.textContent = '切换保存态';
+    }
+  }
+
+  function openLoginModal(sub) {
+    const name = sub?.name || 'ChatGPT';
+    const domain = sub?.domain || 'auth.openai.com';
+    document.getElementById('login-card-title').textContent = `登录 ${name}`;
+    document.getElementById('login-domain-text').textContent = domain;
+    afEmail.value = '';
+    afPass.value = '';
+    afEmail.classList.remove('shimmer');
+    afPass.classList.remove('shimmer');
+    state.autofillSaveMode = false;
+    updateAutofillBarCopy();
+    afBar.classList.remove('visible');
+    loginModal.classList.add('open');
+    setTimeout(() => afBar.classList.add('visible'), 220);
+  }
+
+  function closeLoginModal() {
+    afBar.classList.remove('visible');
+    loginModal.classList.remove('open');
+  }
+
+  afActionBtn.addEventListener('click', () => {
+    if (state.autofillSaveMode) {
+      afActionBtn.textContent = '✓ 已安全保存';
+      setTimeout(() => {
+        afBar.classList.remove('visible');
+        showToast('已加密保存到本机钥匙串', false);
+      }, 360);
+    } else {
+      afEmail.value = 'aim@workspace.dev';
+      afPass.value = '••••••••••••';
+      afEmail.classList.add('shimmer');
+      afPass.classList.add('shimmer');
+      afActionBtn.textContent = '✓ 已填充';
+      setTimeout(() => {
+        afBar.classList.remove('visible');
+        setTimeout(() => {
+          afEmail.classList.remove('shimmer');
+          afPass.classList.remove('shimmer');
+        }, 420);
+      }, 420);
+    }
+  });
+
+  document.getElementById('af-dismiss-btn').addEventListener('click', () => afBar.classList.remove('visible'));
+  document.getElementById('login-close-btn').addEventListener('click', closeLoginModal);
+  document.getElementById('login-mode-toggle').addEventListener('click', () => {
+    afBar.classList.remove('visible');
+    setTimeout(() => {
+      state.autofillSaveMode = !state.autofillSaveMode;
+      updateAutofillBarCopy();
+      afBar.classList.add('visible');
+    }, 180);
+  });
+  loginModal.addEventListener('click', (e) => { if (e.target === loginModal) closeLoginModal(); });
+
+  /* ========================================================================
+     Studio Bar & Global Bindings
+     ======================================================================== */
+  const viewRail = document.getElementById('view-rail');
+  viewRail.querySelectorAll('.seg-btn').forEach(btn => {
+    btn.addEventListener('click', () => {
+      viewRail.querySelectorAll('.seg-btn').forEach(b => b.classList.remove('active'));
+      btn.classList.add('active');
+      document.documentElement.dataset.view = btn.dataset.val;
+      syncThumb(viewRail);
+      requestAnimationFrame(() => {
+        syncThumb(document.getElementById('mac-cat-rail'));
+        syncThumb(document.getElementById('ios-cat-rail'));
+        document.querySelectorAll('[data-period-rail]').forEach(syncThumb);
+      });
+    });
+  });
+
+  const themeBtn = document.getElementById('btn-theme');
+  themeBtn.addEventListener('click', () => {
+    const dark = document.documentElement.dataset.theme === 'dark';
+    document.documentElement.dataset.theme = dark ? 'light' : 'dark';
+    themeBtn.textContent = dark ? '☾ 恢复深色默认' : '☀ 切换浅色';
+  });
+
+  const slowBtn = document.getElementById('btn-slow');
+  slowBtn.addEventListener('click', () => {
+    const on = document.documentElement.dataset.slow === 'true';
+    document.documentElement.dataset.slow = on ? 'false' : 'true';
+    slowBtn.classList.toggle('active', !on);
+    slowBtn.textContent = !on ? '◎ 慢放中 0.4×' : '◎ 0.4× 慢放';
+  });
+
+  document.getElementById('btn-autofill-demo').addEventListener('click', () => openLoginModal());
+  document.getElementById('mac-autofill-side').addEventListener('click', () => openLoginModal());
+  document.getElementById('ios-autofill-btn').addEventListener('click', () => openLoginModal());
+  document.getElementById('btn-open-add').addEventListener('click', openAddModal);
+  document.querySelectorAll('[data-open-add]').forEach(b => b.addEventListener('click', openAddModal));
+
+  document.querySelectorAll('[data-side-cat]').forEach(btn => {
+    btn.addEventListener('click', () => setCategory(btn.dataset.sideCat));
+  });
+
+  document.getElementById('mac-search').addEventListener('input', (e) => {
+    state.search = e.target.value;
+    renderAll({ animateList: false });
+  });
+
+  window.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape') {
+      closeAddModal();
+      closeLoginModal();
+    }
+  });
+
+  window.addEventListener('resize', () => {
+    syncThumb(viewRail);
+    syncThumb(document.getElementById('mac-cat-rail'));
+    syncThumb(document.getElementById('ios-cat-rail'));
+    document.querySelectorAll('[data-period-rail]').forEach(syncThumb);
+  });
+
+  // Initial Mount
+  renderAll({ animateList: true, animateDetail: true });
+  requestAnimationFrame(() => syncThumb(viewRail));
+})();
+</script>
+</body>
+</html>
