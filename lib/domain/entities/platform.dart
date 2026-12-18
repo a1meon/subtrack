@@ -1,6 +1,8 @@
 import 'package:freezed_annotation/freezed_annotation.dart';
 
+import 'plan_preset.dart';
 import 'platform_category.dart';
+import 'read_channel.dart';
 
 part 'platform.freezed.dart';
 
@@ -31,7 +33,14 @@ abstract class Platform with _$Platform {
     String? homepageUrl,
     @Default(PlatformCategory.other) PlatformCategory category,
 
-    /// Whether a reader rule exists for this platform.
+    /// Optional V2 read channel type enum (`sub_url`, `tpl_v2board`,
+    /// `tpl_sspanel`, `api_key`). NEVER stores URLs, API keys, or secrets.
+    ReadChannel? readChannel,
+
+    /// Built-in / OTA catalog plan presets (never synced to `custom_platforms`).
+    @Default(<PlanPreset>[]) List<PlanPreset> planPresets,
+
+    /// Whether an L2 WebView reader rule exists for this platform.
     @Default(false) bool supportsWebReader,
 
     /// User-created platform.

@@ -15,7 +15,11 @@ T _$identity<T>(T value) => value;
 /// @nodoc
 mixin _$SubscriptionSnapshot {
 
- String? get planName; LocalDate? get nextDueDate; bool? get autoRenew; int? get priceMinor; String? get currency;
+ String? get planName; LocalDate? get nextDueDate; bool? get autoRenew; int? get priceMinor; String? get currency;/// Optional originating [DataSource] (`webReader`, `subUrl`, `apiKey`).
+/// Defaults to [DataSource.webReader] when applied if null.
+ DataSource? get source;/// V2: true for permanent traffic packs (`expire=0`) or prepaid balances.
+ bool? get noExpiry;/// V2: quota 4-tuple extracted by VPN / V2Board / API balance readers.
+ QuotaUnit? get quotaUnit; int? get quotaUsed; int? get quotaTotal; String? get quotaCurrency;
 /// Create a copy of SubscriptionSnapshot
 /// with the given fields replaced by the non-null parameter values.
 @JsonKey(includeFromJson: false, includeToJson: false)
@@ -27,20 +31,20 @@ $SubscriptionSnapshotCopyWith<SubscriptionSnapshot> get copyWith => _$Subscripti
 @override
 bool operator ==(Object other) {
   final _this = this as SubscriptionSnapshot;
-  return identical(this, other) || (other.runtimeType == runtimeType&&other is SubscriptionSnapshot&&(identical(other.planName, _this.planName) || other.planName == _this.planName)&&(identical(other.nextDueDate, _this.nextDueDate) || other.nextDueDate == _this.nextDueDate)&&(identical(other.autoRenew, _this.autoRenew) || other.autoRenew == _this.autoRenew)&&(identical(other.priceMinor, _this.priceMinor) || other.priceMinor == _this.priceMinor)&&(identical(other.currency, _this.currency) || other.currency == _this.currency));
+  return identical(this, other) || (other.runtimeType == runtimeType&&other is SubscriptionSnapshot&&(identical(other.planName, _this.planName) || other.planName == _this.planName)&&(identical(other.nextDueDate, _this.nextDueDate) || other.nextDueDate == _this.nextDueDate)&&(identical(other.autoRenew, _this.autoRenew) || other.autoRenew == _this.autoRenew)&&(identical(other.priceMinor, _this.priceMinor) || other.priceMinor == _this.priceMinor)&&(identical(other.currency, _this.currency) || other.currency == _this.currency)&&(identical(other.source, _this.source) || other.source == _this.source)&&(identical(other.noExpiry, _this.noExpiry) || other.noExpiry == _this.noExpiry)&&(identical(other.quotaUnit, _this.quotaUnit) || other.quotaUnit == _this.quotaUnit)&&(identical(other.quotaUsed, _this.quotaUsed) || other.quotaUsed == _this.quotaUsed)&&(identical(other.quotaTotal, _this.quotaTotal) || other.quotaTotal == _this.quotaTotal)&&(identical(other.quotaCurrency, _this.quotaCurrency) || other.quotaCurrency == _this.quotaCurrency));
 }
 
 
 @override
 int get hashCode {
   final _this = this as SubscriptionSnapshot;
-  return Object.hash(runtimeType,_this.planName,_this.nextDueDate,_this.autoRenew,_this.priceMinor,_this.currency);
+  return Object.hash(runtimeType,_this.planName,_this.nextDueDate,_this.autoRenew,_this.priceMinor,_this.currency,_this.source,_this.noExpiry,_this.quotaUnit,_this.quotaUsed,_this.quotaTotal,_this.quotaCurrency);
 }
 
 @override
 String toString() {
   final _this = this as SubscriptionSnapshot;
-  return 'SubscriptionSnapshot(planName: ${_this.planName}, nextDueDate: ${_this.nextDueDate}, autoRenew: ${_this.autoRenew}, priceMinor: ${_this.priceMinor}, currency: ${_this.currency})';
+  return 'SubscriptionSnapshot(planName: ${_this.planName}, nextDueDate: ${_this.nextDueDate}, autoRenew: ${_this.autoRenew}, priceMinor: ${_this.priceMinor}, currency: ${_this.currency}, source: ${_this.source}, noExpiry: ${_this.noExpiry}, quotaUnit: ${_this.quotaUnit}, quotaUsed: ${_this.quotaUsed}, quotaTotal: ${_this.quotaTotal}, quotaCurrency: ${_this.quotaCurrency})';
 }
 
 
@@ -51,7 +55,7 @@ abstract mixin class $SubscriptionSnapshotCopyWith<$Res>  {
   factory $SubscriptionSnapshotCopyWith(SubscriptionSnapshot value, $Res Function(SubscriptionSnapshot) _then) = _$SubscriptionSnapshotCopyWithImpl;
 @useResult
 $Res call({
- String? planName, LocalDate? nextDueDate, bool? autoRenew, int? priceMinor, String? currency
+ String? planName, LocalDate? nextDueDate, bool? autoRenew, int? priceMinor, String? currency, DataSource? source, bool? noExpiry, QuotaUnit? quotaUnit, int? quotaUsed, int? quotaTotal, String? quotaCurrency
 });
 
 
@@ -68,13 +72,19 @@ class _$SubscriptionSnapshotCopyWithImpl<$Res>
 
 /// Create a copy of SubscriptionSnapshot
 /// with the given fields replaced by the non-null parameter values.
-@pragma('vm:prefer-inline') @override $Res call({Object? planName = freezed,Object? nextDueDate = freezed,Object? autoRenew = freezed,Object? priceMinor = freezed,Object? currency = freezed,}) {
+@pragma('vm:prefer-inline') @override $Res call({Object? planName = freezed,Object? nextDueDate = freezed,Object? autoRenew = freezed,Object? priceMinor = freezed,Object? currency = freezed,Object? source = freezed,Object? noExpiry = freezed,Object? quotaUnit = freezed,Object? quotaUsed = freezed,Object? quotaTotal = freezed,Object? quotaCurrency = freezed,}) {
   return _then(SubscriptionSnapshot(
 planName: freezed == planName ? _self.planName : planName // ignore: cast_nullable_to_non_nullable
 as String?,nextDueDate: freezed == nextDueDate ? _self.nextDueDate : nextDueDate // ignore: cast_nullable_to_non_nullable
 as LocalDate?,autoRenew: freezed == autoRenew ? _self.autoRenew : autoRenew // ignore: cast_nullable_to_non_nullable
 as bool?,priceMinor: freezed == priceMinor ? _self.priceMinor : priceMinor // ignore: cast_nullable_to_non_nullable
 as int?,currency: freezed == currency ? _self.currency : currency // ignore: cast_nullable_to_non_nullable
+as String?,source: freezed == source ? _self.source : source // ignore: cast_nullable_to_non_nullable
+as DataSource?,noExpiry: freezed == noExpiry ? _self.noExpiry : noExpiry // ignore: cast_nullable_to_non_nullable
+as bool?,quotaUnit: freezed == quotaUnit ? _self.quotaUnit : quotaUnit // ignore: cast_nullable_to_non_nullable
+as QuotaUnit?,quotaUsed: freezed == quotaUsed ? _self.quotaUsed : quotaUsed // ignore: cast_nullable_to_non_nullable
+as int?,quotaTotal: freezed == quotaTotal ? _self.quotaTotal : quotaTotal // ignore: cast_nullable_to_non_nullable
+as int?,quotaCurrency: freezed == quotaCurrency ? _self.quotaCurrency : quotaCurrency // ignore: cast_nullable_to_non_nullable
 as String?,
   ));
 }
@@ -160,10 +170,10 @@ return $default(_that);case _:
 /// }
 /// ```
 
-@optionalTypeArgs TResult maybeWhen<TResult extends Object?>(TResult Function( String? planName,  LocalDate? nextDueDate,  bool? autoRenew,  int? priceMinor,  String? currency)?  $default,{required TResult orElse(),}) {final _that = this;
+@optionalTypeArgs TResult maybeWhen<TResult extends Object?>(TResult Function( String? planName,  LocalDate? nextDueDate,  bool? autoRenew,  int? priceMinor,  String? currency,  DataSource? source,  bool? noExpiry,  QuotaUnit? quotaUnit,  int? quotaUsed,  int? quotaTotal,  String? quotaCurrency)?  $default,{required TResult orElse(),}) {final _that = this;
 switch (_that) {
 case _SubscriptionSnapshot() when $default != null:
-return $default(_that.planName,_that.nextDueDate,_that.autoRenew,_that.priceMinor,_that.currency);case _:
+return $default(_that.planName,_that.nextDueDate,_that.autoRenew,_that.priceMinor,_that.currency,_that.source,_that.noExpiry,_that.quotaUnit,_that.quotaUsed,_that.quotaTotal,_that.quotaCurrency);case _:
   return orElse();
 
 }
@@ -181,10 +191,10 @@ return $default(_that.planName,_that.nextDueDate,_that.autoRenew,_that.priceMino
 /// }
 /// ```
 
-@optionalTypeArgs TResult when<TResult extends Object?>(TResult Function( String? planName,  LocalDate? nextDueDate,  bool? autoRenew,  int? priceMinor,  String? currency)  $default,) {final _that = this;
+@optionalTypeArgs TResult when<TResult extends Object?>(TResult Function( String? planName,  LocalDate? nextDueDate,  bool? autoRenew,  int? priceMinor,  String? currency,  DataSource? source,  bool? noExpiry,  QuotaUnit? quotaUnit,  int? quotaUsed,  int? quotaTotal,  String? quotaCurrency)  $default,) {final _that = this;
 switch (_that) {
 case _SubscriptionSnapshot():
-return $default(_that.planName,_that.nextDueDate,_that.autoRenew,_that.priceMinor,_that.currency);case _:
+return $default(_that.planName,_that.nextDueDate,_that.autoRenew,_that.priceMinor,_that.currency,_that.source,_that.noExpiry,_that.quotaUnit,_that.quotaUsed,_that.quotaTotal,_that.quotaCurrency);case _:
   throw StateError('Unexpected subclass');
 
 }
@@ -201,10 +211,10 @@ return $default(_that.planName,_that.nextDueDate,_that.autoRenew,_that.priceMino
 /// }
 /// ```
 
-@optionalTypeArgs TResult? whenOrNull<TResult extends Object?>(TResult? Function( String? planName,  LocalDate? nextDueDate,  bool? autoRenew,  int? priceMinor,  String? currency)?  $default,) {final _that = this;
+@optionalTypeArgs TResult? whenOrNull<TResult extends Object?>(TResult? Function( String? planName,  LocalDate? nextDueDate,  bool? autoRenew,  int? priceMinor,  String? currency,  DataSource? source,  bool? noExpiry,  QuotaUnit? quotaUnit,  int? quotaUsed,  int? quotaTotal,  String? quotaCurrency)?  $default,) {final _that = this;
 switch (_that) {
 case _SubscriptionSnapshot() when $default != null:
-return $default(_that.planName,_that.nextDueDate,_that.autoRenew,_that.priceMinor,_that.currency);case _:
+return $default(_that.planName,_that.nextDueDate,_that.autoRenew,_that.priceMinor,_that.currency,_that.source,_that.noExpiry,_that.quotaUnit,_that.quotaUsed,_that.quotaTotal,_that.quotaCurrency);case _:
   return null;
 
 }
@@ -216,7 +226,7 @@ return $default(_that.planName,_that.nextDueDate,_that.autoRenew,_that.priceMino
 
 
 class _SubscriptionSnapshot implements SubscriptionSnapshot {
-  const _SubscriptionSnapshot({this.planName, this.nextDueDate, this.autoRenew, this.priceMinor, this.currency});
+  const _SubscriptionSnapshot({this.planName, this.nextDueDate, this.autoRenew, this.priceMinor, this.currency, this.source, this.noExpiry, this.quotaUnit, this.quotaUsed, this.quotaTotal, this.quotaCurrency});
   
 
 @override final  String? planName;
@@ -224,6 +234,16 @@ class _SubscriptionSnapshot implements SubscriptionSnapshot {
 @override final  bool? autoRenew;
 @override final  int? priceMinor;
 @override final  String? currency;
+/// Optional originating [DataSource] (`webReader`, `subUrl`, `apiKey`).
+/// Defaults to [DataSource.webReader] when applied if null.
+@override final  DataSource? source;
+/// V2: true for permanent traffic packs (`expire=0`) or prepaid balances.
+@override final  bool? noExpiry;
+/// V2: quota 4-tuple extracted by VPN / V2Board / API balance readers.
+@override final  QuotaUnit? quotaUnit;
+@override final  int? quotaUsed;
+@override final  int? quotaTotal;
+@override final  String? quotaCurrency;
 
 /// Create a copy of SubscriptionSnapshot
 /// with the given fields replaced by the non-null parameter values.
@@ -235,18 +255,18 @@ _$SubscriptionSnapshotCopyWith<_SubscriptionSnapshot> get copyWith => __$Subscri
 
 @override
 bool operator ==(Object other) {
-    return identical(this, other) || (other.runtimeType == runtimeType&&other is _SubscriptionSnapshot&&(identical(other.planName, planName) || other.planName == planName)&&(identical(other.nextDueDate, nextDueDate) || other.nextDueDate == nextDueDate)&&(identical(other.autoRenew, autoRenew) || other.autoRenew == autoRenew)&&(identical(other.priceMinor, priceMinor) || other.priceMinor == priceMinor)&&(identical(other.currency, currency) || other.currency == currency));
+    return identical(this, other) || (other.runtimeType == runtimeType&&other is _SubscriptionSnapshot&&(identical(other.planName, planName) || other.planName == planName)&&(identical(other.nextDueDate, nextDueDate) || other.nextDueDate == nextDueDate)&&(identical(other.autoRenew, autoRenew) || other.autoRenew == autoRenew)&&(identical(other.priceMinor, priceMinor) || other.priceMinor == priceMinor)&&(identical(other.currency, currency) || other.currency == currency)&&(identical(other.source, source) || other.source == source)&&(identical(other.noExpiry, noExpiry) || other.noExpiry == noExpiry)&&(identical(other.quotaUnit, quotaUnit) || other.quotaUnit == quotaUnit)&&(identical(other.quotaUsed, quotaUsed) || other.quotaUsed == quotaUsed)&&(identical(other.quotaTotal, quotaTotal) || other.quotaTotal == quotaTotal)&&(identical(other.quotaCurrency, quotaCurrency) || other.quotaCurrency == quotaCurrency));
 }
 
 
 @override
 int get hashCode {
-    return Object.hash(runtimeType,planName,nextDueDate,autoRenew,priceMinor,currency);
+    return Object.hash(runtimeType,planName,nextDueDate,autoRenew,priceMinor,currency,source,noExpiry,quotaUnit,quotaUsed,quotaTotal,quotaCurrency);
 }
 
 @override
 String toString() {
-    return 'SubscriptionSnapshot(planName: $planName, nextDueDate: $nextDueDate, autoRenew: $autoRenew, priceMinor: $priceMinor, currency: $currency)';
+    return 'SubscriptionSnapshot(planName: $planName, nextDueDate: $nextDueDate, autoRenew: $autoRenew, priceMinor: $priceMinor, currency: $currency, source: $source, noExpiry: $noExpiry, quotaUnit: $quotaUnit, quotaUsed: $quotaUsed, quotaTotal: $quotaTotal, quotaCurrency: $quotaCurrency)';
 }
 
 
@@ -257,7 +277,7 @@ abstract mixin class _$SubscriptionSnapshotCopyWith<$Res> implements $Subscripti
   factory _$SubscriptionSnapshotCopyWith(_SubscriptionSnapshot value, $Res Function(_SubscriptionSnapshot) _then) = __$SubscriptionSnapshotCopyWithImpl;
 @override @useResult
 $Res call({
- String? planName, LocalDate? nextDueDate, bool? autoRenew, int? priceMinor, String? currency
+ String? planName, LocalDate? nextDueDate, bool? autoRenew, int? priceMinor, String? currency, DataSource? source, bool? noExpiry, QuotaUnit? quotaUnit, int? quotaUsed, int? quotaTotal, String? quotaCurrency
 });
 
 
@@ -274,13 +294,19 @@ class __$SubscriptionSnapshotCopyWithImpl<$Res>
 
 /// Create a copy of SubscriptionSnapshot
 /// with the given fields replaced by the non-null parameter values.
-@override @pragma('vm:prefer-inline') $Res call({Object? planName = freezed,Object? nextDueDate = freezed,Object? autoRenew = freezed,Object? priceMinor = freezed,Object? currency = freezed,}) {
+@override @pragma('vm:prefer-inline') $Res call({Object? planName = freezed,Object? nextDueDate = freezed,Object? autoRenew = freezed,Object? priceMinor = freezed,Object? currency = freezed,Object? source = freezed,Object? noExpiry = freezed,Object? quotaUnit = freezed,Object? quotaUsed = freezed,Object? quotaTotal = freezed,Object? quotaCurrency = freezed,}) {
   return _then(_SubscriptionSnapshot(
 planName: freezed == planName ? _self.planName : planName // ignore: cast_nullable_to_non_nullable
 as String?,nextDueDate: freezed == nextDueDate ? _self.nextDueDate : nextDueDate // ignore: cast_nullable_to_non_nullable
 as LocalDate?,autoRenew: freezed == autoRenew ? _self.autoRenew : autoRenew // ignore: cast_nullable_to_non_nullable
 as bool?,priceMinor: freezed == priceMinor ? _self.priceMinor : priceMinor // ignore: cast_nullable_to_non_nullable
 as int?,currency: freezed == currency ? _self.currency : currency // ignore: cast_nullable_to_non_nullable
+as String?,source: freezed == source ? _self.source : source // ignore: cast_nullable_to_non_nullable
+as DataSource?,noExpiry: freezed == noExpiry ? _self.noExpiry : noExpiry // ignore: cast_nullable_to_non_nullable
+as bool?,quotaUnit: freezed == quotaUnit ? _self.quotaUnit : quotaUnit // ignore: cast_nullable_to_non_nullable
+as QuotaUnit?,quotaUsed: freezed == quotaUsed ? _self.quotaUsed : quotaUsed // ignore: cast_nullable_to_non_nullable
+as int?,quotaTotal: freezed == quotaTotal ? _self.quotaTotal : quotaTotal // ignore: cast_nullable_to_non_nullable
+as int?,quotaCurrency: freezed == quotaCurrency ? _self.quotaCurrency : quotaCurrency // ignore: cast_nullable_to_non_nullable
 as String?,
   ));
 }

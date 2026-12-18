@@ -4,6 +4,8 @@ import 'package:drift/drift.dart';
 import 'package:uuid/uuid.dart';
 
 import '../../domain/entities/platform.dart';
+import '../../domain/entities/platform_category.dart';
+import '../../domain/entities/read_channel.dart';
 import '../../domain/services/clock.dart';
 import '../repositories/platform_repository.dart';
 import 'app_database.dart';
@@ -45,6 +47,8 @@ class DriftPlatformRepository implements PlatformRepository {
   Future<Platform> addCustom({
     required String name,
     String? homepageUrl,
+    PlatformCategory category = PlatformCategory.other,
+    ReadChannel? readChannel,
   }) async {
     final trimmed = name.trim();
     if (trimmed.isEmpty) {
@@ -59,6 +63,8 @@ class DriftPlatformRepository implements PlatformRepository {
             name: trimmed,
             monogram: Value(customPlatformMonogram(trimmed)),
             homepageUrl: Value(homepageUrl),
+            category: Value(category),
+            readChannel: Value(readChannel),
             localUpdatedAt: _clock.now().toUtc(),
           ),
         );

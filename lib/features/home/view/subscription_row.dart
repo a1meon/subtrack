@@ -266,6 +266,8 @@ class _SourceMark extends ConsumerWidget {
     final t = context.tokens;
     final (icon, tip) = switch (view.subscription.source) {
       DataSource.webReader => (Icons.link_rounded, 'App 内读取'),
+      DataSource.subUrl => (Icons.vpn_lock_rounded, '订阅链接直读'),
+      DataSource.apiKey => (Icons.key_rounded, 'API 余额直读'),
       DataSource.email => (Icons.mail_outline_rounded, '邮件解析'),
       DataSource.manual => (Icons.edit_outlined, '手动记录'),
     };

@@ -28,6 +28,16 @@ abstract final class LogRedactor {
     ),
     // Supabase API keys (publishable / secret prefix).
     (RegExp(r'\bsb_(?:publishable|secret)_[A-Za-z0-9_-]+'), (_) => mask),
+    // OpenAI / DeepSeek style sk- API keys.
+    (RegExp(r'\bsk-[A-Za-z0-9_-]{8,}'), (_) => mask),
+    // Private subscription URLs (strip path & query tokens while keeping host).
+    (
+      RegExp(
+        r'(https?://[^/\s?#]+)/(?:api/v1/client/)?(?:subscribe|sub|link)/[^\s?#]+(?:\?[^\s#]*)?',
+        caseSensitive: false,
+      ),
+      (m) => '${m[1]}/$mask',
+    ),
     // JWT-shaped strings.
     (
       RegExp(r'\beyJ[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+'),

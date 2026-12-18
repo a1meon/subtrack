@@ -2,6 +2,7 @@ import 'package:freezed_annotation/freezed_annotation.dart';
 
 import '../value_objects/billing_cycle.dart';
 import '../value_objects/local_date.dart';
+import 'quota_unit.dart';
 import 'subscription_status.dart';
 
 part 'subscription_draft.freezed.dart';
@@ -25,6 +26,13 @@ abstract class SubscriptionDraft with _$SubscriptionDraft {
     LocalDate? nextDueDate,
     @Default(true) bool autoRenew,
     @Default(SubscriptionStatus.active) SubscriptionStatus status,
+    @Default(false) bool isBundled,
+    String? bundledWith,
+    @Default(false) bool noExpiry,
+    QuotaUnit? quotaUnit,
+    int? quotaUsed,
+    int? quotaTotal,
+    String? quotaCurrency,
     List<int>? reminderOffsets,
     String? note,
     @Default(<String>{}) Set<String> editedFields,

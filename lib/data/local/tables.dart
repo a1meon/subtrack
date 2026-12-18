@@ -6,10 +6,14 @@ import '../../domain/entities/subscription_status.dart';
 import '../../domain/value_objects/cycle_unit.dart';
 import 'converters/int_list_converter.dart';
 import 'converters/local_date_converter.dart';
+import 'converters/platform_category_converter.dart';
+import 'converters/quota_unit_converter.dart';
+import 'converters/read_channel_converter.dart';
 import 'converters/string_set_converter.dart';
 
-// drift tables mirroring docs/architecture.md §4, plus local-only columns
-// (§3.1, §5). Synced tables share the same bookkeeping columns:
+// drift tables mirroring docs/architecture.md §4 (v1 + 0002 V2 schema), plus
+// local-only columns (§3.1, §5). Synced tables share the same bookkeeping
+// columns:
 //
 // - user_id: null while signed out, backfilled on first sign-in (§3.1).
 // - local_updated_at: last local change, set even when offline.
@@ -30,6 +34,16 @@ class CustomPlatforms extends Table {
   TextColumn get iconEmoji => text().nullable()();
   TextColumn get homepageUrl => text().nullable()();
 
+  /// V2 category enum (`ai_tools` | `video` | `music` | `vpn` | `other`).
+  TextColumn get category => text()
+      .map(const PlatformCategoryConverter())
+      .withDefault(const Constant('other'))();
+
+  /// V2 optional read channel type enum (`sub_url` | `tpl_v2board` |
+  /// `tpl_sspanel` | `api_key`). NEVER stores URLs, API keys, or secrets.
+  TextColumn get readChannel =>
+      text().map(const ReadChannelConverter()).nullable()();
+
   /// Local only, never synced (§3.1).
   TextColumn get localIconPath => text().nullable()();
 
@@ -41,6 +55,12 @@ class CustomPlatforms extends Table {
 
   @override
   Set<Column<Object>> get primaryKey => {id};
+
+  @override
+  List<String> get customConstraints => [
+    "CHECK (category IN ('ai_tools', 'video', 'music', 'vpn', 'other'))",
+    "CHECK (read_channel IS NULL OR read_channel IN ('sub_url', 'tpl_v2board', 'tpl_sspanel', 'api_key'))",
+  ];
 }
 
 /// `public.accounts` + local-only session columns.
@@ -72,7 +92,7 @@ class Accounts extends Table {
   Set<Column<Object>> get primaryKey => {id};
 }
 
-/// `public.subscriptions`.
+/// `public.subscriptions` (v1 + 0002 V2 columns).
 @DataClassName('SubscriptionRow')
 class Subscriptions extends Table {
   TextColumn get id => text()();
@@ -93,6 +113,24 @@ class Subscriptions extends Table {
   )();
   TextColumn get source =>
       textEnum<DataSource>().withDefault(Constant(DataSource.manual.name))();
+
+  /// V2: bundled/perk membership excluded from monthly spend totals (§3.2).
+  BoolColumn get isBundled => boolean().withDefault(const Constant(false))();
+
+  /// V2: optional parent bundle label (max 100 chars, e.g. "88VIP").
+  TextColumn get bundledWith => text().nullable().withLength(max: 100)();
+
+  /// V2: permanent / no-expiry plan (e.g. VPN expire=0 or prepaid balance).
+  BoolColumn get noExpiry => boolean().withDefault(const Constant(false))();
+
+  /// V2: integer quota 4-tuple (`bytes` | `balance_minor` | `credits`).
+  TextColumn get quotaUnit =>
+      text().map(const QuotaUnitConverter()).nullable()();
+  IntColumn get quotaUsed => integer().nullable()();
+  IntColumn get quotaTotal => integer().nullable()();
+  TextColumn get quotaCurrency =>
+      text().nullable().withLength(min: 3, max: 3)();
+
   TextColumn get manualFields => text()
       .map(const StringSetConverter())
       .withDefault(const Constant('[]'))();
@@ -116,10 +154,18 @@ class Subscriptions extends Table {
     'CHECK ((price_minor IS NULL) = (currency IS NULL))',
     'CHECK (price_minor IS NULL OR price_minor >= 0)',
     'CHECK (cycle_count BETWEEN 1 AND 120)',
+    "CHECK (source IN ('manual', 'webReader', 'subUrl', 'apiKey', 'email'))",
+    'CHECK (bundled_with IS NULL OR length(bundled_with) <= 100)',
+    "CHECK (quota_unit IS NULL OR quota_unit IN ('bytes', 'balance_minor', 'credits'))",
+    'CHECK (quota_used IS NULL OR quota_used >= 0)',
+    'CHECK (quota_total IS NULL OR quota_total >= 0)',
+    "CHECK ((coalesce(quota_unit, '') = 'balance_minor') = (quota_currency IS NOT NULL))",
+    'CHECK (quota_unit IS NOT NULL OR (quota_used IS NULL AND quota_total IS NULL))',
   ];
 }
 
-/// Device-level key/value settings, never synced (reminder settings, §8).
+/// Device-level key/value settings, never synced (appearance, reminder
+/// settings, rule cache, §3.1, §8, §13).
 @DataClassName('DeviceSettingRow')
 class DeviceSettings extends Table {
   TextColumn get key => text()();

@@ -23,8 +23,9 @@ AlertLevel alertLevelFor(
   LocalDate today, {
   AlertThresholds thresholds = const AlertThresholds(),
 }) {
-  final left = today.daysUntil(subscription.nextDueDate);
   if (subscription.status == SubscriptionStatus.paused) return AlertLevel.muted;
+  if (subscription.noExpiry) return AlertLevel.ok;
+  final left = today.daysUntil(subscription.nextDueDate);
   if (!subscription.autoRenew && left < -mutedAfterOverdueDays) {
     return AlertLevel.muted;
   }

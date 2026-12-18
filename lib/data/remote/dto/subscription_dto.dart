@@ -2,17 +2,20 @@ import 'package:drift/drift.dart';
 import 'package:flutter/foundation.dart';
 
 import '../../../domain/entities/data_source.dart';
+import '../../../domain/entities/quota_unit.dart';
+import '../../../domain/entities/subscription.dart';
 import '../../../domain/entities/subscription_status.dart';
 import '../../../domain/value_objects/cycle_unit.dart';
 import '../../../domain/value_objects/local_date.dart';
 import '../../local/app_database.dart';
 
-/// Whitelist DTO for `public.subscriptions` (docs/architecture.md §4, §5).
+/// Whitelist DTO for `public.subscriptions` (docs/architecture.md §4, §5,
+/// `0002` V2 migration).
 ///
 /// Converted directly from/to Drift [SubscriptionRow]. Per-subscription
-/// `reminder_offsets` syncs (Scheme A); device-level reminder settings and
-/// local-only bookkeeping columns (`local_updated_at`, `dirty`, `synced_at`)
-/// are never serialized.
+/// `reminder_offsets` syncs (Scheme A); device-level settings, L1 secrets,
+/// and local-only bookkeeping columns (`local_updated_at`, `dirty`,
+/// `synced_at`) are never serialized.
 @immutable
 class SubscriptionDto {
   const SubscriptionDto({
@@ -29,6 +32,13 @@ class SubscriptionDto {
     required this.autoRenew,
     required this.status,
     required this.source,
+    this.isBundled = false,
+    this.bundledWith,
+    this.noExpiry = false,
+    this.quotaUnit,
+    this.quotaUsed,
+    this.quotaTotal,
+    this.quotaCurrency,
     required this.manualFields,
     required this.reminderOffsets,
     this.note,
@@ -58,6 +68,13 @@ class SubscriptionDto {
       autoRenew: row.autoRenew,
       status: row.status,
       source: row.source,
+      isBundled: row.isBundled,
+      bundledWith: row.bundledWith,
+      noExpiry: row.noExpiry,
+      quotaUnit: row.quotaUnit,
+      quotaUsed: row.quotaUsed,
+      quotaTotal: row.quotaTotal,
+      quotaCurrency: row.quotaCurrency,
       manualFields: Set<String>.unmodifiable(row.manualFields),
       reminderOffsets: row.reminderOffsets == null
           ? null
@@ -76,6 +93,30 @@ class SubscriptionDto {
         'price_minor and currency must both be null or both be set',
       );
     }
+
+    final bundledWith = json['bundled_with'] as String?;
+    if (!Subscription.hasValidBundledWith(bundledWith)) {
+      throw const FormatException('bundled_with exceeds 100 characters');
+    }
+
+    final rawQuotaUnit = json['quota_unit'] as String?;
+    final quotaUnit = rawQuotaUnit == null
+        ? null
+        : QuotaUnit.fromWire(rawQuotaUnit);
+    final quotaUsed = (json['quota_used'] as num?)?.toInt();
+    final quotaTotal = (json['quota_total'] as num?)?.toInt();
+    final quotaCurrency = json['quota_currency'] as String?;
+    if (!Subscription.hasValidQuota(
+      quotaUnit,
+      quotaUsed,
+      quotaTotal,
+      quotaCurrency,
+    )) {
+      throw const FormatException(
+        'invalid quota 4-tuple (quota_unit, quota_used, quota_total, quota_currency)',
+      );
+    }
+
     final rawManual = json['manual_fields'] as List<Object?>? ?? const [];
     final rawOffsets = json['reminder_offsets'] as List<Object?>?;
     return SubscriptionDto(
@@ -92,6 +133,13 @@ class SubscriptionDto {
       autoRenew: json['auto_renew']! as bool,
       status: SubscriptionStatus.values.byName(json['status']! as String),
       source: DataSource.values.byName(json['source']! as String),
+      isBundled: json['is_bundled'] as bool? ?? false,
+      bundledWith: bundledWith,
+      noExpiry: json['no_expiry'] as bool? ?? false,
+      quotaUnit: quotaUnit,
+      quotaUsed: quotaUsed,
+      quotaTotal: quotaTotal,
+      quotaCurrency: quotaCurrency,
       manualFields: Set<String>.unmodifiable([
         for (final f in rawManual) f! as String,
       ]),
@@ -121,6 +169,13 @@ class SubscriptionDto {
   final bool autoRenew;
   final SubscriptionStatus status;
   final DataSource source;
+  final bool isBundled;
+  final String? bundledWith;
+  final bool noExpiry;
+  final QuotaUnit? quotaUnit;
+  final int? quotaUsed;
+  final int? quotaTotal;
+  final String? quotaCurrency;
   final Set<String> manualFields;
   final List<int>? reminderOffsets;
   final String? note;
@@ -132,7 +187,7 @@ class SubscriptionDto {
   /// Explicit whitelist payload for `public.subscriptions` upsert.
   ///
   /// Never includes `local_updated_at`, `server_updated_at`, `dirty`,
-  /// `synced_at`, `created_at`, or `updated_at`.
+  /// `synced_at`, `created_at`, `updated_at`, or any secret/local fields.
   Map<String, Object?> toRemoteJson() {
     final sortedManual = manualFields.toList()..sort();
     return {
@@ -149,6 +204,13 @@ class SubscriptionDto {
       'auto_renew': autoRenew,
       'status': status.name,
       'source': source.name,
+      'is_bundled': isBundled,
+      'bundled_with': bundledWith,
+      'no_expiry': noExpiry,
+      'quota_unit': quotaUnit?.wireValue,
+      'quota_used': quotaUsed,
+      'quota_total': quotaTotal,
+      'quota_currency': quotaCurrency,
       'manual_fields': sortedManual,
       'reminder_offsets': reminderOffsets == null
           ? null
@@ -178,6 +240,13 @@ class SubscriptionDto {
       autoRenew: Value(autoRenew),
       status: Value(status),
       source: Value(source),
+      isBundled: Value(isBundled),
+      bundledWith: Value(bundledWith),
+      noExpiry: Value(noExpiry),
+      quotaUnit: Value(quotaUnit),
+      quotaUsed: Value(quotaUsed),
+      quotaTotal: Value(quotaTotal),
+      quotaCurrency: Value(quotaCurrency),
       manualFields: Value(manualFields),
       reminderOffsets: Value(reminderOffsets),
       note: Value(note),
@@ -203,6 +272,13 @@ class SubscriptionDto {
     autoRenew: autoRenew,
     status: status,
     source: source,
+    isBundled: isBundled,
+    bundledWith: bundledWith,
+    noExpiry: noExpiry,
+    quotaUnit: quotaUnit,
+    quotaUsed: quotaUsed,
+    quotaTotal: quotaTotal,
+    quotaCurrency: quotaCurrency,
     manualFields: manualFields,
     reminderOffsets: reminderOffsets,
     note: note,

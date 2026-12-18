@@ -13,12 +13,18 @@ _PlatformCatalogEntry _$PlatformCatalogEntryFromJson(
   displayName: json['displayName'] as String,
   monogram: json['monogram'] as String,
   color: PlatformColor.fromJson(json['color'] as Map<String, dynamic>),
-  category:
-      $enumDecodeNullable(_$PlatformCategoryEnumMap, json['category']) ??
-      PlatformCategory.other,
+  category: json['category'] == null
+      ? PlatformCategory.other
+      : const PlatformCategoryJsonConverter().fromJson(json['category']),
   homepageUrl: json['homepageUrl'] as String?,
   supportsInAppRead: json['supportsInAppRead'] as bool? ?? false,
+  readChannel: const ReadChannelJsonConverter().fromJson(json['readChannel']),
   ruleVersion: (json['ruleVersion'] as num?)?.toInt(),
+  planPresets:
+      (json['planPresets'] as List<dynamic>?)
+          ?.map((e) => PlanPreset.fromJson(e as Map<String, dynamic>))
+          .toList() ??
+      const <PlanPreset>[],
 );
 
 Map<String, dynamic> _$PlatformCatalogEntryToJson(
@@ -28,18 +34,12 @@ Map<String, dynamic> _$PlatformCatalogEntryToJson(
   'displayName': instance.displayName,
   'monogram': instance.monogram,
   'color': instance.color,
-  'category': _$PlatformCategoryEnumMap[instance.category]!,
+  'category': const PlatformCategoryJsonConverter().toJson(instance.category),
   'homepageUrl': instance.homepageUrl,
   'supportsInAppRead': instance.supportsInAppRead,
+  'readChannel': const ReadChannelJsonConverter().toJson(instance.readChannel),
   'ruleVersion': instance.ruleVersion,
-};
-
-const _$PlatformCategoryEnumMap = {
-  PlatformCategory.ai: 'ai',
-  PlatformCategory.video: 'video',
-  PlatformCategory.music: 'music',
-  PlatformCategory.storage: 'storage',
-  PlatformCategory.other: 'other',
+  'planPresets': instance.planPresets,
 };
 
 _PlatformColor _$PlatformColorFromJson(Map<String, dynamic> json) =>

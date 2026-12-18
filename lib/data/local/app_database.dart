@@ -2,12 +2,18 @@ import 'package:drift/drift.dart';
 import 'package:drift_flutter/drift_flutter.dart';
 
 import '../../domain/entities/data_source.dart';
+import '../../domain/entities/platform_category.dart';
+import '../../domain/entities/quota_unit.dart';
+import '../../domain/entities/read_channel.dart';
 import '../../domain/entities/read_status.dart';
 import '../../domain/entities/subscription_status.dart';
 import '../../domain/value_objects/cycle_unit.dart';
 import '../../domain/value_objects/local_date.dart';
 import 'converters/int_list_converter.dart';
 import 'converters/local_date_converter.dart';
+import 'converters/platform_category_converter.dart';
+import 'converters/quota_unit_converter.dart';
+import 'converters/read_channel_converter.dart';
 import 'converters/string_set_converter.dart';
 import 'tables.dart';
 
@@ -27,7 +33,7 @@ class AppDatabase extends _$AppDatabase {
   factory AppDatabase.open() => AppDatabase(driftDatabase(name: 'subtrack'));
 
   @override
-  int get schemaVersion => 1;
+  int get schemaVersion => 2;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
@@ -46,6 +52,21 @@ class AppDatabase extends _$AppDatabase {
       await customStatement(
         'CREATE INDEX subscriptions_account ON subscriptions (account_id)',
       );
+    },
+    onUpgrade: (m, from, to) async {
+      if (from < 2) {
+        // Lossless V1 -> V2 incremental migration matching
+        // supabase/migrations/0002_v2_categories_quota_and_bundles.sql.
+        await m.addColumn(customPlatforms, customPlatforms.category);
+        await m.addColumn(customPlatforms, customPlatforms.readChannel);
+        await m.addColumn(subscriptions, subscriptions.isBundled);
+        await m.addColumn(subscriptions, subscriptions.bundledWith);
+        await m.addColumn(subscriptions, subscriptions.noExpiry);
+        await m.addColumn(subscriptions, subscriptions.quotaUnit);
+        await m.addColumn(subscriptions, subscriptions.quotaUsed);
+        await m.addColumn(subscriptions, subscriptions.quotaTotal);
+        await m.addColumn(subscriptions, subscriptions.quotaCurrency);
+      }
     },
     beforeOpen: (details) async {
       await customStatement('PRAGMA foreign_keys = ON');

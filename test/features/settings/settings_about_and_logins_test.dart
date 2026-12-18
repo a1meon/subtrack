@@ -62,7 +62,7 @@ void main() {
               monogram: 'O',
               colorLight: '#000000',
               colorDark: '#ffffff',
-              category: PlatformCategory.ai,
+              category: PlatformCategory.aiTools,
             ),
           ],
         ),

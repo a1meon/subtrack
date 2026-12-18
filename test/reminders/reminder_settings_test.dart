@@ -112,17 +112,17 @@ void main() {
     });
     tearDown(() => dir.deleteSync(recursive: true));
 
-    test('settings live in schema v1 and survive reopening', () async {
+    test('settings live in schema v2 and survive reopening', () async {
       final file = File('${dir.path}/subtrack.sqlite');
       var db = AppDatabase(NativeDatabase(file));
-      expect(db.schemaVersion, 1);
+      expect(db.schemaVersion, 2);
       await DriftDeviceSettingsStore(db)
           .saveReminderSettings(const ReminderSettings(hour: 6, minute: 30));
       await db.close();
 
       db = AppDatabase(NativeDatabase(file));
       final version = await db.customSelect('PRAGMA user_version').getSingle();
-      expect(version.read<int>('user_version'), 1);
+      expect(version.read<int>('user_version'), 2);
       expect(
         await DriftDeviceSettingsStore(db).reminderSettings(),
         const ReminderSettings(hour: 6, minute: 30),

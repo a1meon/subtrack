@@ -30,19 +30,27 @@ int monthlyCostMinor(Money price, BillingCycle cycle) {
   return _divideRoundHalfUp(numerator, denominator);
 }
 
-/// Monthly cost of [subscription], or null when its price is unknown.
+/// Monthly cost of [subscription], or null when its price is unknown or when
+/// it has no fixed billing expiry ([Subscription.noExpiry], e.g. prepaid API
+/// balance or permanent traffic pack).
 int? monthlyCostOf(Subscription subscription) {
+  if (subscription.noExpiry) return null;
   final price = subscription.price;
   return price == null ? null : monthlyCostMinor(price, subscription.cycle);
 }
 
-/// Whether [subscription] counts towards "本月预计支出": not deleted,
-/// status `active` (paused, cancelled and expired ones are not being paid),
-/// and the price is known.
+/// Whether [subscription] counts towards "本月预计支出" (§3.2):
+/// - not soft-deleted;
+/// - status `active` (paused, cancelled and expired ones are not being paid);
+/// - price is known;
+/// - not a bundled/perk membership (`isBundled == false`);
+/// - not a permanent / pay-as-you-go item (`noExpiry == false`).
 bool countsTowardsMonthlyTotal(Subscription subscription) =>
     subscription.deletedAt == null &&
     subscription.status == SubscriptionStatus.active &&
-    subscription.price != null;
+    subscription.price != null &&
+    !subscription.isBundled &&
+    !subscription.noExpiry;
 
 /// Sums monthly costs per currency, without FX conversion (§16.2).
 ///

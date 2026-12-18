@@ -42,7 +42,7 @@ const chatgpt = Platform(
   monogram: 'G',
   colorLight: '#10A37F',
   colorDark: '#0E8F70',
-  category: PlatformCategory.ai,
+  category: PlatformCategory.aiTools,
   supportsWebReader: true,
 );
 

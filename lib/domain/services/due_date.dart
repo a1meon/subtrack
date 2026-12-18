@@ -84,6 +84,7 @@ int daysLeft(LocalDate due, LocalDate today) => today.daysUntil(due);
 Subscription rollOver(Subscription subscription, LocalDate today) {
   final s = subscription;
   if (s.deletedAt != null ||
+      s.noExpiry ||
       s.status != SubscriptionStatus.active ||
       !s.nextDueDate.isBefore(today)) {
     return s;

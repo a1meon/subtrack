@@ -69,6 +69,25 @@ class $CustomPlatformsTable extends CustomPlatforms
     type: DriftSqlType.string,
     requiredDuringInsert: false,
   );
+  @override
+  late final GeneratedColumnWithTypeConverter<PlatformCategory, String>
+  category = GeneratedColumn<String>(
+    'category',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+    defaultValue: const Constant('other'),
+  ).withConverter<PlatformCategory>($CustomPlatformsTable.$convertercategory);
+  @override
+  late final GeneratedColumnWithTypeConverter<ReadChannel?, String>
+  readChannel = GeneratedColumn<String>(
+    'read_channel',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  ).withConverter<ReadChannel?>($CustomPlatformsTable.$converterreadChanneln);
   static const VerificationMeta _localIconPathMeta = const VerificationMeta(
     'localIconPath',
   );
@@ -147,6 +166,8 @@ class $CustomPlatformsTable extends CustomPlatforms
     monogram,
     iconEmoji,
     homepageUrl,
+    category,
+    readChannel,
     localIconPath,
     localUpdatedAt,
     serverUpdatedAt,
@@ -286,6 +307,18 @@ class $CustomPlatformsTable extends CustomPlatforms
         DriftSqlType.string,
         data['${effectivePrefix}homepage_url'],
       ),
+      category: $CustomPlatformsTable.$convertercategory.fromSql(
+        attachedDatabase.typeMapping.read(
+          DriftSqlType.string,
+          data['${effectivePrefix}category'],
+        )!,
+      ),
+      readChannel: $CustomPlatformsTable.$converterreadChanneln.fromSql(
+        attachedDatabase.typeMapping.read(
+          DriftSqlType.string,
+          data['${effectivePrefix}read_channel'],
+        ),
+      ),
       localIconPath: attachedDatabase.typeMapping.read(
         DriftSqlType.string,
         data['${effectivePrefix}local_icon_path'],
@@ -317,6 +350,13 @@ class $CustomPlatformsTable extends CustomPlatforms
   $CustomPlatformsTable createAlias(String alias) {
     return $CustomPlatformsTable(attachedDatabase, alias);
   }
+
+  static TypeConverter<PlatformCategory, String> $convertercategory =
+      const PlatformCategoryConverter();
+  static TypeConverter<ReadChannel, String> $converterreadChannel =
+      const ReadChannelConverter();
+  static TypeConverter<ReadChannel?, String?> $converterreadChanneln =
+      NullAwareTypeConverter.wrap($converterreadChannel);
 }
 
 class CustomPlatformRow extends DataClass
@@ -327,6 +367,13 @@ class CustomPlatformRow extends DataClass
   final String? monogram;
   final String? iconEmoji;
   final String? homepageUrl;
+
+  /// V2 category enum (`ai_tools` | `video` | `music` | `vpn` | `other`).
+  final PlatformCategory category;
+
+  /// V2 optional read channel type enum (`sub_url` | `tpl_v2board` |
+  /// `tpl_sspanel` | `api_key`). NEVER stores URLs, API keys, or secrets.
+  final ReadChannel? readChannel;
 
   /// Local only, never synced (§3.1).
   final String? localIconPath;
@@ -342,6 +389,8 @@ class CustomPlatformRow extends DataClass
     this.monogram,
     this.iconEmoji,
     this.homepageUrl,
+    required this.category,
+    this.readChannel,
     this.localIconPath,
     required this.localUpdatedAt,
     this.serverUpdatedAt,
@@ -365,6 +414,16 @@ class CustomPlatformRow extends DataClass
     }
     if (!nullToAbsent || homepageUrl != null) {
       map['homepage_url'] = Variable<String>(homepageUrl);
+    }
+    {
+      map['category'] = Variable<String>(
+        $CustomPlatformsTable.$convertercategory.toSql(category),
+      );
+    }
+    if (!nullToAbsent || readChannel != null) {
+      map['read_channel'] = Variable<String>(
+        $CustomPlatformsTable.$converterreadChanneln.toSql(readChannel),
+      );
     }
     if (!nullToAbsent || localIconPath != null) {
       map['local_icon_path'] = Variable<String>(localIconPath);
@@ -399,6 +458,10 @@ class CustomPlatformRow extends DataClass
       homepageUrl: homepageUrl == null && nullToAbsent
           ? const Value.absent()
           : Value(homepageUrl),
+      category: Value(category),
+      readChannel: readChannel == null && nullToAbsent
+          ? const Value.absent()
+          : Value(readChannel),
       localIconPath: localIconPath == null && nullToAbsent
           ? const Value.absent()
           : Value(localIconPath),
@@ -428,6 +491,8 @@ class CustomPlatformRow extends DataClass
       monogram: serializer.fromJson<String?>(json['monogram']),
       iconEmoji: serializer.fromJson<String?>(json['iconEmoji']),
       homepageUrl: serializer.fromJson<String?>(json['homepageUrl']),
+      category: serializer.fromJson<PlatformCategory>(json['category']),
+      readChannel: serializer.fromJson<ReadChannel?>(json['readChannel']),
       localIconPath: serializer.fromJson<String?>(json['localIconPath']),
       localUpdatedAt: serializer.fromJson<DateTime>(json['localUpdatedAt']),
       serverUpdatedAt: serializer.fromJson<DateTime?>(json['serverUpdatedAt']),
@@ -446,6 +511,8 @@ class CustomPlatformRow extends DataClass
       'monogram': serializer.toJson<String?>(monogram),
       'iconEmoji': serializer.toJson<String?>(iconEmoji),
       'homepageUrl': serializer.toJson<String?>(homepageUrl),
+      'category': serializer.toJson<PlatformCategory>(category),
+      'readChannel': serializer.toJson<ReadChannel?>(readChannel),
       'localIconPath': serializer.toJson<String?>(localIconPath),
       'localUpdatedAt': serializer.toJson<DateTime>(localUpdatedAt),
       'serverUpdatedAt': serializer.toJson<DateTime?>(serverUpdatedAt),
@@ -462,6 +529,8 @@ class CustomPlatformRow extends DataClass
     Value<String?> monogram = const Value.absent(),
     Value<String?> iconEmoji = const Value.absent(),
     Value<String?> homepageUrl = const Value.absent(),
+    PlatformCategory? category,
+    Value<ReadChannel?> readChannel = const Value.absent(),
     Value<String?> localIconPath = const Value.absent(),
     DateTime? localUpdatedAt,
     Value<DateTime?> serverUpdatedAt = const Value.absent(),
@@ -475,6 +544,8 @@ class CustomPlatformRow extends DataClass
     monogram: monogram.present ? monogram.value : this.monogram,
     iconEmoji: iconEmoji.present ? iconEmoji.value : this.iconEmoji,
     homepageUrl: homepageUrl.present ? homepageUrl.value : this.homepageUrl,
+    category: category ?? this.category,
+    readChannel: readChannel.present ? readChannel.value : this.readChannel,
     localIconPath: localIconPath.present
         ? localIconPath.value
         : this.localIconPath,
@@ -496,6 +567,10 @@ class CustomPlatformRow extends DataClass
       homepageUrl: data.homepageUrl.present
           ? data.homepageUrl.value
           : this.homepageUrl,
+      category: data.category.present ? data.category.value : this.category,
+      readChannel: data.readChannel.present
+          ? data.readChannel.value
+          : this.readChannel,
       localIconPath: data.localIconPath.present
           ? data.localIconPath.value
           : this.localIconPath,
@@ -520,6 +595,8 @@ class CustomPlatformRow extends DataClass
           ..write('monogram: $monogram, ')
           ..write('iconEmoji: $iconEmoji, ')
           ..write('homepageUrl: $homepageUrl, ')
+          ..write('category: $category, ')
+          ..write('readChannel: $readChannel, ')
           ..write('localIconPath: $localIconPath, ')
           ..write('localUpdatedAt: $localUpdatedAt, ')
           ..write('serverUpdatedAt: $serverUpdatedAt, ')
@@ -538,6 +615,8 @@ class CustomPlatformRow extends DataClass
     monogram,
     iconEmoji,
     homepageUrl,
+    category,
+    readChannel,
     localIconPath,
     localUpdatedAt,
     serverUpdatedAt,
@@ -555,6 +634,8 @@ class CustomPlatformRow extends DataClass
           other.monogram == this.monogram &&
           other.iconEmoji == this.iconEmoji &&
           other.homepageUrl == this.homepageUrl &&
+          other.category == this.category &&
+          other.readChannel == this.readChannel &&
           other.localIconPath == this.localIconPath &&
           other.localUpdatedAt == this.localUpdatedAt &&
           other.serverUpdatedAt == this.serverUpdatedAt &&
@@ -570,6 +651,8 @@ class CustomPlatformsCompanion extends UpdateCompanion<CustomPlatformRow> {
   final Value<String?> monogram;
   final Value<String?> iconEmoji;
   final Value<String?> homepageUrl;
+  final Value<PlatformCategory> category;
+  final Value<ReadChannel?> readChannel;
   final Value<String?> localIconPath;
   final Value<DateTime> localUpdatedAt;
   final Value<DateTime?> serverUpdatedAt;
@@ -584,6 +667,8 @@ class CustomPlatformsCompanion extends UpdateCompanion<CustomPlatformRow> {
     this.monogram = const Value.absent(),
     this.iconEmoji = const Value.absent(),
     this.homepageUrl = const Value.absent(),
+    this.category = const Value.absent(),
+    this.readChannel = const Value.absent(),
     this.localIconPath = const Value.absent(),
     this.localUpdatedAt = const Value.absent(),
     this.serverUpdatedAt = const Value.absent(),
@@ -599,6 +684,8 @@ class CustomPlatformsCompanion extends UpdateCompanion<CustomPlatformRow> {
     this.monogram = const Value.absent(),
     this.iconEmoji = const Value.absent(),
     this.homepageUrl = const Value.absent(),
+    this.category = const Value.absent(),
+    this.readChannel = const Value.absent(),
     this.localIconPath = const Value.absent(),
     required DateTime localUpdatedAt,
     this.serverUpdatedAt = const Value.absent(),
@@ -616,6 +703,8 @@ class CustomPlatformsCompanion extends UpdateCompanion<CustomPlatformRow> {
     Expression<String>? monogram,
     Expression<String>? iconEmoji,
     Expression<String>? homepageUrl,
+    Expression<String>? category,
+    Expression<String>? readChannel,
     Expression<String>? localIconPath,
     Expression<DateTime>? localUpdatedAt,
     Expression<DateTime>? serverUpdatedAt,
@@ -631,6 +720,8 @@ class CustomPlatformsCompanion extends UpdateCompanion<CustomPlatformRow> {
       if (monogram != null) 'monogram': monogram,
       if (iconEmoji != null) 'icon_emoji': iconEmoji,
       if (homepageUrl != null) 'homepage_url': homepageUrl,
+      if (category != null) 'category': category,
+      if (readChannel != null) 'read_channel': readChannel,
       if (localIconPath != null) 'local_icon_path': localIconPath,
       if (localUpdatedAt != null) 'local_updated_at': localUpdatedAt,
       if (serverUpdatedAt != null) 'server_updated_at': serverUpdatedAt,
@@ -648,6 +739,8 @@ class CustomPlatformsCompanion extends UpdateCompanion<CustomPlatformRow> {
     Value<String?>? monogram,
     Value<String?>? iconEmoji,
     Value<String?>? homepageUrl,
+    Value<PlatformCategory>? category,
+    Value<ReadChannel?>? readChannel,
     Value<String?>? localIconPath,
     Value<DateTime>? localUpdatedAt,
     Value<DateTime?>? serverUpdatedAt,
@@ -663,6 +756,8 @@ class CustomPlatformsCompanion extends UpdateCompanion<CustomPlatformRow> {
       monogram: monogram ?? this.monogram,
       iconEmoji: iconEmoji ?? this.iconEmoji,
       homepageUrl: homepageUrl ?? this.homepageUrl,
+      category: category ?? this.category,
+      readChannel: readChannel ?? this.readChannel,
       localIconPath: localIconPath ?? this.localIconPath,
       localUpdatedAt: localUpdatedAt ?? this.localUpdatedAt,
       serverUpdatedAt: serverUpdatedAt ?? this.serverUpdatedAt,
@@ -693,6 +788,16 @@ class CustomPlatformsCompanion extends UpdateCompanion<CustomPlatformRow> {
     }
     if (homepageUrl.present) {
       map['homepage_url'] = Variable<String>(homepageUrl.value);
+    }
+    if (category.present) {
+      map['category'] = Variable<String>(
+        $CustomPlatformsTable.$convertercategory.toSql(category.value),
+      );
+    }
+    if (readChannel.present) {
+      map['read_channel'] = Variable<String>(
+        $CustomPlatformsTable.$converterreadChanneln.toSql(readChannel.value),
+      );
     }
     if (localIconPath.present) {
       map['local_icon_path'] = Variable<String>(localIconPath.value);
@@ -727,6 +832,8 @@ class CustomPlatformsCompanion extends UpdateCompanion<CustomPlatformRow> {
           ..write('monogram: $monogram, ')
           ..write('iconEmoji: $iconEmoji, ')
           ..write('homepageUrl: $homepageUrl, ')
+          ..write('category: $category, ')
+          ..write('readChannel: $readChannel, ')
           ..write('localIconPath: $localIconPath, ')
           ..write('localUpdatedAt: $localUpdatedAt, ')
           ..write('serverUpdatedAt: $serverUpdatedAt, ')
@@ -1679,6 +1786,94 @@ class $SubscriptionsTable extends Subscriptions
         requiredDuringInsert: false,
         defaultValue: Constant(DataSource.manual.name),
       ).withConverter<DataSource>($SubscriptionsTable.$convertersource);
+  static const VerificationMeta _isBundledMeta = const VerificationMeta(
+    'isBundled',
+  );
+  @override
+  late final GeneratedColumn<bool> isBundled = GeneratedColumn<bool>(
+    'is_bundled',
+    aliasedName,
+    false,
+    type: DriftSqlType.bool,
+    requiredDuringInsert: false,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'CHECK ("is_bundled" IN (0, 1))',
+    ),
+    defaultValue: const Constant(false),
+  );
+  static const VerificationMeta _bundledWithMeta = const VerificationMeta(
+    'bundledWith',
+  );
+  @override
+  late final GeneratedColumn<String> bundledWith = GeneratedColumn<String>(
+    'bundled_with',
+    aliasedName,
+    true,
+    additionalChecks: GeneratedColumn.checkTextLength(maxTextLength: 100),
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _noExpiryMeta = const VerificationMeta(
+    'noExpiry',
+  );
+  @override
+  late final GeneratedColumn<bool> noExpiry = GeneratedColumn<bool>(
+    'no_expiry',
+    aliasedName,
+    false,
+    type: DriftSqlType.bool,
+    requiredDuringInsert: false,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'CHECK ("no_expiry" IN (0, 1))',
+    ),
+    defaultValue: const Constant(false),
+  );
+  @override
+  late final GeneratedColumnWithTypeConverter<QuotaUnit?, String> quotaUnit =
+      GeneratedColumn<String>(
+        'quota_unit',
+        aliasedName,
+        true,
+        type: DriftSqlType.string,
+        requiredDuringInsert: false,
+      ).withConverter<QuotaUnit?>($SubscriptionsTable.$converterquotaUnitn);
+  static const VerificationMeta _quotaUsedMeta = const VerificationMeta(
+    'quotaUsed',
+  );
+  @override
+  late final GeneratedColumn<int> quotaUsed = GeneratedColumn<int>(
+    'quota_used',
+    aliasedName,
+    true,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _quotaTotalMeta = const VerificationMeta(
+    'quotaTotal',
+  );
+  @override
+  late final GeneratedColumn<int> quotaTotal = GeneratedColumn<int>(
+    'quota_total',
+    aliasedName,
+    true,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _quotaCurrencyMeta = const VerificationMeta(
+    'quotaCurrency',
+  );
+  @override
+  late final GeneratedColumn<String> quotaCurrency = GeneratedColumn<String>(
+    'quota_currency',
+    aliasedName,
+    true,
+    additionalChecks: GeneratedColumn.checkTextLength(
+      minTextLength: 3,
+      maxTextLength: 3,
+    ),
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
   @override
   late final GeneratedColumnWithTypeConverter<Set<String>, String>
   manualFields = GeneratedColumn<String>(
@@ -1782,6 +1977,13 @@ class $SubscriptionsTable extends Subscriptions
     autoRenew,
     status,
     source,
+    isBundled,
+    bundledWith,
+    noExpiry,
+    quotaUnit,
+    quotaUsed,
+    quotaTotal,
+    quotaCurrency,
     manualFields,
     reminderOffsets,
     note,
@@ -1850,6 +2052,48 @@ class $SubscriptionsTable extends Subscriptions
       context.handle(
         _autoRenewMeta,
         autoRenew.isAcceptableOrUnknown(data['auto_renew']!, _autoRenewMeta),
+      );
+    }
+    if (data.containsKey('is_bundled')) {
+      context.handle(
+        _isBundledMeta,
+        isBundled.isAcceptableOrUnknown(data['is_bundled']!, _isBundledMeta),
+      );
+    }
+    if (data.containsKey('bundled_with')) {
+      context.handle(
+        _bundledWithMeta,
+        bundledWith.isAcceptableOrUnknown(
+          data['bundled_with']!,
+          _bundledWithMeta,
+        ),
+      );
+    }
+    if (data.containsKey('no_expiry')) {
+      context.handle(
+        _noExpiryMeta,
+        noExpiry.isAcceptableOrUnknown(data['no_expiry']!, _noExpiryMeta),
+      );
+    }
+    if (data.containsKey('quota_used')) {
+      context.handle(
+        _quotaUsedMeta,
+        quotaUsed.isAcceptableOrUnknown(data['quota_used']!, _quotaUsedMeta),
+      );
+    }
+    if (data.containsKey('quota_total')) {
+      context.handle(
+        _quotaTotalMeta,
+        quotaTotal.isAcceptableOrUnknown(data['quota_total']!, _quotaTotalMeta),
+      );
+    }
+    if (data.containsKey('quota_currency')) {
+      context.handle(
+        _quotaCurrencyMeta,
+        quotaCurrency.isAcceptableOrUnknown(
+          data['quota_currency']!,
+          _quotaCurrencyMeta,
+        ),
       );
     }
     if (data.containsKey('note')) {
@@ -1967,6 +2211,36 @@ class $SubscriptionsTable extends Subscriptions
           data['${effectivePrefix}source'],
         )!,
       ),
+      isBundled: attachedDatabase.typeMapping.read(
+        DriftSqlType.bool,
+        data['${effectivePrefix}is_bundled'],
+      )!,
+      bundledWith: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}bundled_with'],
+      ),
+      noExpiry: attachedDatabase.typeMapping.read(
+        DriftSqlType.bool,
+        data['${effectivePrefix}no_expiry'],
+      )!,
+      quotaUnit: $SubscriptionsTable.$converterquotaUnitn.fromSql(
+        attachedDatabase.typeMapping.read(
+          DriftSqlType.string,
+          data['${effectivePrefix}quota_unit'],
+        ),
+      ),
+      quotaUsed: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}quota_used'],
+      ),
+      quotaTotal: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}quota_total'],
+      ),
+      quotaCurrency: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}quota_currency'],
+      ),
       manualFields: $SubscriptionsTable.$convertermanualFields.fromSql(
         attachedDatabase.typeMapping.read(
           DriftSqlType.string,
@@ -2023,6 +2297,10 @@ class $SubscriptionsTable extends Subscriptions
   );
   static JsonTypeConverter2<DataSource, String, String> $convertersource =
       const EnumNameConverter<DataSource>(DataSource.values);
+  static TypeConverter<QuotaUnit, String> $converterquotaUnit =
+      const QuotaUnitConverter();
+  static TypeConverter<QuotaUnit?, String?> $converterquotaUnitn =
+      NullAwareTypeConverter.wrap($converterquotaUnit);
   static TypeConverter<Set<String>, String> $convertermanualFields =
       const StringSetConverter();
   static TypeConverter<List<int>, String> $converterreminderOffsets =
@@ -2047,6 +2325,21 @@ class SubscriptionRow extends DataClass implements Insertable<SubscriptionRow> {
   final bool autoRenew;
   final SubscriptionStatus status;
   final DataSource source;
+
+  /// V2: bundled/perk membership excluded from monthly spend totals (§3.2).
+  final bool isBundled;
+
+  /// V2: optional parent bundle label (max 100 chars, e.g. "88VIP").
+  final String? bundledWith;
+
+  /// V2: permanent / no-expiry plan (e.g. VPN expire=0 or prepaid balance).
+  final bool noExpiry;
+
+  /// V2: integer quota 4-tuple (`bytes` | `balance_minor` | `credits`).
+  final QuotaUnit? quotaUnit;
+  final int? quotaUsed;
+  final int? quotaTotal;
+  final String? quotaCurrency;
   final Set<String> manualFields;
 
   /// null = device-wide settings.
@@ -2071,6 +2364,13 @@ class SubscriptionRow extends DataClass implements Insertable<SubscriptionRow> {
     required this.autoRenew,
     required this.status,
     required this.source,
+    required this.isBundled,
+    this.bundledWith,
+    required this.noExpiry,
+    this.quotaUnit,
+    this.quotaUsed,
+    this.quotaTotal,
+    this.quotaCurrency,
     required this.manualFields,
     this.reminderOffsets,
     this.note,
@@ -2122,6 +2422,25 @@ class SubscriptionRow extends DataClass implements Insertable<SubscriptionRow> {
         $SubscriptionsTable.$convertersource.toSql(source),
       );
     }
+    map['is_bundled'] = Variable<bool>(isBundled);
+    if (!nullToAbsent || bundledWith != null) {
+      map['bundled_with'] = Variable<String>(bundledWith);
+    }
+    map['no_expiry'] = Variable<bool>(noExpiry);
+    if (!nullToAbsent || quotaUnit != null) {
+      map['quota_unit'] = Variable<String>(
+        $SubscriptionsTable.$converterquotaUnitn.toSql(quotaUnit),
+      );
+    }
+    if (!nullToAbsent || quotaUsed != null) {
+      map['quota_used'] = Variable<int>(quotaUsed);
+    }
+    if (!nullToAbsent || quotaTotal != null) {
+      map['quota_total'] = Variable<int>(quotaTotal);
+    }
+    if (!nullToAbsent || quotaCurrency != null) {
+      map['quota_currency'] = Variable<String>(quotaCurrency);
+    }
     {
       map['manual_fields'] = Variable<String>(
         $SubscriptionsTable.$convertermanualFields.toSql(manualFields),
@@ -2170,6 +2489,23 @@ class SubscriptionRow extends DataClass implements Insertable<SubscriptionRow> {
       autoRenew: Value(autoRenew),
       status: Value(status),
       source: Value(source),
+      isBundled: Value(isBundled),
+      bundledWith: bundledWith == null && nullToAbsent
+          ? const Value.absent()
+          : Value(bundledWith),
+      noExpiry: Value(noExpiry),
+      quotaUnit: quotaUnit == null && nullToAbsent
+          ? const Value.absent()
+          : Value(quotaUnit),
+      quotaUsed: quotaUsed == null && nullToAbsent
+          ? const Value.absent()
+          : Value(quotaUsed),
+      quotaTotal: quotaTotal == null && nullToAbsent
+          ? const Value.absent()
+          : Value(quotaTotal),
+      quotaCurrency: quotaCurrency == null && nullToAbsent
+          ? const Value.absent()
+          : Value(quotaCurrency),
       manualFields: Value(manualFields),
       reminderOffsets: reminderOffsets == null && nullToAbsent
           ? const Value.absent()
@@ -2214,6 +2550,13 @@ class SubscriptionRow extends DataClass implements Insertable<SubscriptionRow> {
       source: $SubscriptionsTable.$convertersource.fromJson(
         serializer.fromJson<String>(json['source']),
       ),
+      isBundled: serializer.fromJson<bool>(json['isBundled']),
+      bundledWith: serializer.fromJson<String?>(json['bundledWith']),
+      noExpiry: serializer.fromJson<bool>(json['noExpiry']),
+      quotaUnit: serializer.fromJson<QuotaUnit?>(json['quotaUnit']),
+      quotaUsed: serializer.fromJson<int?>(json['quotaUsed']),
+      quotaTotal: serializer.fromJson<int?>(json['quotaTotal']),
+      quotaCurrency: serializer.fromJson<String?>(json['quotaCurrency']),
       manualFields: serializer.fromJson<Set<String>>(json['manualFields']),
       reminderOffsets: serializer.fromJson<List<int>?>(json['reminderOffsets']),
       note: serializer.fromJson<String?>(json['note']),
@@ -2247,6 +2590,13 @@ class SubscriptionRow extends DataClass implements Insertable<SubscriptionRow> {
       'source': serializer.toJson<String>(
         $SubscriptionsTable.$convertersource.toJson(source),
       ),
+      'isBundled': serializer.toJson<bool>(isBundled),
+      'bundledWith': serializer.toJson<String?>(bundledWith),
+      'noExpiry': serializer.toJson<bool>(noExpiry),
+      'quotaUnit': serializer.toJson<QuotaUnit?>(quotaUnit),
+      'quotaUsed': serializer.toJson<int?>(quotaUsed),
+      'quotaTotal': serializer.toJson<int?>(quotaTotal),
+      'quotaCurrency': serializer.toJson<String?>(quotaCurrency),
       'manualFields': serializer.toJson<Set<String>>(manualFields),
       'reminderOffsets': serializer.toJson<List<int>?>(reminderOffsets),
       'note': serializer.toJson<String?>(note),
@@ -2272,6 +2622,13 @@ class SubscriptionRow extends DataClass implements Insertable<SubscriptionRow> {
     bool? autoRenew,
     SubscriptionStatus? status,
     DataSource? source,
+    bool? isBundled,
+    Value<String?> bundledWith = const Value.absent(),
+    bool? noExpiry,
+    Value<QuotaUnit?> quotaUnit = const Value.absent(),
+    Value<int?> quotaUsed = const Value.absent(),
+    Value<int?> quotaTotal = const Value.absent(),
+    Value<String?> quotaCurrency = const Value.absent(),
     Set<String>? manualFields,
     Value<List<int>?> reminderOffsets = const Value.absent(),
     Value<String?> note = const Value.absent(),
@@ -2294,6 +2651,15 @@ class SubscriptionRow extends DataClass implements Insertable<SubscriptionRow> {
     autoRenew: autoRenew ?? this.autoRenew,
     status: status ?? this.status,
     source: source ?? this.source,
+    isBundled: isBundled ?? this.isBundled,
+    bundledWith: bundledWith.present ? bundledWith.value : this.bundledWith,
+    noExpiry: noExpiry ?? this.noExpiry,
+    quotaUnit: quotaUnit.present ? quotaUnit.value : this.quotaUnit,
+    quotaUsed: quotaUsed.present ? quotaUsed.value : this.quotaUsed,
+    quotaTotal: quotaTotal.present ? quotaTotal.value : this.quotaTotal,
+    quotaCurrency: quotaCurrency.present
+        ? quotaCurrency.value
+        : this.quotaCurrency,
     manualFields: manualFields ?? this.manualFields,
     reminderOffsets: reminderOffsets.present
         ? reminderOffsets.value
@@ -2330,6 +2696,19 @@ class SubscriptionRow extends DataClass implements Insertable<SubscriptionRow> {
       autoRenew: data.autoRenew.present ? data.autoRenew.value : this.autoRenew,
       status: data.status.present ? data.status.value : this.status,
       source: data.source.present ? data.source.value : this.source,
+      isBundled: data.isBundled.present ? data.isBundled.value : this.isBundled,
+      bundledWith: data.bundledWith.present
+          ? data.bundledWith.value
+          : this.bundledWith,
+      noExpiry: data.noExpiry.present ? data.noExpiry.value : this.noExpiry,
+      quotaUnit: data.quotaUnit.present ? data.quotaUnit.value : this.quotaUnit,
+      quotaUsed: data.quotaUsed.present ? data.quotaUsed.value : this.quotaUsed,
+      quotaTotal: data.quotaTotal.present
+          ? data.quotaTotal.value
+          : this.quotaTotal,
+      quotaCurrency: data.quotaCurrency.present
+          ? data.quotaCurrency.value
+          : this.quotaCurrency,
       manualFields: data.manualFields.present
           ? data.manualFields.value
           : this.manualFields,
@@ -2365,6 +2744,13 @@ class SubscriptionRow extends DataClass implements Insertable<SubscriptionRow> {
           ..write('autoRenew: $autoRenew, ')
           ..write('status: $status, ')
           ..write('source: $source, ')
+          ..write('isBundled: $isBundled, ')
+          ..write('bundledWith: $bundledWith, ')
+          ..write('noExpiry: $noExpiry, ')
+          ..write('quotaUnit: $quotaUnit, ')
+          ..write('quotaUsed: $quotaUsed, ')
+          ..write('quotaTotal: $quotaTotal, ')
+          ..write('quotaCurrency: $quotaCurrency, ')
           ..write('manualFields: $manualFields, ')
           ..write('reminderOffsets: $reminderOffsets, ')
           ..write('note: $note, ')
@@ -2392,6 +2778,13 @@ class SubscriptionRow extends DataClass implements Insertable<SubscriptionRow> {
     autoRenew,
     status,
     source,
+    isBundled,
+    bundledWith,
+    noExpiry,
+    quotaUnit,
+    quotaUsed,
+    quotaTotal,
+    quotaCurrency,
     manualFields,
     reminderOffsets,
     note,
@@ -2418,6 +2811,13 @@ class SubscriptionRow extends DataClass implements Insertable<SubscriptionRow> {
           other.autoRenew == this.autoRenew &&
           other.status == this.status &&
           other.source == this.source &&
+          other.isBundled == this.isBundled &&
+          other.bundledWith == this.bundledWith &&
+          other.noExpiry == this.noExpiry &&
+          other.quotaUnit == this.quotaUnit &&
+          other.quotaUsed == this.quotaUsed &&
+          other.quotaTotal == this.quotaTotal &&
+          other.quotaCurrency == this.quotaCurrency &&
           other.manualFields == this.manualFields &&
           other.reminderOffsets == this.reminderOffsets &&
           other.note == this.note &&
@@ -2442,6 +2842,13 @@ class SubscriptionsCompanion extends UpdateCompanion<SubscriptionRow> {
   final Value<bool> autoRenew;
   final Value<SubscriptionStatus> status;
   final Value<DataSource> source;
+  final Value<bool> isBundled;
+  final Value<String?> bundledWith;
+  final Value<bool> noExpiry;
+  final Value<QuotaUnit?> quotaUnit;
+  final Value<int?> quotaUsed;
+  final Value<int?> quotaTotal;
+  final Value<String?> quotaCurrency;
   final Value<Set<String>> manualFields;
   final Value<List<int>?> reminderOffsets;
   final Value<String?> note;
@@ -2465,6 +2872,13 @@ class SubscriptionsCompanion extends UpdateCompanion<SubscriptionRow> {
     this.autoRenew = const Value.absent(),
     this.status = const Value.absent(),
     this.source = const Value.absent(),
+    this.isBundled = const Value.absent(),
+    this.bundledWith = const Value.absent(),
+    this.noExpiry = const Value.absent(),
+    this.quotaUnit = const Value.absent(),
+    this.quotaUsed = const Value.absent(),
+    this.quotaTotal = const Value.absent(),
+    this.quotaCurrency = const Value.absent(),
     this.manualFields = const Value.absent(),
     this.reminderOffsets = const Value.absent(),
     this.note = const Value.absent(),
@@ -2489,6 +2903,13 @@ class SubscriptionsCompanion extends UpdateCompanion<SubscriptionRow> {
     this.autoRenew = const Value.absent(),
     this.status = const Value.absent(),
     this.source = const Value.absent(),
+    this.isBundled = const Value.absent(),
+    this.bundledWith = const Value.absent(),
+    this.noExpiry = const Value.absent(),
+    this.quotaUnit = const Value.absent(),
+    this.quotaUsed = const Value.absent(),
+    this.quotaTotal = const Value.absent(),
+    this.quotaCurrency = const Value.absent(),
     this.manualFields = const Value.absent(),
     this.reminderOffsets = const Value.absent(),
     this.note = const Value.absent(),
@@ -2518,6 +2939,13 @@ class SubscriptionsCompanion extends UpdateCompanion<SubscriptionRow> {
     Expression<bool>? autoRenew,
     Expression<String>? status,
     Expression<String>? source,
+    Expression<bool>? isBundled,
+    Expression<String>? bundledWith,
+    Expression<bool>? noExpiry,
+    Expression<String>? quotaUnit,
+    Expression<int>? quotaUsed,
+    Expression<int>? quotaTotal,
+    Expression<String>? quotaCurrency,
     Expression<String>? manualFields,
     Expression<String>? reminderOffsets,
     Expression<String>? note,
@@ -2542,6 +2970,13 @@ class SubscriptionsCompanion extends UpdateCompanion<SubscriptionRow> {
       if (autoRenew != null) 'auto_renew': autoRenew,
       if (status != null) 'status': status,
       if (source != null) 'source': source,
+      if (isBundled != null) 'is_bundled': isBundled,
+      if (bundledWith != null) 'bundled_with': bundledWith,
+      if (noExpiry != null) 'no_expiry': noExpiry,
+      if (quotaUnit != null) 'quota_unit': quotaUnit,
+      if (quotaUsed != null) 'quota_used': quotaUsed,
+      if (quotaTotal != null) 'quota_total': quotaTotal,
+      if (quotaCurrency != null) 'quota_currency': quotaCurrency,
       if (manualFields != null) 'manual_fields': manualFields,
       if (reminderOffsets != null) 'reminder_offsets': reminderOffsets,
       if (note != null) 'note': note,
@@ -2568,6 +3003,13 @@ class SubscriptionsCompanion extends UpdateCompanion<SubscriptionRow> {
     Value<bool>? autoRenew,
     Value<SubscriptionStatus>? status,
     Value<DataSource>? source,
+    Value<bool>? isBundled,
+    Value<String?>? bundledWith,
+    Value<bool>? noExpiry,
+    Value<QuotaUnit?>? quotaUnit,
+    Value<int?>? quotaUsed,
+    Value<int?>? quotaTotal,
+    Value<String?>? quotaCurrency,
     Value<Set<String>>? manualFields,
     Value<List<int>?>? reminderOffsets,
     Value<String?>? note,
@@ -2592,6 +3034,13 @@ class SubscriptionsCompanion extends UpdateCompanion<SubscriptionRow> {
       autoRenew: autoRenew ?? this.autoRenew,
       status: status ?? this.status,
       source: source ?? this.source,
+      isBundled: isBundled ?? this.isBundled,
+      bundledWith: bundledWith ?? this.bundledWith,
+      noExpiry: noExpiry ?? this.noExpiry,
+      quotaUnit: quotaUnit ?? this.quotaUnit,
+      quotaUsed: quotaUsed ?? this.quotaUsed,
+      quotaTotal: quotaTotal ?? this.quotaTotal,
+      quotaCurrency: quotaCurrency ?? this.quotaCurrency,
       manualFields: manualFields ?? this.manualFields,
       reminderOffsets: reminderOffsets ?? this.reminderOffsets,
       note: note ?? this.note,
@@ -2656,6 +3105,29 @@ class SubscriptionsCompanion extends UpdateCompanion<SubscriptionRow> {
         $SubscriptionsTable.$convertersource.toSql(source.value),
       );
     }
+    if (isBundled.present) {
+      map['is_bundled'] = Variable<bool>(isBundled.value);
+    }
+    if (bundledWith.present) {
+      map['bundled_with'] = Variable<String>(bundledWith.value);
+    }
+    if (noExpiry.present) {
+      map['no_expiry'] = Variable<bool>(noExpiry.value);
+    }
+    if (quotaUnit.present) {
+      map['quota_unit'] = Variable<String>(
+        $SubscriptionsTable.$converterquotaUnitn.toSql(quotaUnit.value),
+      );
+    }
+    if (quotaUsed.present) {
+      map['quota_used'] = Variable<int>(quotaUsed.value);
+    }
+    if (quotaTotal.present) {
+      map['quota_total'] = Variable<int>(quotaTotal.value);
+    }
+    if (quotaCurrency.present) {
+      map['quota_currency'] = Variable<String>(quotaCurrency.value);
+    }
     if (manualFields.present) {
       map['manual_fields'] = Variable<String>(
         $SubscriptionsTable.$convertermanualFields.toSql(manualFields.value),
@@ -2708,6 +3180,13 @@ class SubscriptionsCompanion extends UpdateCompanion<SubscriptionRow> {
           ..write('autoRenew: $autoRenew, ')
           ..write('status: $status, ')
           ..write('source: $source, ')
+          ..write('isBundled: $isBundled, ')
+          ..write('bundledWith: $bundledWith, ')
+          ..write('noExpiry: $noExpiry, ')
+          ..write('quotaUnit: $quotaUnit, ')
+          ..write('quotaUsed: $quotaUsed, ')
+          ..write('quotaTotal: $quotaTotal, ')
+          ..write('quotaCurrency: $quotaCurrency, ')
           ..write('manualFields: $manualFields, ')
           ..write('reminderOffsets: $reminderOffsets, ')
           ..write('note: $note, ')
@@ -2963,6 +3442,8 @@ typedef $$CustomPlatformsTableCreateCompanionBuilder =
       Value<String?> monogram,
       Value<String?> iconEmoji,
       Value<String?> homepageUrl,
+      Value<PlatformCategory> category,
+      Value<ReadChannel?> readChannel,
       Value<String?> localIconPath,
       required DateTime localUpdatedAt,
       Value<DateTime?> serverUpdatedAt,
@@ -2979,6 +3460,8 @@ typedef $$CustomPlatformsTableUpdateCompanionBuilder =
       Value<String?> monogram,
       Value<String?> iconEmoji,
       Value<String?> homepageUrl,
+      Value<PlatformCategory> category,
+      Value<ReadChannel?> readChannel,
       Value<String?> localIconPath,
       Value<DateTime> localUpdatedAt,
       Value<DateTime?> serverUpdatedAt,
@@ -3025,6 +3508,18 @@ class $$CustomPlatformsTableFilterComposer
   ColumnFilters<String> get homepageUrl => $composableBuilder(
     column: $table.homepageUrl,
     builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnWithTypeConverterFilters<PlatformCategory, PlatformCategory, String>
+  get category => $composableBuilder(
+    column: $table.category,
+    builder: (column) => ColumnWithTypeConverterFilters(column),
+  );
+
+  ColumnWithTypeConverterFilters<ReadChannel?, ReadChannel, String>
+  get readChannel => $composableBuilder(
+    column: $table.readChannel,
+    builder: (column) => ColumnWithTypeConverterFilters(column),
   );
 
   ColumnFilters<String> get localIconPath => $composableBuilder(
@@ -3097,6 +3592,16 @@ class $$CustomPlatformsTableOrderingComposer
     builder: (column) => ColumnOrderings(column),
   );
 
+  ColumnOrderings<String> get category => $composableBuilder(
+    column: $table.category,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get readChannel => $composableBuilder(
+    column: $table.readChannel,
+    builder: (column) => ColumnOrderings(column),
+  );
+
   ColumnOrderings<String> get localIconPath => $composableBuilder(
     column: $table.localIconPath,
     builder: (column) => ColumnOrderings(column),
@@ -3156,6 +3661,15 @@ class $$CustomPlatformsTableAnnotationComposer
     column: $table.homepageUrl,
     builder: (column) => column,
   );
+
+  GeneratedColumnWithTypeConverter<PlatformCategory, String> get category =>
+      $composableBuilder(column: $table.category, builder: (column) => column);
+
+  GeneratedColumnWithTypeConverter<ReadChannel?, String> get readChannel =>
+      $composableBuilder(
+        column: $table.readChannel,
+        builder: (column) => column,
+      );
 
   GeneratedColumn<String> get localIconPath => $composableBuilder(
     column: $table.localIconPath,
@@ -3225,6 +3739,8 @@ class $$CustomPlatformsTableTableManager
                 Value<String?> monogram = const Value.absent(),
                 Value<String?> iconEmoji = const Value.absent(),
                 Value<String?> homepageUrl = const Value.absent(),
+                Value<PlatformCategory> category = const Value.absent(),
+                Value<ReadChannel?> readChannel = const Value.absent(),
                 Value<String?> localIconPath = const Value.absent(),
                 Value<DateTime> localUpdatedAt = const Value.absent(),
                 Value<DateTime?> serverUpdatedAt = const Value.absent(),
@@ -3239,6 +3755,8 @@ class $$CustomPlatformsTableTableManager
                 monogram: monogram,
                 iconEmoji: iconEmoji,
                 homepageUrl: homepageUrl,
+                category: category,
+                readChannel: readChannel,
                 localIconPath: localIconPath,
                 localUpdatedAt: localUpdatedAt,
                 serverUpdatedAt: serverUpdatedAt,
@@ -3255,6 +3773,8 @@ class $$CustomPlatformsTableTableManager
                 Value<String?> monogram = const Value.absent(),
                 Value<String?> iconEmoji = const Value.absent(),
                 Value<String?> homepageUrl = const Value.absent(),
+                Value<PlatformCategory> category = const Value.absent(),
+                Value<ReadChannel?> readChannel = const Value.absent(),
                 Value<String?> localIconPath = const Value.absent(),
                 required DateTime localUpdatedAt,
                 Value<DateTime?> serverUpdatedAt = const Value.absent(),
@@ -3269,6 +3789,8 @@ class $$CustomPlatformsTableTableManager
                 monogram: monogram,
                 iconEmoji: iconEmoji,
                 homepageUrl: homepageUrl,
+                category: category,
+                readChannel: readChannel,
                 localIconPath: localIconPath,
                 localUpdatedAt: localUpdatedAt,
                 serverUpdatedAt: serverUpdatedAt,
@@ -3793,6 +4315,13 @@ typedef $$SubscriptionsTableCreateCompanionBuilder =
       Value<bool> autoRenew,
       Value<SubscriptionStatus> status,
       Value<DataSource> source,
+      Value<bool> isBundled,
+      Value<String?> bundledWith,
+      Value<bool> noExpiry,
+      Value<QuotaUnit?> quotaUnit,
+      Value<int?> quotaUsed,
+      Value<int?> quotaTotal,
+      Value<String?> quotaCurrency,
       Value<Set<String>> manualFields,
       Value<List<int>?> reminderOffsets,
       Value<String?> note,
@@ -3818,6 +4347,13 @@ typedef $$SubscriptionsTableUpdateCompanionBuilder =
       Value<bool> autoRenew,
       Value<SubscriptionStatus> status,
       Value<DataSource> source,
+      Value<bool> isBundled,
+      Value<String?> bundledWith,
+      Value<bool> noExpiry,
+      Value<QuotaUnit?> quotaUnit,
+      Value<int?> quotaUsed,
+      Value<int?> quotaTotal,
+      Value<String?> quotaCurrency,
       Value<Set<String>> manualFields,
       Value<List<int>?> reminderOffsets,
       Value<String?> note,
@@ -3929,6 +4465,42 @@ class $$SubscriptionsTableFilterComposer
         column: $table.source,
         builder: (column) => ColumnWithTypeConverterFilters(column),
       );
+
+  ColumnFilters<bool> get isBundled => $composableBuilder(
+    column: $table.isBundled,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get bundledWith => $composableBuilder(
+    column: $table.bundledWith,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<bool> get noExpiry => $composableBuilder(
+    column: $table.noExpiry,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnWithTypeConverterFilters<QuotaUnit?, QuotaUnit, String> get quotaUnit =>
+      $composableBuilder(
+        column: $table.quotaUnit,
+        builder: (column) => ColumnWithTypeConverterFilters(column),
+      );
+
+  ColumnFilters<int> get quotaUsed => $composableBuilder(
+    column: $table.quotaUsed,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get quotaTotal => $composableBuilder(
+    column: $table.quotaTotal,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get quotaCurrency => $composableBuilder(
+    column: $table.quotaCurrency,
+    builder: (column) => ColumnFilters(column),
+  );
 
   ColumnWithTypeConverterFilters<Set<String>, Set<String>, String>
   get manualFields => $composableBuilder(
@@ -4065,6 +4637,41 @@ class $$SubscriptionsTableOrderingComposer
     builder: (column) => ColumnOrderings(column),
   );
 
+  ColumnOrderings<bool> get isBundled => $composableBuilder(
+    column: $table.isBundled,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get bundledWith => $composableBuilder(
+    column: $table.bundledWith,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<bool> get noExpiry => $composableBuilder(
+    column: $table.noExpiry,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get quotaUnit => $composableBuilder(
+    column: $table.quotaUnit,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get quotaUsed => $composableBuilder(
+    column: $table.quotaUsed,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get quotaTotal => $composableBuilder(
+    column: $table.quotaTotal,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get quotaCurrency => $composableBuilder(
+    column: $table.quotaCurrency,
+    builder: (column) => ColumnOrderings(column),
+  );
+
   ColumnOrderings<String> get manualFields => $composableBuilder(
     column: $table.manualFields,
     builder: (column) => ColumnOrderings(column),
@@ -4184,6 +4791,33 @@ class $$SubscriptionsTableAnnotationComposer
   GeneratedColumnWithTypeConverter<DataSource, String> get source =>
       $composableBuilder(column: $table.source, builder: (column) => column);
 
+  GeneratedColumn<bool> get isBundled =>
+      $composableBuilder(column: $table.isBundled, builder: (column) => column);
+
+  GeneratedColumn<String> get bundledWith => $composableBuilder(
+    column: $table.bundledWith,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<bool> get noExpiry =>
+      $composableBuilder(column: $table.noExpiry, builder: (column) => column);
+
+  GeneratedColumnWithTypeConverter<QuotaUnit?, String> get quotaUnit =>
+      $composableBuilder(column: $table.quotaUnit, builder: (column) => column);
+
+  GeneratedColumn<int> get quotaUsed =>
+      $composableBuilder(column: $table.quotaUsed, builder: (column) => column);
+
+  GeneratedColumn<int> get quotaTotal => $composableBuilder(
+    column: $table.quotaTotal,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get quotaCurrency => $composableBuilder(
+    column: $table.quotaCurrency,
+    builder: (column) => column,
+  );
+
   GeneratedColumnWithTypeConverter<Set<String>, String> get manualFields =>
       $composableBuilder(
         column: $table.manualFields,
@@ -4283,6 +4917,13 @@ class $$SubscriptionsTableTableManager
                 Value<bool> autoRenew = const Value.absent(),
                 Value<SubscriptionStatus> status = const Value.absent(),
                 Value<DataSource> source = const Value.absent(),
+                Value<bool> isBundled = const Value.absent(),
+                Value<String?> bundledWith = const Value.absent(),
+                Value<bool> noExpiry = const Value.absent(),
+                Value<QuotaUnit?> quotaUnit = const Value.absent(),
+                Value<int?> quotaUsed = const Value.absent(),
+                Value<int?> quotaTotal = const Value.absent(),
+                Value<String?> quotaCurrency = const Value.absent(),
                 Value<Set<String>> manualFields = const Value.absent(),
                 Value<List<int>?> reminderOffsets = const Value.absent(),
                 Value<String?> note = const Value.absent(),
@@ -4306,6 +4947,13 @@ class $$SubscriptionsTableTableManager
                 autoRenew: autoRenew,
                 status: status,
                 source: source,
+                isBundled: isBundled,
+                bundledWith: bundledWith,
+                noExpiry: noExpiry,
+                quotaUnit: quotaUnit,
+                quotaUsed: quotaUsed,
+                quotaTotal: quotaTotal,
+                quotaCurrency: quotaCurrency,
                 manualFields: manualFields,
                 reminderOffsets: reminderOffsets,
                 note: note,
@@ -4331,6 +4979,13 @@ class $$SubscriptionsTableTableManager
                 Value<bool> autoRenew = const Value.absent(),
                 Value<SubscriptionStatus> status = const Value.absent(),
                 Value<DataSource> source = const Value.absent(),
+                Value<bool> isBundled = const Value.absent(),
+                Value<String?> bundledWith = const Value.absent(),
+                Value<bool> noExpiry = const Value.absent(),
+                Value<QuotaUnit?> quotaUnit = const Value.absent(),
+                Value<int?> quotaUsed = const Value.absent(),
+                Value<int?> quotaTotal = const Value.absent(),
+                Value<String?> quotaCurrency = const Value.absent(),
                 Value<Set<String>> manualFields = const Value.absent(),
                 Value<List<int>?> reminderOffsets = const Value.absent(),
                 Value<String?> note = const Value.absent(),
@@ -4354,6 +5009,13 @@ class $$SubscriptionsTableTableManager
                 autoRenew: autoRenew,
                 status: status,
                 source: source,
+                isBundled: isBundled,
+                bundledWith: bundledWith,
+                noExpiry: noExpiry,
+                quotaUnit: quotaUnit,
+                quotaUsed: quotaUsed,
+                quotaTotal: quotaTotal,
+                quotaCurrency: quotaCurrency,
                 manualFields: manualFields,
                 reminderOffsets: reminderOffsets,
                 note: note,

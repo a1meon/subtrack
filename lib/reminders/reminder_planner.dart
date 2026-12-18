@@ -67,6 +67,7 @@ List<PlannedNotification> planNotifications({
 
   for (final s in subscriptions) {
     if (s.deletedAt != null) continue;
+    if (s.noExpiry) continue;
     if (settings.skipPaused && s.status == SubscriptionStatus.paused) continue;
     final offsets = {
       for (final o in s.reminderOffsets ?? settings.offsets)

@@ -22,7 +22,7 @@ class SampleData {
       colorLight: '#10A37F',
       colorDark: '#0E8F70',
       homepageUrl: 'https://chatgpt.com',
-      category: PlatformCategory.ai,
+      category: PlatformCategory.aiTools,
       supportsWebReader: true,
     ),
     Platform(
@@ -32,7 +32,7 @@ class SampleData {
       colorLight: '#D97757',
       colorDark: '#C4694B',
       homepageUrl: 'https://claude.ai',
-      category: PlatformCategory.ai,
+      category: PlatformCategory.aiTools,
       supportsWebReader: true,
     ),
     Platform(
@@ -42,7 +42,7 @@ class SampleData {
       colorLight: '#2563EB',
       colorDark: '#3B6FE0',
       homepageUrl: 'https://www.runninghub.cn',
-      category: PlatformCategory.ai,
+      category: PlatformCategory.aiTools,
       supportsWebReader: true,
     ),
   ];

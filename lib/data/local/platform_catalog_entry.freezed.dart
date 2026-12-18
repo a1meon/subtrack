@@ -16,7 +16,7 @@ T _$identity<T>(T value) => value;
 /// @nodoc
 mixin _$PlatformCatalogEntry {
 
- String get platformId; String get displayName; String get monogram; PlatformColor get color; PlatformCategory get category; String? get homepageUrl; bool get supportsInAppRead; int? get ruleVersion;
+ String get platformId; String get displayName; String get monogram; PlatformColor get color;@PlatformCategoryJsonConverter() PlatformCategory get category; String? get homepageUrl; bool get supportsInAppRead;@ReadChannelJsonConverter() ReadChannel? get readChannel; int? get ruleVersion; List<PlanPreset> get planPresets;
 /// Create a copy of PlatformCatalogEntry
 /// with the given fields replaced by the non-null parameter values.
 @JsonKey(includeFromJson: false, includeToJson: false)
@@ -30,20 +30,20 @@ $PlatformCatalogEntryCopyWith<PlatformCatalogEntry> get copyWith => _$PlatformCa
 @override
 bool operator ==(Object other) {
   final _this = this as PlatformCatalogEntry;
-  return identical(this, other) || (other.runtimeType == runtimeType&&other is PlatformCatalogEntry&&(identical(other.platformId, _this.platformId) || other.platformId == _this.platformId)&&(identical(other.displayName, _this.displayName) || other.displayName == _this.displayName)&&(identical(other.monogram, _this.monogram) || other.monogram == _this.monogram)&&(identical(other.color, _this.color) || other.color == _this.color)&&(identical(other.category, _this.category) || other.category == _this.category)&&(identical(other.homepageUrl, _this.homepageUrl) || other.homepageUrl == _this.homepageUrl)&&(identical(other.supportsInAppRead, _this.supportsInAppRead) || other.supportsInAppRead == _this.supportsInAppRead)&&(identical(other.ruleVersion, _this.ruleVersion) || other.ruleVersion == _this.ruleVersion));
+  return identical(this, other) || (other.runtimeType == runtimeType&&other is PlatformCatalogEntry&&(identical(other.platformId, _this.platformId) || other.platformId == _this.platformId)&&(identical(other.displayName, _this.displayName) || other.displayName == _this.displayName)&&(identical(other.monogram, _this.monogram) || other.monogram == _this.monogram)&&(identical(other.color, _this.color) || other.color == _this.color)&&(identical(other.category, _this.category) || other.category == _this.category)&&(identical(other.homepageUrl, _this.homepageUrl) || other.homepageUrl == _this.homepageUrl)&&(identical(other.supportsInAppRead, _this.supportsInAppRead) || other.supportsInAppRead == _this.supportsInAppRead)&&(identical(other.readChannel, _this.readChannel) || other.readChannel == _this.readChannel)&&(identical(other.ruleVersion, _this.ruleVersion) || other.ruleVersion == _this.ruleVersion)&&const DeepCollectionEquality().equals(other.planPresets, _this.planPresets));
 }
 
 @JsonKey(includeFromJson: false, includeToJson: false)
 @override
 int get hashCode {
   final _this = this as PlatformCatalogEntry;
-  return Object.hash(runtimeType,_this.platformId,_this.displayName,_this.monogram,_this.color,_this.category,_this.homepageUrl,_this.supportsInAppRead,_this.ruleVersion);
+  return Object.hash(runtimeType,_this.platformId,_this.displayName,_this.monogram,_this.color,_this.category,_this.homepageUrl,_this.supportsInAppRead,_this.readChannel,_this.ruleVersion,const DeepCollectionEquality().hash(_this.planPresets));
 }
 
 @override
 String toString() {
   final _this = this as PlatformCatalogEntry;
-  return 'PlatformCatalogEntry(platformId: ${_this.platformId}, displayName: ${_this.displayName}, monogram: ${_this.monogram}, color: ${_this.color}, category: ${_this.category}, homepageUrl: ${_this.homepageUrl}, supportsInAppRead: ${_this.supportsInAppRead}, ruleVersion: ${_this.ruleVersion})';
+  return 'PlatformCatalogEntry(platformId: ${_this.platformId}, displayName: ${_this.displayName}, monogram: ${_this.monogram}, color: ${_this.color}, category: ${_this.category}, homepageUrl: ${_this.homepageUrl}, supportsInAppRead: ${_this.supportsInAppRead}, readChannel: ${_this.readChannel}, ruleVersion: ${_this.ruleVersion}, planPresets: ${_this.planPresets})';
 }
 
 
@@ -54,7 +54,7 @@ abstract mixin class $PlatformCatalogEntryCopyWith<$Res>  {
   factory $PlatformCatalogEntryCopyWith(PlatformCatalogEntry value, $Res Function(PlatformCatalogEntry) _then) = _$PlatformCatalogEntryCopyWithImpl;
 @useResult
 $Res call({
- String platformId, String displayName, String monogram, PlatformColor color, PlatformCategory category, String? homepageUrl, bool supportsInAppRead, int? ruleVersion
+ String platformId, String displayName, String monogram, PlatformColor color,@PlatformCategoryJsonConverter() PlatformCategory category, String? homepageUrl, bool supportsInAppRead,@ReadChannelJsonConverter() ReadChannel? readChannel, int? ruleVersion, List<PlanPreset> planPresets
 });
 
 
@@ -71,7 +71,7 @@ class _$PlatformCatalogEntryCopyWithImpl<$Res>
 
 /// Create a copy of PlatformCatalogEntry
 /// with the given fields replaced by the non-null parameter values.
-@pragma('vm:prefer-inline') @override $Res call({Object? platformId = null,Object? displayName = null,Object? monogram = null,Object? color = null,Object? category = null,Object? homepageUrl = freezed,Object? supportsInAppRead = null,Object? ruleVersion = freezed,}) {
+@pragma('vm:prefer-inline') @override $Res call({Object? platformId = null,Object? displayName = null,Object? monogram = null,Object? color = null,Object? category = null,Object? homepageUrl = freezed,Object? supportsInAppRead = null,Object? readChannel = freezed,Object? ruleVersion = freezed,Object? planPresets = null,}) {
   return _then(PlatformCatalogEntry(
 platformId: null == platformId ? _self.platformId : platformId // ignore: cast_nullable_to_non_nullable
 as String,displayName: null == displayName ? _self.displayName : displayName // ignore: cast_nullable_to_non_nullable
@@ -80,8 +80,10 @@ as String,color: null == color ? _self.color : color // ignore: cast_nullable_to
 as PlatformColor,category: null == category ? _self.category : category // ignore: cast_nullable_to_non_nullable
 as PlatformCategory,homepageUrl: freezed == homepageUrl ? _self.homepageUrl : homepageUrl // ignore: cast_nullable_to_non_nullable
 as String?,supportsInAppRead: null == supportsInAppRead ? _self.supportsInAppRead : supportsInAppRead // ignore: cast_nullable_to_non_nullable
-as bool,ruleVersion: freezed == ruleVersion ? _self.ruleVersion : ruleVersion // ignore: cast_nullable_to_non_nullable
-as int?,
+as bool,readChannel: freezed == readChannel ? _self.readChannel : readChannel // ignore: cast_nullable_to_non_nullable
+as ReadChannel?,ruleVersion: freezed == ruleVersion ? _self.ruleVersion : ruleVersion // ignore: cast_nullable_to_non_nullable
+as int?,planPresets: null == planPresets ? _self.planPresets : planPresets // ignore: cast_nullable_to_non_nullable
+as List<PlanPreset>,
   ));
 }
 /// Create a copy of PlatformCatalogEntry
@@ -175,10 +177,10 @@ return $default(_that);case _:
 /// }
 /// ```
 
-@optionalTypeArgs TResult maybeWhen<TResult extends Object?>(TResult Function( String platformId,  String displayName,  String monogram,  PlatformColor color,  PlatformCategory category,  String? homepageUrl,  bool supportsInAppRead,  int? ruleVersion)?  $default,{required TResult orElse(),}) {final _that = this;
+@optionalTypeArgs TResult maybeWhen<TResult extends Object?>(TResult Function( String platformId,  String displayName,  String monogram,  PlatformColor color, @PlatformCategoryJsonConverter()  PlatformCategory category,  String? homepageUrl,  bool supportsInAppRead, @ReadChannelJsonConverter()  ReadChannel? readChannel,  int? ruleVersion,  List<PlanPreset> planPresets)?  $default,{required TResult orElse(),}) {final _that = this;
 switch (_that) {
 case _PlatformCatalogEntry() when $default != null:
-return $default(_that.platformId,_that.displayName,_that.monogram,_that.color,_that.category,_that.homepageUrl,_that.supportsInAppRead,_that.ruleVersion);case _:
+return $default(_that.platformId,_that.displayName,_that.monogram,_that.color,_that.category,_that.homepageUrl,_that.supportsInAppRead,_that.readChannel,_that.ruleVersion,_that.planPresets);case _:
   return orElse();
 
 }
@@ -196,10 +198,10 @@ return $default(_that.platformId,_that.displayName,_that.monogram,_that.color,_t
 /// }
 /// ```
 
-@optionalTypeArgs TResult when<TResult extends Object?>(TResult Function( String platformId,  String displayName,  String monogram,  PlatformColor color,  PlatformCategory category,  String? homepageUrl,  bool supportsInAppRead,  int? ruleVersion)  $default,) {final _that = this;
+@optionalTypeArgs TResult when<TResult extends Object?>(TResult Function( String platformId,  String displayName,  String monogram,  PlatformColor color, @PlatformCategoryJsonConverter()  PlatformCategory category,  String? homepageUrl,  bool supportsInAppRead, @ReadChannelJsonConverter()  ReadChannel? readChannel,  int? ruleVersion,  List<PlanPreset> planPresets)  $default,) {final _that = this;
 switch (_that) {
 case _PlatformCatalogEntry():
-return $default(_that.platformId,_that.displayName,_that.monogram,_that.color,_that.category,_that.homepageUrl,_that.supportsInAppRead,_that.ruleVersion);case _:
+return $default(_that.platformId,_that.displayName,_that.monogram,_that.color,_that.category,_that.homepageUrl,_that.supportsInAppRead,_that.readChannel,_that.ruleVersion,_that.planPresets);case _:
   throw StateError('Unexpected subclass');
 
 }
@@ -216,10 +218,10 @@ return $default(_that.platformId,_that.displayName,_that.monogram,_that.color,_t
 /// }
 /// ```
 
-@optionalTypeArgs TResult? whenOrNull<TResult extends Object?>(TResult? Function( String platformId,  String displayName,  String monogram,  PlatformColor color,  PlatformCategory category,  String? homepageUrl,  bool supportsInAppRead,  int? ruleVersion)?  $default,) {final _that = this;
+@optionalTypeArgs TResult? whenOrNull<TResult extends Object?>(TResult? Function( String platformId,  String displayName,  String monogram,  PlatformColor color, @PlatformCategoryJsonConverter()  PlatformCategory category,  String? homepageUrl,  bool supportsInAppRead, @ReadChannelJsonConverter()  ReadChannel? readChannel,  int? ruleVersion,  List<PlanPreset> planPresets)?  $default,) {final _that = this;
 switch (_that) {
 case _PlatformCatalogEntry() when $default != null:
-return $default(_that.platformId,_that.displayName,_that.monogram,_that.color,_that.category,_that.homepageUrl,_that.supportsInAppRead,_that.ruleVersion);case _:
+return $default(_that.platformId,_that.displayName,_that.monogram,_that.color,_that.category,_that.homepageUrl,_that.supportsInAppRead,_that.readChannel,_that.ruleVersion,_that.planPresets);case _:
   return null;
 
 }
@@ -231,17 +233,25 @@ return $default(_that.platformId,_that.displayName,_that.monogram,_that.color,_t
 @JsonSerializable()
 
 class _PlatformCatalogEntry extends PlatformCatalogEntry {
-  const _PlatformCatalogEntry({required this.platformId, required this.displayName, required this.monogram, required this.color, this.category = PlatformCategory.other, this.homepageUrl, this.supportsInAppRead = false, this.ruleVersion}): super._();
+  const _PlatformCatalogEntry({required this.platformId, required this.displayName, required this.monogram, required this.color, @PlatformCategoryJsonConverter() this.category = PlatformCategory.other, this.homepageUrl, this.supportsInAppRead = false, @ReadChannelJsonConverter() this.readChannel, this.ruleVersion,  List<PlanPreset> planPresets = const <PlanPreset>[]}): _planPresets = planPresets,super._();
   factory _PlatformCatalogEntry.fromJson(Map<String, dynamic> json) => _$PlatformCatalogEntryFromJson(json);
 
 @override final  String platformId;
 @override final  String displayName;
 @override final  String monogram;
 @override final  PlatformColor color;
-@override@JsonKey() final  PlatformCategory category;
+@override@JsonKey()@PlatformCategoryJsonConverter() final  PlatformCategory category;
 @override final  String? homepageUrl;
 @override@JsonKey() final  bool supportsInAppRead;
+@override@ReadChannelJsonConverter() final  ReadChannel? readChannel;
 @override final  int? ruleVersion;
+ final  List<PlanPreset> _planPresets;
+@override@JsonKey() List<PlanPreset> get planPresets {
+  if (_planPresets is EqualUnmodifiableListView) return _planPresets;
+  // ignore: implicit_dynamic_type
+  return EqualUnmodifiableListView(_planPresets);
+}
+
 
 /// Create a copy of PlatformCatalogEntry
 /// with the given fields replaced by the non-null parameter values.
@@ -256,18 +266,18 @@ Map<String, dynamic> toJson() {
 
 @override
 bool operator ==(Object other) {
-    return identical(this, other) || (other.runtimeType == runtimeType&&other is _PlatformCatalogEntry&&(identical(other.platformId, platformId) || other.platformId == platformId)&&(identical(other.displayName, displayName) || other.displayName == displayName)&&(identical(other.monogram, monogram) || other.monogram == monogram)&&(identical(other.color, color) || other.color == color)&&(identical(other.category, category) || other.category == category)&&(identical(other.homepageUrl, homepageUrl) || other.homepageUrl == homepageUrl)&&(identical(other.supportsInAppRead, supportsInAppRead) || other.supportsInAppRead == supportsInAppRead)&&(identical(other.ruleVersion, ruleVersion) || other.ruleVersion == ruleVersion));
+    return identical(this, other) || (other.runtimeType == runtimeType&&other is _PlatformCatalogEntry&&(identical(other.platformId, platformId) || other.platformId == platformId)&&(identical(other.displayName, displayName) || other.displayName == displayName)&&(identical(other.monogram, monogram) || other.monogram == monogram)&&(identical(other.color, color) || other.color == color)&&(identical(other.category, category) || other.category == category)&&(identical(other.homepageUrl, homepageUrl) || other.homepageUrl == homepageUrl)&&(identical(other.supportsInAppRead, supportsInAppRead) || other.supportsInAppRead == supportsInAppRead)&&(identical(other.readChannel, readChannel) || other.readChannel == readChannel)&&(identical(other.ruleVersion, ruleVersion) || other.ruleVersion == ruleVersion)&&const DeepCollectionEquality().equals(other.planPresets, _planPresets));
 }
 
 @JsonKey(includeFromJson: false, includeToJson: false)
 @override
 int get hashCode {
-    return Object.hash(runtimeType,platformId,displayName,monogram,color,category,homepageUrl,supportsInAppRead,ruleVersion);
+    return Object.hash(runtimeType,platformId,displayName,monogram,color,category,homepageUrl,supportsInAppRead,readChannel,ruleVersion,const DeepCollectionEquality().hash(_planPresets));
 }
 
 @override
 String toString() {
-    return 'PlatformCatalogEntry(platformId: $platformId, displayName: $displayName, monogram: $monogram, color: $color, category: $category, homepageUrl: $homepageUrl, supportsInAppRead: $supportsInAppRead, ruleVersion: $ruleVersion)';
+    return 'PlatformCatalogEntry(platformId: $platformId, displayName: $displayName, monogram: $monogram, color: $color, category: $category, homepageUrl: $homepageUrl, supportsInAppRead: $supportsInAppRead, readChannel: $readChannel, ruleVersion: $ruleVersion, planPresets: $planPresets)';
 }
 
 
@@ -278,7 +288,7 @@ abstract mixin class _$PlatformCatalogEntryCopyWith<$Res> implements $PlatformCa
   factory _$PlatformCatalogEntryCopyWith(_PlatformCatalogEntry value, $Res Function(_PlatformCatalogEntry) _then) = __$PlatformCatalogEntryCopyWithImpl;
 @override @useResult
 $Res call({
- String platformId, String displayName, String monogram, PlatformColor color, PlatformCategory category, String? homepageUrl, bool supportsInAppRead, int? ruleVersion
+ String platformId, String displayName, String monogram, PlatformColor color,@PlatformCategoryJsonConverter() PlatformCategory category, String? homepageUrl, bool supportsInAppRead,@ReadChannelJsonConverter() ReadChannel? readChannel, int? ruleVersion, List<PlanPreset> planPresets
 });
 
 
@@ -295,7 +305,7 @@ class __$PlatformCatalogEntryCopyWithImpl<$Res>
 
 /// Create a copy of PlatformCatalogEntry
 /// with the given fields replaced by the non-null parameter values.
-@override @pragma('vm:prefer-inline') $Res call({Object? platformId = null,Object? displayName = null,Object? monogram = null,Object? color = null,Object? category = null,Object? homepageUrl = freezed,Object? supportsInAppRead = null,Object? ruleVersion = freezed,}) {
+@override @pragma('vm:prefer-inline') $Res call({Object? platformId = null,Object? displayName = null,Object? monogram = null,Object? color = null,Object? category = null,Object? homepageUrl = freezed,Object? supportsInAppRead = null,Object? readChannel = freezed,Object? ruleVersion = freezed,Object? planPresets = null,}) {
   return _then(_PlatformCatalogEntry(
 platformId: null == platformId ? _self.platformId : platformId // ignore: cast_nullable_to_non_nullable
 as String,displayName: null == displayName ? _self.displayName : displayName // ignore: cast_nullable_to_non_nullable
@@ -304,8 +314,10 @@ as String,color: null == color ? _self.color : color // ignore: cast_nullable_to
 as PlatformColor,category: null == category ? _self.category : category // ignore: cast_nullable_to_non_nullable
 as PlatformCategory,homepageUrl: freezed == homepageUrl ? _self.homepageUrl : homepageUrl // ignore: cast_nullable_to_non_nullable
 as String?,supportsInAppRead: null == supportsInAppRead ? _self.supportsInAppRead : supportsInAppRead // ignore: cast_nullable_to_non_nullable
-as bool,ruleVersion: freezed == ruleVersion ? _self.ruleVersion : ruleVersion // ignore: cast_nullable_to_non_nullable
-as int?,
+as bool,readChannel: freezed == readChannel ? _self.readChannel : readChannel // ignore: cast_nullable_to_non_nullable
+as ReadChannel?,ruleVersion: freezed == ruleVersion ? _self.ruleVersion : ruleVersion // ignore: cast_nullable_to_non_nullable
+as int?,planPresets: null == planPresets ? _self._planPresets : planPresets // ignore: cast_nullable_to_non_nullable
+as List<PlanPreset>,
   ));
 }
 

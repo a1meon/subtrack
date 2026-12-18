@@ -1,13 +1,17 @@
 import 'package:drift/drift.dart';
 import 'package:flutter/foundation.dart';
 
+import '../../../domain/entities/platform_category.dart';
+import '../../../domain/entities/read_channel.dart';
 import '../../local/app_database.dart';
 
-/// Whitelist DTO for `public.custom_platforms` (docs/architecture.md §4, §5).
+/// Whitelist DTO for `public.custom_platforms` (docs/architecture.md §4, §5,
+/// `0002` V2 migration).
 ///
-/// Converted directly from/to Drift [CustomPlatformRow] without altering the
-/// `Platform` domain entity. Local-only columns (`local_icon_path`,
-/// `local_updated_at`, `dirty`, `synced_at`) are never serialized.
+/// Converted directly from/to Drift [CustomPlatformRow]. Local-only columns
+/// (`local_icon_path`, `local_updated_at`, `dirty`, `synced_at`) and any
+/// secrets (subscription URLs, API keys, passwords, tokens) are NEVER
+/// serialized. [readChannel] stores ONLY the channel type enum.
 @immutable
 class CustomPlatformDto {
   const CustomPlatformDto({
@@ -17,6 +21,8 @@ class CustomPlatformDto {
     this.monogram,
     this.iconEmoji,
     this.homepageUrl,
+    this.category = PlatformCategory.other,
+    this.readChannel,
     this.serverUpdatedAt,
     this.deletedAt,
   });
@@ -36,24 +42,32 @@ class CustomPlatformDto {
       monogram: row.monogram,
       iconEmoji: row.iconEmoji,
       homepageUrl: row.homepageUrl,
+      category: row.category,
+      readChannel: row.readChannel,
       serverUpdatedAt: row.serverUpdatedAt?.toUtc(),
       deletedAt: row.deletedAt?.toUtc(),
     );
   }
 
-  factory CustomPlatformDto.fromRemoteJson(Map<String, Object?> json) =>
-      CustomPlatformDto(
-        id: json['id']! as String,
-        userId: json['user_id']! as String,
-        name: json['name']! as String,
-        monogram: json['monogram'] as String?,
-        iconEmoji: json['icon_emoji'] as String?,
-        homepageUrl: json['homepage_url'] as String?,
-        serverUpdatedAt: DateTime.parse(json['updated_at']! as String).toUtc(),
-        deletedAt: json['deleted_at'] == null
-            ? null
-            : DateTime.parse(json['deleted_at']! as String).toUtc(),
-      );
+  factory CustomPlatformDto.fromRemoteJson(Map<String, Object?> json) {
+    final rawReadChannel = json['read_channel'] as String?;
+    return CustomPlatformDto(
+      id: json['id']! as String,
+      userId: json['user_id']! as String,
+      name: json['name']! as String,
+      monogram: json['monogram'] as String?,
+      iconEmoji: json['icon_emoji'] as String?,
+      homepageUrl: json['homepage_url'] as String?,
+      category: PlatformCategory.fromWire(json['category'] as String?),
+      readChannel: rawReadChannel == null
+          ? null
+          : ReadChannel.fromWire(rawReadChannel),
+      serverUpdatedAt: DateTime.parse(json['updated_at']! as String).toUtc(),
+      deletedAt: json['deleted_at'] == null
+          ? null
+          : DateTime.parse(json['deleted_at']! as String).toUtc(),
+    );
+  }
 
   final String id;
   final String userId;
@@ -61,6 +75,11 @@ class CustomPlatformDto {
   final String? monogram;
   final String? iconEmoji;
   final String? homepageUrl;
+  final PlatformCategory category;
+
+  /// Read channel type enum ONLY (`sub_url` | `tpl_v2board` | `tpl_sspanel` |
+  /// `api_key`). NEVER stores URLs or secrets.
+  final ReadChannel? readChannel;
 
   /// Server-authoritative `updated_at`; null until returned by Supabase.
   final DateTime? serverUpdatedAt;
@@ -77,6 +96,8 @@ class CustomPlatformDto {
     'monogram': monogram,
     'icon_emoji': iconEmoji,
     'homepage_url': homepageUrl,
+    'category': category.wireValue,
+    'read_channel': readChannel?.wireValue,
     'deleted_at': deletedAt?.toUtc().toIso8601String(),
   };
 
@@ -97,6 +118,8 @@ class CustomPlatformDto {
       monogram: Value(monogram),
       iconEmoji: Value(iconEmoji),
       homepageUrl: Value(homepageUrl),
+      category: Value(category),
+      readChannel: Value(readChannel),
       localIconPath: Value(existingLocalIconPath),
       localUpdatedAt: Value(serverTime),
       serverUpdatedAt: Value(serverTime),
@@ -113,6 +136,8 @@ class CustomPlatformDto {
     monogram: monogram,
     iconEmoji: iconEmoji,
     homepageUrl: homepageUrl,
+    category: category,
+    readChannel: readChannel,
     serverUpdatedAt: serverUpdatedAt ?? this.serverUpdatedAt,
     deletedAt: deletedAt,
   );

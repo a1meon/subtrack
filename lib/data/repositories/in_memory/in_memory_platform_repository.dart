@@ -1,4 +1,6 @@
 import '../../../domain/entities/platform.dart';
+import '../../../domain/entities/platform_category.dart';
+import '../../../domain/entities/read_channel.dart';
 import '../platform_repository.dart';
 import 'in_memory_store.dart';
 
@@ -16,6 +18,8 @@ class InMemoryPlatformRepository implements PlatformRepository {
   Future<Platform> addCustom({
     required String name,
     String? homepageUrl,
+    PlatformCategory category = PlatformCategory.other,
+    ReadChannel? readChannel,
   }) async {
     final trimmed = name.trim();
     final platform = Platform(
@@ -28,6 +32,8 @@ class InMemoryPlatformRepository implements PlatformRepository {
       colorLight: '#4F46E5',
       colorDark: '#8B8CF8',
       homepageUrl: homepageUrl,
+      category: category,
+      readChannel: readChannel,
       isCustom: true,
     );
     _store.platforms.add(platform);

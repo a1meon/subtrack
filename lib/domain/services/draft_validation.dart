@@ -1,3 +1,5 @@
+import '../entities/quota_unit.dart';
+import '../entities/subscription.dart';
 import '../entities/subscription_draft.dart';
 
 /// Upper bound for `BillingCycle.count` (SQL `cycle_count between 1 and 120`).
@@ -8,6 +10,9 @@ const int maxReminderOffsetDays = 365;
 
 /// Upper bound for the subscription note (SQL `char_length(note) <= 1000`).
 const int maxSubscriptionNoteLength = 1000;
+
+/// Upper bound for `bundledWith` (SQL `char_length(bundled_with) <= 100`).
+const int maxBundledWithLength = Subscription.maxBundledWithLength;
 
 final RegExp _iso4217 = RegExp(r'^[A-Z]{3}$');
 
@@ -35,6 +40,31 @@ List<String> validateDraft(SubscriptionDraft draft) {
     if (offsets.toSet().length != offsets.length) {
       problems.add('提醒天数不能重复');
     }
+  }
+  final bundledWith = draft.bundledWith;
+  if (bundledWith != null && bundledWith.runes.length > maxBundledWithLength) {
+    problems.add('归属权益包名称最多 $maxBundledWithLength 字');
+  }
+  if (draft.quotaUsed != null && draft.quotaUsed! < 0) {
+    problems.add('已用额度不能为负数');
+  }
+  if (draft.quotaTotal != null && draft.quotaTotal! < 0) {
+    problems.add('总额度不能为负数');
+  }
+  if (draft.quotaUnit == null) {
+    if (draft.quotaUsed != null || draft.quotaTotal != null) {
+      problems.add('填写用量数值时必须指定额度单位');
+    }
+    if (draft.quotaCurrency != null) {
+      problems.add('非余额类型不能设置额度币种');
+    }
+  } else if (draft.quotaUnit == QuotaUnit.balanceMinor) {
+    final qc = draft.quotaCurrency;
+    if (qc == null || !_iso4217.hasMatch(qc)) {
+      problems.add('余额类型需填写 3 位大写 ISO 4217 额度币种');
+    }
+  } else if (draft.quotaCurrency != null) {
+    problems.add('仅余额类型可设置额度币种');
   }
   final note = draft.note;
   if (note != null && note.runes.length > maxSubscriptionNoteLength) {

@@ -1,13 +1,15 @@
 import 'package:freezed_annotation/freezed_annotation.dart';
 
+import '../../domain/entities/plan_preset.dart';
 import '../../domain/entities/platform.dart';
 import '../../domain/entities/platform_category.dart';
+import '../../domain/entities/read_channel.dart';
 
 part 'platform_catalog_entry.freezed.dart';
 part 'platform_catalog_entry.g.dart';
 
 /// One entry of `assets/platforms.json` / the signed rule `index.json`
-/// (docs/architecture.md §3.3).
+/// (docs/architecture.md §3.3, supports schema v1 and V2).
 @freezed
 abstract class PlatformCatalogEntry with _$PlatformCatalogEntry {
   const factory PlatformCatalogEntry({
@@ -15,10 +17,14 @@ abstract class PlatformCatalogEntry with _$PlatformCatalogEntry {
     required String displayName,
     required String monogram,
     required PlatformColor color,
-    @Default(PlatformCategory.other) PlatformCategory category,
+    @PlatformCategoryJsonConverter()
+    @Default(PlatformCategory.other)
+    PlatformCategory category,
     String? homepageUrl,
     @Default(false) bool supportsInAppRead,
+    @ReadChannelJsonConverter() ReadChannel? readChannel,
     int? ruleVersion,
+    @Default(<PlanPreset>[]) List<PlanPreset> planPresets,
   }) = _PlatformCatalogEntry;
 
   const PlatformCatalogEntry._();
@@ -34,6 +40,8 @@ abstract class PlatformCatalogEntry with _$PlatformCatalogEntry {
     colorDark: color.dark,
     homepageUrl: homepageUrl,
     category: category,
+    readChannel: readChannel,
+    planPresets: List.unmodifiable(planPresets),
     supportsWebReader: supportsInAppRead,
   );
 }
