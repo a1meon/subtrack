@@ -95,7 +95,7 @@ final class AppearanceSettingsControllerProvider
 }
 
 String _$appearanceSettingsControllerHash() =>
-    r'159618efedf4500e075c37b2deaac72981ad15dc';
+    r'ee26cf78014836e9bfcde7a77877586cba562f2a';
 
 /// Device-level 4-mode appearance settings provider (docs/architecture.md
 /// §13.2.1, §16.13): `dark` (default) | `light` | `system` | `scheduled`,
@@ -174,7 +174,7 @@ final class AppearanceProvider
   }
 }
 
-String _$appearanceHash() => r'dd3c1dd6d5b924faeb0c0f55d6689092054a4ab5';
+String _$appearanceHash() => r'3d87b8f721ddebd6238cf2cdbb5cc2111e29381f';
 
 /// Effective Flutter [ThemeMode] watched by `SubTrackApp`
 /// (docs/architecture.md §13.2.1, §16.13).

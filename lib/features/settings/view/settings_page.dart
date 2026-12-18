@@ -4,10 +4,14 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../../app/appearance.dart';
 import '../../../app/di.dart';
+import '../../../app/env.dart';
 import '../../../app/routes.dart';
 import '../../../app/theme/app_text_styles.dart';
 import '../../../app/theme/app_tokens.dart';
+import '../../../data/repositories/app_update_models.dart';
+import '../../../data/repositories/app_update_state.dart';
 import '../../../data/repositories/sync_state.dart';
+import '../../../domain/entities/appearance_settings.dart';
 import '../../../shared/format.dart';
 import '../../../shared/widgets/adaptive.dart';
 import '../../../shared/widgets/grouped_section.dart';
@@ -19,17 +23,19 @@ import '../../accounts/accounts_controller.dart';
 import '../../home/home_controller.dart';
 import '../rule_status_format.dart';
 import '../sync_format.dart';
+import 'app_update_dialog.dart';
 
 /// Settings (V2): reminders, cloud sync & account, 4-state appearance
-/// (深色 / 浅色 / 跟随系统 / 定时 with spring-expanded hour adjusters),
-/// local saved logins, about (app version + reader rule versions & OTA check).
+/// (深色 / 浅色 / 跟随系统 / 定时 bound to [appearanceSettingsControllerProvider]),
+/// 3-section local saved logins, about (app version + 3-source app updater +
+/// reader rule versions & OTA check).
 class SettingsPage extends ConsumerWidget {
   const SettingsPage({super.key});
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final t = context.tokens;
-    final appearanceConfig = ref.watch(appearanceConfigProvider);
+    final appearanceSettings = ref.watch(appearanceSettingsControllerProvider);
     final resolvedTheme = ref.watch(appearanceProvider);
     final syncState = ref.watch(syncStateProvider).value;
     final now = ref.watch(clockProvider).now();
@@ -108,12 +114,12 @@ class SettingsPage extends ConsumerWidget {
                   ],
                 ),
                 _AppearanceSection(
-                  config: appearanceConfig,
+                  settings: appearanceSettings,
                   resolvedTheme: resolvedTheme,
                 ),
                 GroupedSection(
                   title: '登录与隐私',
-                  footer: '平台登录信息与 Cookie 仅保存在本机，可随时按账号清除。',
+                  footer: '网页登录会话、钥匙串自动填充密码与直连凭据均仅保存在本机，可随时清除。',
                   children: [
                     FormRow(
                       leading: Icon(
@@ -136,20 +142,41 @@ class SettingsPage extends ConsumerWidget {
   }
 }
 
-class _AppearanceSection extends ConsumerWidget {
-  const _AppearanceSection({required this.config, required this.resolvedTheme});
+int _stepScheduleHour(
+  int currentHour,
+  int delta, {
+  required int forbiddenHour,
+}) {
+  var next = (currentHour + delta) % 24;
+  if (next < 0) next += 24;
+  if (next == forbiddenHour) {
+    next = (next + (delta >= 0 ? 1 : -1)) % 24;
+    if (next < 0) next += 24;
+  }
+  return next;
+}
 
-  final AppearanceConfig config;
+class _AppearanceSection extends ConsumerWidget {
+  const _AppearanceSection({
+    required this.settings,
+    required this.resolvedTheme,
+  });
+
+  final AppearanceSettings settings;
   final ThemeMode resolvedTheme;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final t = context.tokens;
     final c = t.colors;
-    final notifier = ref.read(appearanceProvider.notifier);
-    final isScheduled = config.mode == AppearanceMode.scheduled;
-    final dayLabel = formatTimeOfDay(config.dayStartHour, 0);
-    final nightLabel = formatTimeOfDay(config.nightStartHour, 0);
+    final controller = ref.read(appearanceSettingsControllerProvider.notifier);
+    final isScheduled = settings.mode == AppAppearanceMode.scheduled;
+    final dayHour = settings.dayStartMinutes ~/ 60;
+    final dayMinute = settings.dayStartMinutes % 60;
+    final nightHour = settings.dayEndMinutes ~/ 60;
+    final nightMinute = settings.dayEndMinutes % 60;
+    final dayLabel = formatTimeOfDay(dayHour, dayMinute);
+    final nightLabel = formatTimeOfDay(nightHour, nightMinute);
     final activeLabel = resolvedTheme == ThemeMode.light ? '浅色' : '深色';
 
     return GroupedSection(
@@ -163,22 +190,25 @@ class _AppearanceSection extends ConsumerWidget {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              SpringSegmentedControl<AppearanceMode>(
+              SpringSegmentedControl<AppAppearanceMode>(
                 semanticLabel: '外观',
                 items: const [
-                  SpringSegmentItem(value: AppearanceMode.dark, label: '深色'),
-                  SpringSegmentItem(value: AppearanceMode.light, label: '浅色'),
+                  SpringSegmentItem(value: AppAppearanceMode.dark, label: '深色'),
                   SpringSegmentItem(
-                    value: AppearanceMode.system,
+                    value: AppAppearanceMode.light,
+                    label: '浅色',
+                  ),
+                  SpringSegmentItem(
+                    value: AppAppearanceMode.system,
                     label: '跟随系统',
                   ),
                   SpringSegmentItem(
-                    value: AppearanceMode.scheduled,
+                    value: AppAppearanceMode.scheduled,
                     label: '定时',
                   ),
                 ],
-                selected: config.mode,
-                onChanged: notifier.setMode,
+                selected: settings.mode,
+                onChanged: controller.setMode,
               ),
               SpringExpander(
                 expanded: isScheduled,
@@ -198,20 +228,21 @@ class _AppearanceSection extends ConsumerWidget {
                       children: [
                         _HourStepperRow(
                           label: '日间浅色起点',
-                          hour: config.dayStartHour,
+                          hour: dayHour,
+                          minute: dayMinute,
                           decKey: const ValueKey('appearance_day_dec'),
                           incKey: const ValueKey('appearance_day_inc'),
                           decTooltip: '日间起点减 1 小时',
                           incTooltip: '日间起点加 1 小时',
                           onStep: (delta) {
-                            final nextDay = stepScheduleHour(
-                              config.dayStartHour,
+                            final nextDayHour = _stepScheduleHour(
+                              dayHour,
                               delta,
-                              forbiddenHour: config.nightStartHour,
+                              forbiddenHour: nightHour,
                             );
-                            notifier.setSchedule(
-                              dayStartHour: nextDay,
-                              nightStartHour: config.nightStartHour,
+                            controller.setSchedule(
+                              dayStartMinutes: nextDayHour * 60 + dayMinute,
+                              dayEndMinutes: settings.dayEndMinutes,
                             );
                           },
                         ),
@@ -221,20 +252,21 @@ class _AppearanceSection extends ConsumerWidget {
                         ),
                         _HourStepperRow(
                           label: '夜间深色起点',
-                          hour: config.nightStartHour,
+                          hour: nightHour,
+                          minute: nightMinute,
                           decKey: const ValueKey('appearance_night_dec'),
                           incKey: const ValueKey('appearance_night_inc'),
                           decTooltip: '夜间起点减 1 小时',
                           incTooltip: '夜间起点加 1 小时',
                           onStep: (delta) {
-                            final nextNight = stepScheduleHour(
-                              config.nightStartHour,
+                            final nextNightHour = _stepScheduleHour(
+                              nightHour,
                               delta,
-                              forbiddenHour: config.dayStartHour,
+                              forbiddenHour: dayHour,
                             );
-                            notifier.setSchedule(
-                              dayStartHour: config.dayStartHour,
-                              nightStartHour: nextNight,
+                            controller.setSchedule(
+                              dayStartMinutes: settings.dayStartMinutes,
+                              dayEndMinutes: nextNightHour * 60 + nightMinute,
                             );
                           },
                         ),
@@ -255,6 +287,7 @@ class _HourStepperRow extends StatelessWidget {
   const _HourStepperRow({
     required this.label,
     required this.hour,
+    required this.minute,
     required this.decKey,
     required this.incKey,
     required this.decTooltip,
@@ -264,6 +297,7 @@ class _HourStepperRow extends StatelessWidget {
 
   final String label;
   final int hour;
+  final int minute;
   final Key decKey;
   final Key incKey;
   final String decTooltip;
@@ -291,7 +325,7 @@ class _HourStepperRow extends StatelessWidget {
         SizedBox(
           width: 56,
           child: Text(
-            formatTimeOfDay(hour, 0),
+            formatTimeOfDay(hour, minute),
             textAlign: TextAlign.center,
             style: t.text.headline.tabular.copyWith(color: c.textPrimary),
           ),
@@ -360,11 +394,12 @@ class _AboutSection extends ConsumerStatefulWidget {
 }
 
 class _AboutSectionState extends ConsumerState<_AboutSection> {
-  bool _checking = false;
+  bool _checkingRules = false;
+  bool _checkingApp = false;
 
-  Future<void> _checkUpdates() async {
-    if (_checking) return;
-    setState(() => _checking = true);
+  Future<void> _checkRuleUpdates() async {
+    if (_checkingRules) return;
+    setState(() => _checkingRules = true);
     try {
       final report = await ref.read(checkRuleUpdatesProvider)();
       if (!mounted) return;
@@ -373,16 +408,71 @@ class _AboutSectionState extends ConsumerState<_AboutSection> {
       if (!mounted) return;
       showToast(context, '检查规则更新失败，请稍后重试');
     } finally {
-      if (mounted) setState(() => _checking = false);
+      if (mounted) setState(() => _checkingRules = false);
+    }
+  }
+
+  Future<void> _onTapAppUpdate(AppUpdateState current) async {
+    if (_checkingApp) return;
+    // If an update is already available / downloading / verifying / ready, open
+    // the frosted-glass modal directly so the user sees progress or actions.
+    if (current is AppUpdateStateAvailable ||
+        current is AppUpdateDownloading ||
+        current is AppUpdateVerifying ||
+        current is AppUpdateReadyToInstall) {
+      final forced =
+          current is AppUpdateStateAvailable && current.isForceUpdate;
+      await showAppUpdateDialog(context, isForceUpdate: forced);
+      return;
+    }
+
+    setState(() => _checkingApp = true);
+    AppUpdateCheckResult result;
+    try {
+      result = await ref
+          .read(multiSourceUpdaterProvider)
+          .checkAppUpdate(force: true);
+    } on Object {
+      if (!mounted) return;
+      setState(() => _checkingApp = false);
+      showToast(context, '检查应用更新失败，请稍后重试');
+      return;
+    }
+    if (!mounted) return;
+    setState(() => _checkingApp = false);
+    switch (result) {
+      case AppUpdateAvailable(:final isForceUpdate):
+        await showAppUpdateDialog(context, isForceUpdate: isForceUpdate);
+      case AppUpdateUpToDate(:final source):
+        showToast(context, '当前已是最新版本（${updateSourceLabel(source)}）');
+      case AppUpdateSkipped(:final reason):
+        showToast(
+          context,
+          reason == 'fake_data' ? '当前为演示模式，暂不检查在线更新' : '暂时跳过更新检查',
+        );
+      case AppUpdateCheckFailed(:final message):
+        showToast(context, message.isEmpty ? '检查应用更新失败，请稍后重试' : message);
     }
   }
 
   @override
   Widget build(BuildContext context) {
     final t = context.tokens;
+    final c = t.colors;
     final ruleStatus = ref.watch(ruleStoreStatusProvider);
     final platforms = ref.watch(platformsProvider).value ?? const [];
     final now = ref.watch(clockProvider).now();
+    final updater = ref.watch(multiSourceUpdaterProvider);
+    final updateState =
+        ref.watch(appUpdateStateProvider).value ?? updater.currentState;
+    final appBusy =
+        _checkingApp ||
+        updateState is AppUpdateChecking ||
+        updateState is AppUpdateVerifying;
+    final hasActionableUpdate =
+        updateState is AppUpdateStateAvailable ||
+        updateState is AppUpdateDownloading ||
+        updateState is AppUpdateReadyToInstall;
 
     final versionsValue = switch (ruleStatus) {
       AsyncValue(:final value?) => formatRuleVersions(
@@ -403,24 +493,45 @@ class _AboutSectionState extends ConsumerState<_AboutSection> {
 
     return GroupedSection(
       title: '关于',
+      footer: '应用与规则更新优先走 CNB → Gitee → GitHub 三源校验分发。',
       children: [
-        const FormRow(label: 'SubTrack', value: '0.1.0'),
-        FormRow(label: '读取规则版本', value: versionsValue),
-        FormRow(label: '上次检查规则', value: lastCheckedValue),
+        const FormRow(
+          label: 'SubTrack',
+          value: 'v${AppEnv.appVersion} (${AppEnv.appBuildNumber})',
+        ),
         FormRow(
-          key: const ValueKey('settings_check_rule_updates_row'),
-          label: _checking ? '正在检查规则更新…' : '检查规则更新',
-          labelColor: _checking ? t.colors.textSecondary : t.colors.textPrimary,
-          trailing: _checking
+          key: const ValueKey('settings_check_app_update_row'),
+          label: '检查应用更新',
+          value: describeAppUpdateState(updateState),
+          labelColor: appBusy ? c.textSecondary : c.textPrimary,
+          showChevron: hasActionableUpdate && !appBusy,
+          trailing: appBusy
               ? SizedBox.square(
                   dimension: 16,
                   child: CircularProgressIndicator(
                     strokeWidth: 2,
-                    color: t.colors.accent,
+                    color: c.accent,
                   ),
                 )
               : null,
-          onTap: _checking ? null : _checkUpdates,
+          onTap: appBusy ? null : () => _onTapAppUpdate(updateState),
+        ),
+        FormRow(label: '读取规则版本', value: versionsValue),
+        FormRow(label: '上次检查规则', value: lastCheckedValue),
+        FormRow(
+          key: const ValueKey('settings_check_rule_updates_row'),
+          label: _checkingRules ? '正在检查规则更新…' : '检查规则更新',
+          labelColor: _checkingRules ? c.textSecondary : c.textPrimary,
+          trailing: _checkingRules
+              ? SizedBox.square(
+                  dimension: 16,
+                  child: CircularProgressIndicator(
+                    strokeWidth: 2,
+                    color: c.accent,
+                  ),
+                )
+              : null,
+          onTap: _checkingRules ? null : _checkRuleUpdates,
         ),
       ],
     );

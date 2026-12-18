@@ -738,7 +738,7 @@ final class MultiSourceUpdaterProvider
 }
 
 String _$multiSourceUpdaterHash() =>
-    r'e76ecb12c114b881ac16e984d83e99e8d07c1c16';
+    r'8614f3b297f1070418f564a5747a2e2111b430a4';
 
 /// Stream of [AppUpdateState] transitions for Settings › About and update UI.
 

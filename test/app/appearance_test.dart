@@ -419,6 +419,37 @@ void main() {
         await c.read(deviceSettingsStoreProvider).watchJson('appearance').first,
         {'mode': 'system', 'dayStartMinutes': 420, 'dayEndMinutes': 1140},
       );
+
+      // Switch to 4th mode: 定时 (scheduled), verify day/night adjusters expand
+      // and persist updated schedule bounds to AppearanceSettingsController.
+      await tester.tap(find.text('定时'));
+      await tester.pumpAndSettle();
+      expect(
+        c.read(appearanceSettingsControllerProvider).mode,
+        AppAppearanceMode.scheduled,
+      );
+      expect(find.text('日间浅色起点'), findsOneWidget);
+      expect(find.text('夜间深色起点'), findsOneWidget);
+      expect(find.text('07:00'), findsOneWidget);
+      expect(find.text('19:00'), findsOneWidget);
+
+      await tester.tap(find.byKey(const ValueKey('appearance_day_inc')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey('appearance_night_dec')));
+      await tester.pumpAndSettle();
+
+      expect(
+        c.read(appearanceSettingsControllerProvider),
+        const AppearanceSettings(
+          mode: AppAppearanceMode.scheduled,
+          dayStartMinutes: 480, // 08:00
+          dayEndMinutes: 1080, // 18:00
+        ),
+      );
+      expect(
+        await c.read(deviceSettingsStoreProvider).watchJson('appearance').first,
+        {'mode': 'scheduled', 'dayStartMinutes': 480, 'dayEndMinutes': 1080},
+      );
     });
 
     test('appearance persists in DriftDeviceSettingsStore and recovers from corrupt DB JSON', () async {
