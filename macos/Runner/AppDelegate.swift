@@ -5,6 +5,7 @@ import FlutterMacOS
 class AppDelegate: FlutterAppDelegate {
   private static var deepLinkChannel: FlutterMethodChannel?
   private static var pendingInitialLink: String?
+  private static var isFlutterReady = false
 
   static func attachDeepLinkChannel(messenger: FlutterBinaryMessenger) {
     let channel = FlutterMethodChannel(
@@ -14,6 +15,7 @@ class AppDelegate: FlutterAppDelegate {
     channel.setMethodCallHandler { call, result in
       switch call.method {
       case "getInitialLink":
+        isFlutterReady = true
         let link = pendingInitialLink
         pendingInitialLink = nil
         result(link)
@@ -40,7 +42,7 @@ class AppDelegate: FlutterAppDelegate {
       return false
     }
     let raw = url.absoluteString
-    if let channel = deepLinkChannel {
+    if isFlutterReady, let channel = deepLinkChannel {
       DispatchQueue.main.async {
         channel.invokeMethod("onLink", arguments: raw)
       }

@@ -545,7 +545,7 @@ class RuleStore {
         notModified: pending.updated.isEmpty && pending.rejected.isEmpty,
       );
     }
-    if (indexResp.statusCode == HttpStatus.notFound) {
+    if (_isLegacyNotFoundResponse(indexResp)) {
       await _saveLastChecked(now);
       return const RuleRefreshReport(notModified: true);
     }
@@ -980,6 +980,30 @@ class RuleStore {
       }
       rethrow;
     }
+  }
+
+  static bool _isLegacyNotFoundResponse(RuleHttpResponse resp) {
+    if (resp.statusCode == HttpStatus.notFound) return true;
+    if (resp.statusCode != HttpStatus.badRequest) return false;
+    final raw = resp.body;
+    if (raw == null || raw.isEmpty) return false;
+    try {
+      final decoded = jsonDecode(raw);
+      if (decoded is Map<String, Object?>) {
+        final status = decoded['statusCode']?.toString();
+        final code = decoded['code']?.toString().toLowerCase();
+        final error = decoded['error']?.toString().toLowerCase();
+        if (status == '404' ||
+            code == 'nosuchbucket' ||
+            code == 'nosuchkey' ||
+            (error != null && error.contains('not found'))) {
+          return true;
+        }
+      }
+    } on Object {
+      return false;
+    }
+    return false;
   }
 
   static ReaderRule? _pickNewer(ReaderRule? remote, ReaderRule? bundled) {

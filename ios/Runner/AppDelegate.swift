@@ -5,13 +5,14 @@ import UIKit
 @objc class AppDelegate: FlutterAppDelegate, FlutterImplicitEngineDelegate {
   private static var deepLinkChannel: FlutterMethodChannel?
   private static var pendingInitialLink: String?
+  private static var isFlutterReady = false
 
   static func handleIncomingUrl(_ url: URL) -> Bool {
     guard url.scheme?.lowercased() == "subtrack" else {
       return false
     }
     let raw = url.absoluteString
-    if let channel = deepLinkChannel {
+    if isFlutterReady, let channel = deepLinkChannel {
       DispatchQueue.main.async {
         channel.invokeMethod("onLink", arguments: raw)
       }
@@ -29,6 +30,7 @@ import UIKit
     channel.setMethodCallHandler { call, result in
       switch call.method {
       case "getInitialLink":
+        isFlutterReady = true
         let link = pendingInitialLink
         pendingInitialLink = nil
         result(link)

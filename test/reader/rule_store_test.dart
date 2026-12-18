@@ -524,7 +524,42 @@ void main() {
         isNull,
       );
     });
+
+    test(
+      'treats Supabase Storage HTTP 400 NoSuchBucket on index.json as up-to-date',
+      () async {
+        final store = RuleStore(
+          verifier: RuleVerifier(publicKeyBase64: testRulePublicKeyBase64),
+          bundleLoader: _MapBundleLoader(const {}),
+          remoteFetcher: const _FixedResponseRemoteRuleFetcher(
+            RuleHttpResponse(
+              statusCode: HttpStatus.badRequest,
+              body:
+                  '{"statusCode":"404","error":"Bucket not found","code":"NoSuchBucket"}',
+            ),
+          ),
+          clock: FixedClock(DateTime.utc(2026, 12, 18, 9)),
+          appVersion: '0.2.0',
+        );
+        addTearDown(store.dispose);
+
+        final report = await store.checkForUpdates(force: true);
+        expect(report.notModified, isTrue);
+        expect(report.skippedReason, isNull);
+        expect(store.status.lastCheckedAt, DateTime.utc(2026, 12, 18, 9));
+      },
+    );
   });
+}
+
+class _FixedResponseRemoteRuleFetcher implements RemoteRuleFetcher {
+  const _FixedResponseRemoteRuleFetcher(this.response);
+
+  final RuleHttpResponse response;
+
+  @override
+  Future<RuleHttpResponse> fetch(String relativePath, {String? etag}) async =>
+      response;
 }
 
 class _ThrowingRemoteRuleFetcher implements RemoteRuleFetcher {
