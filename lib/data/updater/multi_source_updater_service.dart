@@ -256,8 +256,27 @@ class MultiSourceUpdaterService implements MultiSourceUpdater {
       case MultiSourceFetchFailure<AppUpdateRelease>(
         :final hadVerificationFailure,
         :final hadNetworkOrHttpFailure,
+        :final attemptedSources,
+        :final allSourcesNotFound,
         :final summary,
       ):
+        if (allSourcesNotFound && attemptedSources.isNotEmpty) {
+          _lastCheckedAt = now;
+          await _writeMetaPatch({'lastCheckedAt': now.toIso8601String()});
+          final source = attemptedSources.first;
+          _setState(
+            AppUpdateState.upToDate(
+              currentVersion: parsedCurrent.canonical,
+              source: source,
+              checkedAt: now,
+            ),
+          );
+          return AppUpdateUpToDate(
+            currentVersion: parsedCurrent.canonical,
+            source: source,
+            checkedAt: now,
+          );
+        }
         final kind = hadVerificationFailure && !hadNetworkOrHttpFailure
             ? AppUpdateErrorKind.verificationFailed
             : AppUpdateErrorKind.allSourcesFailed;

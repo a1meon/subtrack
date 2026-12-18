@@ -4,9 +4,11 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../data/remote/auth_callback_link.dart';
 import '../features/home/home_controller.dart';
 import '../features/settings/reminder_controller.dart';
 import 'appearance.dart';
+import 'deep_link_bridge.dart';
 import 'di.dart';
 import 'router.dart';
 import 'theme/app_motion.dart';
@@ -32,6 +34,7 @@ class SubTrackApp extends ConsumerStatefulWidget {
 
 class _SubTrackAppState extends ConsumerState<SubTrackApp> {
   AppLifecycleListener? _lifecycleListener;
+  StreamSubscription<String>? _deepLinkSub;
 
   @override
   void initState() {
@@ -43,6 +46,8 @@ class _SubTrackAppState extends ConsumerState<SubTrackApp> {
       ),
     );
     unawaited(ref.read(notificationPermissionProvider.notifier).sync());
+    _deepLinkSub = DeepLinkBridge.links.listen(_handleDeepLink);
+    unawaited(DeepLinkBridge.start());
     _lifecycleListener = AppLifecycleListener(
       onResume: () {
         ref.read(appearanceProvider.notifier).refresh();
@@ -51,8 +56,20 @@ class _SubTrackAppState extends ConsumerState<SubTrackApp> {
     );
   }
 
+  Future<void> _handleDeepLink(String rawUrl) async {
+    if (!mounted) return;
+    final parsed = parseAuthCallbackLink(rawUrl);
+    if (parsed == null) return;
+    try {
+      await ref.read(syncServiceProvider).completeAuthCallback(rawUrl);
+    } on Object {
+      // Errors on deep-link auth callbacks are surfaced silently or via sync UI.
+    }
+  }
+
   @override
   void dispose() {
+    unawaited(_deepLinkSub?.cancel());
     _lifecycleListener?.dispose();
     super.dispose();
   }

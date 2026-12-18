@@ -312,7 +312,8 @@ class _SubscriptionEditorState extends ConsumerState<SubscriptionEditor> {
       if (!_accountDefaulted) {
         _accountDefaulted = true;
         // Default to the first existing account unless "添加账号" asked
-        // for a new one.
+        // for a new one. When there are no accounts yet, prefill「默认账号」
+        // so the minimalist 3-row form saves in one tap.
         if (!model.isEdit &&
             !widget.newAccount &&
             model.accountId == null &&
@@ -320,6 +321,11 @@ class _SubscriptionEditorState extends ConsumerState<SubscriptionEditor> {
           model
             ..accountId = accounts.first.id
             ..newAccount = false;
+        } else if (!model.isEdit &&
+            model.newAccount &&
+            model.newAccountLabel.trim().isEmpty &&
+            accounts.isEmpty) {
+          model.newAccountLabel = '默认账号';
         }
       } else if (!model.isEdit &&
           !model.newAccount &&
@@ -333,6 +339,9 @@ class _SubscriptionEditorState extends ConsumerState<SubscriptionEditor> {
           model
             ..accountId = null
             ..newAccount = true;
+          if (model.newAccountLabel.trim().isEmpty && accounts.isEmpty) {
+            model.newAccountLabel = '默认账号';
+          }
         }
       }
       body = Column(
@@ -428,9 +437,9 @@ class _SubscriptionEditorState extends ConsumerState<SubscriptionEditor> {
               Flexible(
                 child: SingleChildScrollView(
                   padding: EdgeInsets.fromLTRB(
-                    t.space.s4,
+                    t.isDesktop ? 28.0 : 20.0,
                     t.space.s3,
-                    t.space.s4,
+                    t.isDesktop ? 28.0 : 20.0,
                     showMobileStickyCta
                         ? t.space.s4
                         : t.space.s6 + MediaQuery.paddingOf(context).bottom,
@@ -469,9 +478,9 @@ class _SubscriptionEditorState extends ConsumerState<SubscriptionEditor> {
               if (showMobileStickyCta)
                 Container(
                   padding: EdgeInsets.fromLTRB(
-                    t.space.s4,
+                    20.0,
                     t.space.s3,
-                    t.space.s4,
+                    20.0,
                     t.space.s3 + MediaQuery.paddingOf(context).bottom,
                   ),
                   decoration: BoxDecoration(

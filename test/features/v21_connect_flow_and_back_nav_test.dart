@@ -258,7 +258,7 @@ void main() {
     );
 
     testWidgets(
-      '2. Home empty state "连接 ChatGPT / Claude / RunningHub 自动读取" back navigation to picker and home',
+      '2. Home empty state "添加订阅" back navigation to picker and home',
       (tester) async {
         final container = await pumpApp(tester, size: const Size(393, 844));
         // Clear subscriptions while keeping built-in platforms so empty state renders.
@@ -268,10 +268,10 @@ void main() {
         await tester.pumpAndSettle();
         expect(store.subscriptions, isEmpty);
 
-        final connectCta = find.text('连接 ChatGPT / Claude / RunningHub 自动读取');
-        expect(connectCta, findsOneWidget);
+        final addCta = find.text('添加订阅');
+        expect(addCta, findsOneWidget);
 
-        await tester.tap(connectCta);
+        await tester.tap(addCta);
         await tester.pumpAndSettle();
         expect(find.byType(PlatformPicker), findsOneWidget);
 
@@ -287,7 +287,7 @@ void main() {
         await tester.tap(find.text('取消'));
         await tester.pumpAndSettle();
         expect(find.byType(PlatformPicker), findsNothing);
-        expect(connectCta, findsOneWidget);
+        expect(addCta, findsOneWidget);
       },
     );
 

@@ -62,6 +62,23 @@ class _ControlledSyncService implements SyncService {
   }
 
   @override
+  Future<void> completeAuthCallback(String rawUrl, {String? email}) async {
+    verifyCalls++;
+    final completer = verifyCompleter;
+    if (completer != null) {
+      await completer.future;
+    }
+    final err = nextVerifyError;
+    if (err != null) throw err;
+    emit(
+      SyncState.idle(
+        email: email ?? 'callback@example.com',
+        lastSyncedAt: testNow,
+      ),
+    );
+  }
+
+  @override
   Future<void> signOut() async {
     signOutCalls++;
     emit(const SyncState.signedOut());
@@ -85,7 +102,7 @@ void main() {
           syncServiceProvider.overrideWithValue(const LocalOnlySyncService()),
         ],
       );
-      expect(find.text('未配置，仅本地使用'), findsWidgets);
+      expect(find.text('仅本地模式'), findsOneWidget);
       expect(find.byKey(const ValueKey('sync_email_field')), findsNothing);
     });
   });
@@ -107,8 +124,11 @@ void main() {
         overrides: [syncServiceProvider.overrideWithValue(service)],
       );
 
-      expect(find.text('未登录 · 仅存本机'), findsOneWidget);
-      expect(find.text('邮箱验证码登录'), findsOneWidget);
+      expect(find.byKey(const ValueKey('sync_email_field')), findsOneWidget);
+      expect(
+        find.byKey(const ValueKey('sync_send_otp_button')),
+        findsOneWidget,
+      );
 
       // Empty email validation.
       await tester.tap(find.byKey(const ValueKey('sync_send_otp_button')));
@@ -131,15 +151,15 @@ void main() {
       );
       await tester.tap(find.byKey(const ValueKey('sync_send_otp_button')));
       await tester.pump();
-      expect(find.text('输入邮箱验证码'), findsOneWidget);
-      expect(find.text('60 秒后可重发'), findsOneWidget);
+      expect(find.byKey(const ValueKey('sync_otp_field')), findsOneWidget);
+      expect(find.text('60 秒后重发'), findsOneWidget);
       await tester.pump(const Duration(seconds: 1));
-      expect(find.text('59 秒后可重发'), findsOneWidget);
+      expect(find.text('59 秒后重发'), findsOneWidget);
 
       // Change email returns to step 1.
       await tester.tap(find.byKey(const ValueKey('sync_change_email_button')));
       await tester.pumpAndSettle();
-      expect(find.text('邮箱验证码登录'), findsOneWidget);
+      expect(find.byKey(const ValueKey('sync_email_field')), findsOneWidget);
 
       // Re-send and test wrong OTP.
       await tester.tap(find.byKey(const ValueKey('sync_send_otp_button')));
@@ -244,7 +264,7 @@ void main() {
         service.nextSendError = null;
         await tester.tap(find.text('重试 ›'));
         await tester.pumpAndSettle();
-        expect(find.text('输入邮箱验证码'), findsOneWidget);
+        expect(find.byKey(const ValueKey('sync_otp_field')), findsOneWidget);
 
         // Unexpected non-SyncAuthException must show generic copy, never raw error.
         service.nextVerifyError = StateError('SECRET_TOKEN_LEAK');
@@ -396,7 +416,7 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(find.text('退出登录').last);
       await tester.pumpAndSettle();
-      expect(find.text('未登录 · 仅存本机'), findsOneWidget);
+      expect(find.byKey(const ValueKey('sync_email_field')), findsOneWidget);
       expect(service.currentState, const SyncState.signedOut());
     });
   });
@@ -468,7 +488,7 @@ void main() {
       expect(find.text('同步失败：鉴权失败'), findsOneWidget);
       await tester.tap(find.text('重试 ›'));
       await tester.pumpAndSettle();
-      expect(find.text('刚刚同步'), findsOneWidget);
+      expect(find.text('alice'), findsOneWidget);
     });
 
     testWidgets(
@@ -514,7 +534,7 @@ void main() {
         overrides: [syncServiceProvider.overrideWithValue(service)],
       );
       expect(tester.takeException(), isNull);
-      expect(find.text('邮箱验证码登录'), findsOneWidget);
+      expect(find.byKey(const ValueKey('sync_email_field')), findsOneWidget);
 
       service.emitState(
         SyncState.idle(email: 'mac@example.com', lastSyncedAt: testNow),
@@ -532,7 +552,7 @@ void main() {
         location: '/settings/sync',
       );
       expect(tester.takeException(), isNull);
-      expect(find.text('未登录 · 仅存本机'), findsOneWidget);
+      expect(find.byKey(const ValueKey('sync_email_field')), findsOneWidget);
     });
 
     for (final scale in [1.35, 2.0]) {

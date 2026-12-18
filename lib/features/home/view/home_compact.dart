@@ -7,14 +7,15 @@ import '../../../app/theme/app_tokens.dart';
 import '../../../data/repositories/sync_state.dart';
 import '../../../shared/widgets/tactile_scale.dart';
 import '../../../shared/widgets/toast.dart';
+import '../../settings/view/settings_page.dart';
 import '../../subscriptions/view/open_subscription_editor.dart';
 import '../home_category_filter.dart';
 import '../home_controller.dart';
 import 'home_list_sliver.dart';
-import 'sync_status_text.dart';
 
-/// Phone home: large title that collapses into the bar, ⚙ left, + right,
-/// pull to refresh.
+/// Phone shell (`< 600px`):
+/// - Clean top header with aligned `订阅` title + clickable `登录同步` pill.
+/// - Fixed bottom navigation bar: `订阅` left · centered solid `+` · `设置` right.
 class HomeCompact extends ConsumerStatefulWidget {
   const HomeCompact({super.key});
 
@@ -24,16 +25,7 @@ class HomeCompact extends ConsumerStatefulWidget {
 
 class _HomeCompactState extends ConsumerState<HomeCompact> {
   final _scroll = ScrollController();
-  bool _collapsed = false;
-
-  @override
-  void initState() {
-    super.initState();
-    _scroll.addListener(() {
-      final collapsed = _scroll.offset > 40;
-      if (collapsed != _collapsed) setState(() => _collapsed = collapsed);
-    });
-  }
+  int _tabIndex = 0;
 
   @override
   void dispose() {
@@ -71,58 +63,34 @@ class _HomeCompactState extends ConsumerState<HomeCompact> {
       openPlatform: (id) => context.push(Routes.platform(id)),
       addSubscription: () => openSubscriptionEditor(context),
     );
-    return Scaffold(
-      body: RefreshIndicator(
+
+    final subscriptionsTab = SafeArea(
+      bottom: false,
+      child: RefreshIndicator(
         onRefresh: _refresh,
-        edgeOffset: kToolbarHeight + MediaQuery.paddingOf(context).top,
         child: CustomScrollView(
           controller: _scroll,
           physics: const AlwaysScrollableScrollPhysics(),
           slivers: [
-            SliverAppBar(
-              pinned: true,
-              leading: TactileScale(
-                child: IconButton(
-                  tooltip: '设置',
-                  icon: const Icon(Icons.settings_outlined),
-                  onPressed: () => context.push(Routes.settings),
-                ),
-              ),
-              title: AnimatedOpacity(
-                opacity: _collapsed ? 1 : 0,
-                duration: t.motion.fast,
-                child: const Text('订阅'),
-              ),
-              actions: [
-                TactileScale(
-                  child: IconButton(
-                    tooltip: '添加订阅',
-                    icon: const Icon(Icons.add_rounded, size: 26),
-                    onPressed: () => openSubscriptionEditor(context),
-                  ),
-                ),
-                SizedBox(width: t.space.s1),
-              ],
-            ),
             SliverPadding(
               padding: EdgeInsets.fromLTRB(
-                t.space.s4,
-                0,
-                t.space.s4,
-                t.space.s2,
+                t.space.s5,
+                t.space.s3 + 2,
+                t.space.s5,
+                t.space.s3,
               ),
               sliver: SliverToBoxAdapter(
                 child: Row(
-                  crossAxisAlignment: CrossAxisAlignment.baseline,
-                  textBaseline: TextBaseline.alphabetic,
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  crossAxisAlignment: CrossAxisAlignment.center,
                   children: [
                     Semantics(
                       header: true,
                       child: Text('订阅', style: t.text.largeTitle),
                     ),
-                    const Spacer(),
+                    SizedBox(width: t.space.s3),
                     Flexible(
-                      child: SyncStatusText(
+                      child: _HomeSyncCapsule(
                         onTap: () => context.push(Routes.syncSettings),
                       ),
                     ),
@@ -131,11 +99,266 @@ class _HomeCompactState extends ConsumerState<HomeCompact> {
               ),
             ),
             SliverPadding(
-              padding: EdgeInsets.symmetric(horizontal: t.space.s4),
+              padding: EdgeInsets.symmetric(horizontal: t.space.s5),
               sliver: HomeListSliver(actions: actions),
             ),
-            SliverToBoxAdapter(
-              child: SizedBox(height: MediaQuery.paddingOf(context).bottom),
+            SliverToBoxAdapter(child: SizedBox(height: t.space.s6)),
+          ],
+        ),
+      ),
+    );
+
+    return Scaffold(
+      body: IndexedStack(
+        index: _tabIndex,
+        children: [subscriptionsTab, const SettingsPage(embedded: true)],
+      ),
+      bottomNavigationBar: _CompactBottomBar(
+        currentIndex: _tabIndex,
+        onSelectTab: (index) => setState(() => _tabIndex = index),
+        onAddTap: () => openSubscriptionEditor(context),
+      ),
+    );
+  }
+}
+
+class _HomeSyncCapsule extends ConsumerWidget {
+  const _HomeSyncCapsule({required this.onTap});
+
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final t = context.tokens;
+    final c = t.colors;
+    final state = ref.watch(syncStateProvider).value;
+
+    final bool signedIn = switch (state) {
+      SyncIdle() ||
+      SyncSyncing() ||
+      SyncOffline() ||
+      SyncError() ||
+      SyncCloudUnavailable() => true,
+      _ => false,
+    };
+
+    final String label;
+    final Color? dotColor;
+    if (!signedIn) {
+      label = '登录同步';
+      dotColor = null;
+    } else {
+      final emailPrefix = _emailPrefix(state?.email);
+      switch (state!) {
+        case SyncIdle():
+          label = emailPrefix ?? '已同步';
+          dotColor = c.okFg;
+        case SyncSyncing():
+          label = '同步中…';
+          dotColor = c.accent;
+        case SyncOffline():
+          label = '离线';
+          dotColor = c.textTertiary;
+        case SyncError():
+          label = '同步失败';
+          dotColor = c.dangerFg;
+        case SyncCloudUnavailable():
+          label = '云端不可用';
+          dotColor = c.warningFg;
+        default:
+          label = '登录同步';
+          dotColor = null;
+      }
+    }
+
+    return Semantics(
+      button: true,
+      label: label,
+      excludeSemantics: true,
+      child: TactileScale(
+        child: Material(
+          key: const ValueKey('home_sync_capsule'),
+          color: c.bgSubtle,
+          borderRadius: BorderRadius.circular(t.radius.full),
+          clipBehavior: Clip.antiAlias,
+          child: InkWell(
+            onTap: onTap,
+            hoverColor: c.bgHover,
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 6),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  if (dotColor != null)
+                    Container(
+                      width: 6,
+                      height: 6,
+                      decoration: BoxDecoration(
+                        color: dotColor,
+                        shape: BoxShape.circle,
+                      ),
+                    )
+                  else
+                    Icon(Icons.cloud_outlined, size: 13, color: c.textPrimary),
+                  const SizedBox(width: 5),
+                  Flexible(
+                    child: Text(
+                      label,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: t.text.footnote.copyWith(
+                        fontSize: 12.5,
+                        fontWeight: FontWeight.w500,
+                        color: signedIn ? c.textSecondary : c.textPrimary,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  static String? _emailPrefix(String? email) {
+    final trimmed = email?.trim();
+    if (trimmed == null || trimmed.isEmpty) return null;
+    final at = trimmed.indexOf('@');
+    final prefix = at > 0 ? trimmed.substring(0, at) : trimmed;
+    return prefix.length > 12 ? '${prefix.substring(0, 12)}…' : prefix;
+  }
+}
+
+class _CompactBottomBar extends StatelessWidget {
+  const _CompactBottomBar({
+    required this.currentIndex,
+    required this.onSelectTab,
+    required this.onAddTap,
+  });
+
+  final int currentIndex;
+  final ValueChanged<int> onSelectTab;
+  final VoidCallback onAddTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final t = context.tokens;
+    final c = t.colors;
+    return DecoratedBox(
+      key: const ValueKey('compact_bottom_nav'),
+      decoration: BoxDecoration(
+        color: c.bgCanvas,
+        border: Border(top: BorderSide(color: c.borderHairline, width: 0.5)),
+      ),
+      child: SafeArea(
+        top: false,
+        child: SizedBox(
+          height: 56,
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.center,
+            children: [
+              Expanded(
+                child: _BottomNavTab(
+                  key: const ValueKey('bottom_tab_subscriptions'),
+                  icon: currentIndex == 0
+                      ? Icons.layers_rounded
+                      : Icons.layers_outlined,
+                  label: '订阅',
+                  selected: currentIndex == 0,
+                  onTap: () => onSelectTab(0),
+                ),
+              ),
+              Semantics(
+                button: true,
+                label: '添加订阅',
+                excludeSemantics: true,
+                child: Tooltip(
+                  message: '添加订阅',
+                  child: TactileScale(
+                    child: Material(
+                      key: const ValueKey('bottom_nav_add_button'),
+                      color: c.accent,
+                      borderRadius: BorderRadius.circular(12),
+                      clipBehavior: Clip.antiAlias,
+                      child: InkWell(
+                        onTap: onAddTap,
+                        child: SizedBox(
+                          width: 48,
+                          height: 38,
+                          child: Icon(
+                            Icons.add_rounded,
+                            size: 22,
+                            color: c.textOnAccent,
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+              Expanded(
+                child: _BottomNavTab(
+                  key: const ValueKey('bottom_tab_settings'),
+                  icon: currentIndex == 1
+                      ? Icons.settings_rounded
+                      : Icons.settings_outlined,
+                  label: '设置',
+                  selected: currentIndex == 1,
+                  onTap: () => onSelectTab(1),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _BottomNavTab extends StatelessWidget {
+  const _BottomNavTab({
+    super.key,
+    required this.icon,
+    required this.label,
+    required this.selected,
+    required this.onTap,
+  });
+
+  final IconData icon;
+  final String label;
+  final bool selected;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final t = context.tokens;
+    final c = t.colors;
+    final color = selected ? c.textPrimary : c.textTertiary;
+    return Semantics(
+      button: true,
+      selected: selected,
+      label: label,
+      excludeSemantics: true,
+      child: InkWell(
+        onTap: onTap,
+        child: Column(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            Icon(icon, size: 22, color: color),
+            const SizedBox(height: 2),
+            Text(
+              label,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              textScaler: MediaQuery.textScalerOf(context)
+                  .clamp(maxScaleFactor: 1.2),
+              style: t.text.caption.copyWith(
+                fontSize: 11,
+                fontWeight: selected ? FontWeight.w600 : FontWeight.w400,
+                color: color,
+              ),
             ),
           ],
         ),

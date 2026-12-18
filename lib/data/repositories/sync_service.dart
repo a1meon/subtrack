@@ -14,6 +14,11 @@ abstract interface class SyncService {
   /// Throws [SyncAuthException] on failure.
   Future<void> verifyOtp(String email, String code);
 
+  /// Completes sign-in from an email confirmation URL (either a native
+  /// `subtrack://auth-callback` deep link or a pasted `localhost:3000` /
+  /// Supabase verify URL). Throws [SyncAuthException] on failure.
+  Future<void> completeAuthCallback(String rawUrl, {String? email});
+
   /// Signs out of cloud sync without deleting local data or platform logins.
   /// Must complete local sign-out without throwing even if offline.
   Future<void> signOut();

@@ -6,15 +6,14 @@ import '../../../shared/widgets/app_button.dart';
 /// Visual tone for [SyncStatusCard].
 enum SyncCardTone { neutral, accent, ok, warning, danger }
 
-/// Summary card at the top of the Cloud Sync page (F6): icon/spinner + status
-/// title + description + optional primary/secondary action (e.g. "重试").
+/// Summary header at the top of the Cloud Sync page.
 class SyncStatusCard extends StatelessWidget {
   const SyncStatusCard({
     super.key,
     required this.title,
-    required this.subtitle,
     required this.tone,
     required this.icon,
+    this.subtitle,
     this.spinning = false,
     this.actionLabel,
     this.onAction,
@@ -22,7 +21,7 @@ class SyncStatusCard extends StatelessWidget {
   });
 
   final String title;
-  final String subtitle;
+  final String? subtitle;
   final SyncCardTone tone;
   final IconData icon;
   final bool spinning;
@@ -53,7 +52,9 @@ class SyncStatusCard extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
                 Row(
-                  crossAxisAlignment: CrossAxisAlignment.start,
+                  crossAxisAlignment: subtitle == null
+                      ? CrossAxisAlignment.center
+                      : CrossAxisAlignment.start,
                   children: [
                     Container(
                       width: t.isDesktop ? 36 : 40,
@@ -81,13 +82,15 @@ class SyncStatusCard extends StatelessWidget {
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           Text(title, style: t.text.headline),
-                          SizedBox(height: t.space.s1),
-                          Text(
-                            subtitle,
-                            style: t.text.subhead.copyWith(
-                              color: c.textSecondary,
+                          if (subtitle != null && subtitle!.isNotEmpty) ...[
+                            SizedBox(height: t.space.s1),
+                            Text(
+                              subtitle!,
+                              style: t.text.subhead.copyWith(
+                                color: c.textSecondary,
+                              ),
                             ),
-                          ),
+                          ],
                         ],
                       ),
                     ),

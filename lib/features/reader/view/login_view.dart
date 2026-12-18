@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../../app/deep_link_bridge.dart';
 import '../../../app/di.dart';
 import '../../../app/theme/app_motion.dart';
 import '../../../app/theme/app_tokens.dart';
@@ -584,40 +585,51 @@ class _LoginViewState extends ConsumerState<LoginView>
     }
 
     if (thirdParty) {
+      final isGoogle = _url.host.toLowerCase().contains('google');
+      final homepageUri = widget.platform.homepageUrl != null
+          ? Uri.tryParse(widget.platform.homepageUrl!)
+          : null;
       return _FloatingCard(
         child: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
+              crossAxisAlignment: CrossAxisAlignment.center,
               children: [
-                Padding(
-                  padding: const EdgeInsets.only(top: 1),
-                  child: Icon(
-                    Icons.info_outline_rounded,
-                    size: 16,
-                    color: c.textSecondary,
-                  ),
+                Icon(
+                  Icons.info_outline_rounded,
+                  size: 16,
+                  color: c.textSecondary,
                 ),
                 const SizedBox(width: 8),
                 Expanded(
                   child: Text(
-                    '第三方登录可能无法在这里完成，请改用邮箱和密码登录，或改为手动填写',
+                    isGoogle
+                        ? '暂不支持内嵌 Google 登录，请直接用邮箱登录'
+                        : '暂不支持内嵌第三方登录，请直接用邮箱登录',
                     style: t.text.footnote.copyWith(
                       color: c.textPrimary,
-                      height: 1.4,
+                      height: 1.35,
                     ),
                   ),
                 ),
               ],
             ),
             const SizedBox(height: 10),
-            Row(
-              mainAxisAlignment: MainAxisAlignment.end,
+            Wrap(
+              alignment: WrapAlignment.end,
+              spacing: 8,
+              runSpacing: 6,
               children: [
+                if (homepageUri != null)
+                  _MiniCapsuleButton(
+                    label: '浏览器打开官网',
+                    onPressed: () => unawaited(
+                      DeepLinkBridge.openExternalBrowserUrl(homepageUri),
+                    ),
+                  ),
                 _MiniCapsuleButton(label: '手动填写', onPressed: widget.onManual),
-                const SizedBox(width: 8),
                 _MiniCapsuleButton(
                   label: '重新登录',
                   primary: true,
@@ -631,38 +643,66 @@ class _LoginViewState extends ConsumerState<LoginView>
     }
 
     if (_blockedProviderHost != null) {
+      final isGoogle = _blockedProviderHost!.toLowerCase().contains('google');
+      final homepageUri = widget.platform.homepageUrl != null
+          ? Uri.tryParse(widget.platform.homepageUrl!)
+          : null;
       return _FloatingCard(
         key: const ValueKey('blocked_oauth_banner'),
-        child: Row(
-          crossAxisAlignment: CrossAxisAlignment.start,
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Padding(
-              padding: const EdgeInsets.only(top: 1),
-              child: Icon(
-                Icons.info_outline_rounded,
-                size: 16,
-                color: c.textSecondary,
-              ),
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.center,
+              children: [
+                Icon(
+                  Icons.info_outline_rounded,
+                  size: 16,
+                  color: c.textSecondary,
+                ),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Text(
+                    isGoogle
+                        ? '暂不支持内嵌 Google 登录，请直接用邮箱登录'
+                        : '暂不支持内嵌第三方登录，请直接用邮箱登录',
+                    style: t.text.footnote.copyWith(
+                      color: c.textPrimary,
+                      height: 1.35,
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 4),
+                IconButton(
+                  tooltip: '关闭提示',
+                  visualDensity: VisualDensity.compact,
+                  padding: EdgeInsets.zero,
+                  constraints: const BoxConstraints(
+                    minWidth: 28,
+                    minHeight: 28,
+                  ),
+                  icon: Icon(
+                    Icons.close_rounded,
+                    size: 15,
+                    color: c.textTertiary,
+                  ),
+                  onPressed: () => setState(() => _blockedProviderHost = null),
+                ),
+              ],
             ),
-            const SizedBox(width: 8),
-            Expanded(
-              child: Text(
-                '内嵌网页暂不支持 $_blockedProviderHost 快捷登录，请改用页面上的「邮箱 + 密码」或「邮箱验证码」直接登录。',
-                style: t.text.footnote.copyWith(
-                  color: c.textPrimary,
-                  height: 1.4,
+            if (homepageUri != null) ...[
+              const SizedBox(height: 8),
+              Align(
+                alignment: AlignmentDirectional.centerEnd,
+                child: _MiniCapsuleButton(
+                  label: '浏览器打开官网',
+                  onPressed: () => unawaited(
+                    DeepLinkBridge.openExternalBrowserUrl(homepageUri),
+                  ),
                 ),
               ),
-            ),
-            const SizedBox(width: 4),
-            IconButton(
-              tooltip: '关闭提示',
-              visualDensity: VisualDensity.compact,
-              padding: EdgeInsets.zero,
-              constraints: const BoxConstraints(minWidth: 28, minHeight: 28),
-              icon: Icon(Icons.close_rounded, size: 15, color: c.textTertiary),
-              onPressed: () => setState(() => _blockedProviderHost = null),
-            ),
+            ],
           ],
         ),
       );

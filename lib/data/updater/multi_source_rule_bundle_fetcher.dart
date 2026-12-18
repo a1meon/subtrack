@@ -52,11 +52,13 @@ class MultiSourceRuleBundleFetcher implements RemoteRuleBundleFetcher {
       MultiSourceFetchFailure<String>(
         :final hadVerificationFailure,
         :final hadNetworkOrHttpFailure,
+        :final allSourcesNotFound,
         :final summary,
       ) =>
         RuleBundleFetchFailed(
           allFailedVerification:
               hadVerificationFailure && !hadNetworkOrHttpFailure,
+          allSourcesNotFound: allSourcesNotFound,
           detail: summary,
         ),
     };

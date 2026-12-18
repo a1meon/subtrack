@@ -12,6 +12,8 @@ import '../../../shared/widgets/app_button.dart';
 import '../../../shared/widgets/empty_state.dart';
 import '../../../shared/widgets/grouped_section.dart';
 import '../../../shared/widgets/platform_avatar.dart';
+import '../../../shared/widgets/platform_icon_picker.dart';
+import '../../../shared/widgets/platform_icons.dart';
 import '../../../shared/widgets/spring_segmented_control.dart';
 import '../../../shared/widgets/tactile_scale.dart';
 import '../../accounts/accounts_controller.dart';
@@ -19,13 +21,28 @@ import '../../home/home_category_filter.dart';
 import '../panel_address.dart';
 import 'field_row.dart';
 
-/// Step 1 of adding (V2.1 Editorial & Frameless Craft):
-/// - Borderless `bgSubtle` search field + frameless underline category rail.
-/// - Mobile (`< 600px`): single-column frameless hairline list (52px rows,
-///   full platform name without truncation, zero green dots, zero "手动").
-/// - Desktop (`>= 600px`): 3-column frameless grid (zero borders/dots/"手动").
-/// - Custom platform collapsed into a single `+ 添加自定义订阅…` row at the
-///   bottom, transitioning cleanly to a dedicated custom-platform sub-view.
+/// Display section titles for grouped "全部" view in [PlatformPicker].
+String _sectionTitleFor(PlatformCategory category) => switch (category) {
+  PlatformCategory.aiTools => 'AI 工具',
+  PlatformCategory.video => '视频娱乐',
+  PlatformCategory.music => '音乐播客',
+  PlatformCategory.vpn => 'VPN 与网络',
+  PlatformCategory.other => '效率与会员',
+};
+
+const List<PlatformCategory> _sectionOrder = [
+  PlatformCategory.aiTools,
+  PlatformCategory.video,
+  PlatformCategory.music,
+  PlatformCategory.vpn,
+  PlatformCategory.other,
+];
+
+/// Step 1 of adding (V2.2):
+/// - Search bar + standalone `+ 自定义` entry on top (never mixed into built-in rows).
+/// - Under `全部`, platforms are grouped cleanly by category with authentic
+///   vector icons and zero cluttered capability badges.
+/// - Custom sub-view includes live 64-icon + 10-color Icon Picker.
 class PlatformPicker extends ConsumerStatefulWidget {
   const PlatformPicker({
     super.key,
@@ -35,9 +52,6 @@ class PlatformPicker extends ConsumerStatefulWidget {
   });
 
   final ValueChanged<Platform> onPicked;
-
-  /// Optional externally controlled flag for the custom-platform sub-view so
-  /// [SubscriptionEditor] can render `‹ 返回` in [EditorTopBar].
   final bool? creatingCustom;
   final ValueChanged<bool>? onCreatingCustomChanged;
 
@@ -53,6 +67,7 @@ class _PlatformPickerState extends ConsumerState<PlatformPicker> {
   UiCategoryFilter _category = UiCategoryFilter.all;
   PlatformCategory _customCategory = PlatformCategory.other;
   ReadChannel? _customChannel;
+  String? _customIconEmoji;
   bool _localCreatingCustom = false;
   bool _adding = false;
   String? _customError;
@@ -80,8 +95,6 @@ class _PlatformPickerState extends ConsumerState<PlatformPicker> {
     super.dispose();
   }
 
-  /// The built-in V2Board entry has no address of its own, so it leads to
-  /// the custom sub-view with the panel URL field focused.
   void _pick(Platform p) {
     if (p.readChannel != ReadChannel.tplV2board || p.homepageUrl != null) {
       widget.onPicked(p);
@@ -90,6 +103,7 @@ class _PlatformPickerState extends ConsumerState<PlatformPicker> {
     setState(() {
       _customChannel = ReadChannel.tplV2board;
       _customCategory = PlatformCategory.vpn;
+      _customIconEmoji ??= encodePlatformIcon('net_plane', swatchId: 'indigo');
       _panelError = null;
       _customError = null;
     });
@@ -117,6 +131,16 @@ class _PlatformPickerState extends ConsumerState<PlatformPicker> {
     if (_isPanel) _customCategory = PlatformCategory.vpn;
   });
 
+  Future<void> _pickCustomIcon() async {
+    final picked = await showPlatformIconPicker(
+      context,
+      initialEncoded: _customIconEmoji,
+    );
+    if (picked != null && mounted) {
+      setState(() => _customIconEmoji = picked);
+    }
+  }
+
   Future<void> _addCustom(List<Platform> existing) async {
     String? panelUrl;
     if (_isPanel) {
@@ -134,7 +158,6 @@ class _PlatformPickerState extends ConsumerState<PlatformPicker> {
         .where((p) => p.name.toLowerCase() == name.toLowerCase())
         .firstOrNull;
     if (same != null) {
-      // Picking it would silently drop the address just entered.
       if (_isPanel && same.homepageUrl != panelUrl) {
         setState(() => _customError = '已有同名平台，请换一个名称');
         return;
@@ -152,6 +175,7 @@ class _PlatformPickerState extends ConsumerState<PlatformPicker> {
           .addCustom(
             name: name,
             homepageUrl: panelUrl,
+            iconEmoji: _customIconEmoji,
             category: _customCategory,
             readChannel: _customChannel,
           );
@@ -217,47 +241,90 @@ class _PlatformPickerState extends ConsumerState<PlatformPicker> {
       for (final p in all)
         if (q.isEmpty || p.name.toLowerCase().contains(q)) p,
     ];
-    final list =
-        [
-          for (final p in searched)
-            if (_category.matchesPlatformCategory(p.category)) p,
-        ]..sort((a, b) {
-          final aAuto = a.supportsWebReader || supportsDirectSecret(a);
-          final bAuto = b.supportsWebReader || supportsDirectSecret(b);
-          if (aAuto != bAuto) {
-            return aAuto ? -1 : 1;
-          }
-          return a.name.compareTo(b.name);
-        });
+    final filtered = [
+      for (final p in searched)
+        if (_category.matchesPlatformCategory(p.category)) p,
+    ];
 
     int countFor(UiCategoryFilter cat) => cat == UiCategoryFilter.all
         ? searched.length
         : searched.where((p) => cat.matchesPlatformCategory(p.category)).length;
 
+    final showGrouped = _category == UiCategoryFilter.all && q.isEmpty;
+
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        SizedBox(
-          height: t.isDesktop ? 34 : 38,
-          child: TextField(
-            controller: _search,
-            onChanged: (_) => setState(() {}),
-            style: t.text.body,
-            decoration: InputDecoration(
-              hintText: '搜索平台',
-              isDense: true,
-              contentPadding: EdgeInsets.symmetric(
-                horizontal: t.space.s3,
-                vertical: t.isDesktop ? 7 : 9,
+        Row(
+          children: [
+            Expanded(
+              child: SizedBox(
+                height: t.isDesktop ? 34 : 38,
+                child: TextField(
+                  controller: _search,
+                  onChanged: (_) => setState(() {}),
+                  style: t.text.body,
+                  decoration: InputDecoration(
+                    hintText: '搜索平台',
+                    isDense: true,
+                    contentPadding: EdgeInsets.symmetric(
+                      horizontal: t.space.s3,
+                      vertical: t.isDesktop ? 7 : 9,
+                    ),
+                    prefixIcon: Icon(
+                      Icons.search_rounded,
+                      size: 16,
+                      color: c.textTertiary,
+                    ),
+                    prefixIconConstraints: const BoxConstraints(minWidth: 34),
+                  ),
+                ),
               ),
-              prefixIcon: Icon(
-                Icons.search_rounded,
-                size: 16,
-                color: c.textTertiary,
-              ),
-              prefixIconConstraints: const BoxConstraints(minWidth: 34),
             ),
-          ),
+            SizedBox(width: t.space.s2),
+            Semantics(
+              button: true,
+              label: '自定义订阅',
+              excludeSemantics: true,
+              child: TactileScale(
+                child: Material(
+                  key: const ValueKey('add_custom_platform_entry'),
+                  color: c.bgSubtle,
+                  borderRadius: BorderRadius.circular(10),
+                  clipBehavior: Clip.antiAlias,
+                  child: InkWell(
+                    onTap: () => _openCustomSubView(prefillName: _search.text),
+                    hoverColor: c.bgHover,
+                    child: SizedBox(
+                      height: t.isDesktop ? 34 : 38,
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(horizontal: 11),
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Icon(
+                              Icons.add_rounded,
+                              size: 15,
+                              color: c.textPrimary,
+                            ),
+                            const SizedBox(width: 3),
+                            Text(
+                              '自定义',
+                              style: t.text.subhead.copyWith(
+                                fontSize: 13,
+                                fontWeight: FontWeight.w500,
+                                color: c.textPrimary,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ],
         ),
         SizedBox(height: t.space.s3),
         SlidingCategoryBar<UiCategoryFilter>(
@@ -273,65 +340,123 @@ class _PlatformPickerState extends ConsumerState<PlatformPicker> {
           selected: _category,
           onChanged: (next) => setState(() => _category = next),
         ),
-        SizedBox(height: isNarrow ? t.space.s1 : t.space.s3),
-        if (list.isNotEmpty)
-          if (isNarrow)
-            Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
+        SizedBox(height: t.space.s3),
+        if (filtered.isEmpty)
+          Padding(
+            padding: EdgeInsets.symmetric(vertical: t.space.s6),
+            child: Column(
               children: [
-                for (var i = 0; i < list.length; i++) ...[
-                  if (i > 0)
-                    const Padding(
-                      padding: EdgeInsetsDirectional.only(start: 44),
-                      child: Divider(),
-                    ),
-                  _MobilePlatformRow(
-                    platform: list[i],
-                    onTap: () => _pick(list[i]),
+                Text(
+                  q.isNotEmpty ? '没有找到「${_search.text.trim()}」' : '暂无平台',
+                  textAlign: TextAlign.center,
+                  style: t.text.callout.copyWith(color: c.textSecondary),
+                ),
+                if (q.isNotEmpty) ...[
+                  SizedBox(height: t.space.s3),
+                  AppButton.primary(
+                    label: '创建「${_search.text.trim()}」',
+                    icon: Icons.add_rounded,
+                    onPressed: () =>
+                        _openCustomSubView(prefillName: _search.text),
                   ),
                 ],
               ],
-            )
-          else
-            LayoutBuilder(
-              builder: (context, constraints) {
-                const cols = 3;
-                const gap = 8.0;
-                final w = (constraints.maxWidth - gap * (cols - 1)) / cols;
-                return Wrap(
-                  spacing: gap,
-                  runSpacing: gap,
-                  children: [
-                    for (final p in list)
-                      SizedBox(
-                        width: w,
-                        child: _DesktopPlatformTile(
-                          platform: p,
-                          onTap: () => _pick(p),
-                        ),
-                      ),
-                  ],
-                );
-              },
-            )
+            ),
+          )
+        else if (showGrouped)
+          ..._buildGroupedSections(context, filtered, isNarrow: isNarrow)
         else
-          Padding(
-            padding: EdgeInsets.symmetric(vertical: t.space.s4),
+          _buildPlatformCollection(filtered, isNarrow: isNarrow),
+      ],
+    );
+  }
+
+  List<Widget> _buildGroupedSections(
+    BuildContext context,
+    List<Platform> all, {
+    required bool isNarrow,
+  }) {
+    final t = context.tokens;
+    final c = t.colors;
+    final custom = [
+      for (final p in all)
+        if (p.isCustom) p,
+    ];
+    final builtIns = [
+      for (final p in all)
+        if (!p.isCustom) p,
+    ];
+    final widgets = <Widget>[];
+
+    void addGroup(String title, List<Platform> items) {
+      if (items.isEmpty) return;
+      if (widgets.isNotEmpty) {
+        widgets.add(SizedBox(height: t.space.s4));
+      }
+      widgets.add(
+        Padding(
+          padding: EdgeInsets.only(bottom: isNarrow ? t.space.s1 : t.space.s2),
+          child: Semantics(
+            header: true,
             child: Text(
-              q.isNotEmpty ? '没有找到「${_search.text.trim()}」' : '当前分类暂无预置平台',
-              textAlign: TextAlign.center,
-              style: t.text.callout.copyWith(color: c.textSecondary),
+              title,
+              style: t.text.footnote.copyWith(
+                color: c.textTertiary,
+                fontWeight: FontWeight.w500,
+              ),
             ),
           ),
-        if (list.isNotEmpty) ...[
-          if (!isNarrow) SizedBox(height: t.space.s3),
-          const Divider(),
-        ],
-        _AddCustomEntryRow(
-          searchQuery: _search.text.trim(),
-          onTap: () => _openCustomSubView(prefillName: _search.text),
         ),
-      ],
+      );
+      widgets.add(_buildPlatformCollection(items, isNarrow: isNarrow));
+    }
+
+    for (final cat in _sectionOrder) {
+      addGroup(_sectionTitleFor(cat), [
+        for (final p in builtIns)
+          if (p.category == cat) p,
+      ]);
+    }
+    addGroup('自定义平台', custom);
+    return widgets;
+  }
+
+  Widget _buildPlatformCollection(
+    List<Platform> list, {
+    required bool isNarrow,
+  }) {
+    if (isNarrow) {
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          for (var i = 0; i < list.length; i++) ...[
+            if (i > 0)
+              const Padding(
+                padding: EdgeInsetsDirectional.only(start: 44),
+                child: Divider(),
+              ),
+            _MobilePlatformRow(platform: list[i], onTap: () => _pick(list[i])),
+          ],
+        ],
+      );
+    }
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        const cols = 3;
+        const gap = 8.0;
+        final w = (constraints.maxWidth - gap * (cols - 1)) / cols;
+        return Wrap(
+          spacing: gap,
+          runSpacing: gap,
+          children: [
+            for (final p in list)
+              SizedBox(
+                width: w,
+                child: _DesktopPlatformTile(platform: p, onTap: () => _pick(p)),
+              ),
+          ],
+        );
+      },
     );
   }
 
@@ -339,6 +464,18 @@ class _PlatformPickerState extends ConsumerState<PlatformPicker> {
     final t = context.tokens;
     final c = t.colors;
     final managedByParent = widget.onCreatingCustomChanged != null;
+    final previewName = _custom.text.trim().isEmpty ? '?' : _custom.text.trim();
+    final previewPlatform = Platform(
+      id: '__custom_preview__',
+      name: previewName,
+      monogram: String.fromCharCode(previewName.runes.first).toUpperCase(),
+      colorLight: '#4F46E5',
+      colorDark: '#8B8CF8',
+      iconEmoji: _customIconEmoji,
+      category: _customCategory,
+      isCustom: true,
+    );
+
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -362,16 +499,70 @@ class _PlatformPickerState extends ConsumerState<PlatformPicker> {
           ),
           SizedBox(height: t.space.s2),
         ],
-        Text('添加自定义订阅', style: t.text.title2),
+        Row(
+          children: [
+            Semantics(
+              button: true,
+              label: '选择图标',
+              child: TactileScale(
+                child: GestureDetector(
+                  key: const ValueKey('custom_platform_icon_picker_button'),
+                  onTap: _pickCustomIcon,
+                  child: Stack(
+                    clipBehavior: Clip.none,
+                    children: [
+                      PlatformAvatar(platform: previewPlatform, size: 48),
+                      Positioned(
+                        right: -4,
+                        bottom: -4,
+                        child: Container(
+                          width: 18,
+                          height: 18,
+                          decoration: BoxDecoration(
+                            color: c.accent,
+                            shape: BoxShape.circle,
+                            border: Border.all(color: c.bgCanvas, width: 1.5),
+                          ),
+                          child: Icon(
+                            Icons.edit_rounded,
+                            size: 10,
+                            color: c.textOnAccent,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+            SizedBox(width: t.space.s3),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text('添加自定义订阅', style: t.text.title2),
+                  const SizedBox(height: 2),
+                  GestureDetector(
+                    onTap: _pickCustomIcon,
+                    child: Text(
+                      '点击图标更换样式',
+                      style: t.text.footnote.copyWith(color: c.textSecondary),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
         SizedBox(height: t.space.s4),
         GroupedSection(
-          footer: _isPanel ? '填写机场官网的网址，不要填订阅链接。网址会随平台同步，登录信息只存本机。' : null,
           children: [
             FieldRow(
               label: '名称',
               controller: _custom,
-              hint: '如 自建机场 / Midjourney',
+              hint: '如 自建机场 / 服务名',
               error: _customError,
+              onChanged: (_) => setState(() {}),
               onEditingComplete: () => _addCustom(all),
             ),
             PopupMenuButton<PlatformCategory>(
@@ -456,12 +647,6 @@ class _PlatformPickerState extends ConsumerState<PlatformPicker> {
   }
 }
 
-String? _capabilityBadgeLabel(Platform platform) {
-  if (supportsDirectSecret(platform)) return '直连';
-  if (platform.supportsWebReader) return '自动读取';
-  return null;
-}
-
 class _MobilePlatformRow extends StatelessWidget {
   const _MobilePlatformRow({required this.platform, required this.onTap});
 
@@ -472,21 +657,18 @@ class _MobilePlatformRow extends StatelessWidget {
   Widget build(BuildContext context) {
     final t = context.tokens;
     final c = t.colors;
-    final capability = _capabilityBadgeLabel(platform);
     return Semantics(
       button: true,
-      label: capability != null
-          ? '${platform.name}，$capability'
-          : platform.name,
+      label: platform.name,
       excludeSemantics: true,
       child: InkWell(
         onTap: onTap,
         borderRadius: BorderRadius.circular(t.radius.xs),
         hoverColor: c.bgHover,
         child: ConstrainedBox(
-          constraints: const BoxConstraints(minHeight: 52),
+          constraints: const BoxConstraints(minHeight: 50),
           child: Padding(
-            padding: const EdgeInsets.symmetric(vertical: 10),
+            padding: const EdgeInsets.symmetric(vertical: 9),
             child: Row(
               children: [
                 PlatformAvatar(platform: platform, size: 32),
@@ -503,27 +685,11 @@ class _MobilePlatformRow extends StatelessWidget {
                     overflow: TextOverflow.ellipsis,
                   ),
                 ),
-                if (capability != null) ...[
-                  const SizedBox(width: 8),
-                  Container(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 7,
-                      vertical: 3,
-                    ),
-                    decoration: BoxDecoration(
-                      color: c.bgSubtle,
-                      borderRadius: BorderRadius.circular(6),
-                    ),
-                    child: Text(
-                      capability,
-                      style: t.text.caption.copyWith(
-                        fontSize: 11.5,
-                        fontWeight: FontWeight.w500,
-                        color: c.textTertiary,
-                      ),
-                    ),
-                  ),
-                ],
+                Icon(
+                  Icons.chevron_right_rounded,
+                  size: 16,
+                  color: c.textTertiary,
+                ),
               ],
             ),
           ),
@@ -543,12 +709,9 @@ class _DesktopPlatformTile extends StatelessWidget {
   Widget build(BuildContext context) {
     final t = context.tokens;
     final c = t.colors;
-    final capability = _capabilityBadgeLabel(platform);
     return Semantics(
       button: true,
-      label: capability != null
-          ? '${platform.name}，$capability'
-          : platform.name,
+      label: platform.name,
       excludeSemantics: true,
       child: TactileScale(
         child: Material(
@@ -559,113 +722,21 @@ class _DesktopPlatformTile extends StatelessWidget {
             onTap: onTap,
             hoverColor: c.bgHover,
             child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 9),
               child: Row(
                 children: [
-                  PlatformAvatar(platform: platform, size: 28),
-                  const SizedBox(width: 10),
+                  PlatformAvatar(platform: platform, size: 26),
+                  const SizedBox(width: 8),
                   Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Text(
-                          platform.name,
-                          style: t.text.headline,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                        ),
-                        if (capability != null) ...[
-                          const SizedBox(height: 1),
-                          Text(
-                            capability,
-                            style: t.text.caption.copyWith(
-                              fontSize: 11,
-                              fontWeight: FontWeight.w400,
-                              color: c.textTertiary,
-                            ),
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                          ),
-                        ],
-                      ],
+                    child: Text(
+                      platform.name,
+                      style: t.text.headline.copyWith(fontSize: 13),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
                     ),
                   ),
                 ],
               ),
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-class _AddCustomEntryRow extends StatelessWidget {
-  const _AddCustomEntryRow({required this.searchQuery, required this.onTap});
-
-  final String searchQuery;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    final t = context.tokens;
-    final c = t.colors;
-    return Semantics(
-      button: true,
-      label: searchQuery.isNotEmpty ? '添加自定义订阅，创建 $searchQuery' : '添加自定义订阅',
-      excludeSemantics: true,
-      child: InkWell(
-        key: const ValueKey('add_custom_platform_entry'),
-        onTap: onTap,
-        borderRadius: BorderRadius.circular(t.radius.xs),
-        hoverColor: c.bgHover,
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(minHeight: 52),
-          child: Padding(
-            padding: const EdgeInsets.symmetric(vertical: 10),
-            child: Row(
-              children: [
-                Container(
-                  width: 32,
-                  height: 32,
-                  decoration: BoxDecoration(
-                    color: c.bgSubtle,
-                    borderRadius: BorderRadius.circular(t.radius.icon(32)),
-                  ),
-                  child: Icon(
-                    Icons.add_rounded,
-                    size: 18,
-                    color: c.textPrimary,
-                  ),
-                ),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Text('添加自定义订阅…', style: t.text.headline),
-                      if (searchQuery.isNotEmpty) ...[
-                        const SizedBox(height: 1),
-                        Text(
-                          '创建「$searchQuery」',
-                          style: t.text.footnote.copyWith(
-                            color: c.textTertiary,
-                          ),
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                        ),
-                      ],
-                    ],
-                  ),
-                ),
-                Icon(
-                  Icons.chevron_right_rounded,
-                  size: 18,
-                  color: c.textTertiary,
-                ),
-              ],
             ),
           ),
         ),

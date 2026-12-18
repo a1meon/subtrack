@@ -123,7 +123,7 @@ void main() {
       await tester.pumpAndSettle();
     }
 
-    final nameInput = find.widgetWithText(TextField, '如 自建机场 / Midjourney');
+    final nameInput = find.widgetWithText(TextField, '如 自建机场 / 服务名');
 
     testWidgets('the built-in V2Board entry leads to the address field; a bad '
         'address adds nothing, a good one is saved for reading', (

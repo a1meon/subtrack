@@ -47,6 +47,7 @@ class DriftPlatformRepository implements PlatformRepository {
   Future<Platform> addCustom({
     required String name,
     String? homepageUrl,
+    String? iconEmoji,
     PlatformCategory category = PlatformCategory.other,
     ReadChannel? readChannel,
   }) async {
@@ -54,6 +55,7 @@ class DriftPlatformRepository implements PlatformRepository {
     if (trimmed.isEmpty) {
       throw ArgumentError.value(name, 'name', 'must not be empty');
     }
+    final normalizedIcon = _sanitizeIconEmoji(iconEmoji);
     final id = _uuid.v4();
     await _db
         .into(_db.customPlatforms)
@@ -62,6 +64,7 @@ class DriftPlatformRepository implements PlatformRepository {
             id: id,
             name: trimmed,
             monogram: Value(customPlatformMonogram(trimmed)),
+            iconEmoji: Value(normalizedIcon),
             homepageUrl: Value(homepageUrl),
             category: Value(category),
             readChannel: Value(readChannel),
@@ -72,5 +75,58 @@ class DriftPlatformRepository implements PlatformRepository {
       _db.customPlatforms,
     )..where((t) => t.id.equals(id))).getSingle();
     return row.toEntity();
+  }
+
+  @override
+  Future<Platform> updateCustom({
+    required String id,
+    String? name,
+    String? iconEmoji,
+    PlatformCategory? category,
+  }) async {
+    final existing = await (_db.select(
+      _db.customPlatforms,
+    )..where((t) => t.id.equals(id))).getSingleOrNull();
+    if (existing == null) {
+      throw StateError('Custom platform $id not found');
+    }
+    final nextName = name?.trim();
+    if (nextName != null && nextName.isEmpty) {
+      throw ArgumentError.value(name, 'name', 'must not be empty');
+    }
+    await (_db.update(
+      _db.customPlatforms,
+    )..where((t) => t.id.equals(id))).write(
+      CustomPlatformsCompanion(
+        name: nextName == null ? const Value.absent() : Value(nextName),
+        monogram: nextName == null
+            ? const Value.absent()
+            : Value(customPlatformMonogram(nextName)),
+        iconEmoji: iconEmoji == null
+            ? const Value.absent()
+            : Value(_sanitizeIconEmoji(iconEmoji)),
+        category: category == null ? const Value.absent() : Value(category),
+        localUpdatedAt: Value(_clock.now().toUtc()),
+        dirty: const Value(true),
+      ),
+    );
+    final updated = await (_db.select(
+      _db.customPlatforms,
+    )..where((t) => t.id.equals(id))).getSingle();
+    return updated.toEntity();
+  }
+
+  static String? _sanitizeIconEmoji(String? raw) {
+    if (raw == null) return null;
+    final trimmed = raw.trim();
+    if (trimmed.isEmpty) return null;
+    if (trimmed.length > 32) {
+      throw ArgumentError.value(
+        raw,
+        'iconEmoji',
+        'must be at most 32 characters',
+      );
+    }
+    return trimmed;
   }
 }

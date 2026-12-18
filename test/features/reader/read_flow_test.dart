@@ -60,7 +60,7 @@ void main() {
 
       await tester.pump(const Duration(seconds: 2));
       await tester.pumpAndSettle();
-      expect(find.text('读取到以下信息，请确认'), findsOneWidget);
+      expect(find.text('确认读取结果'), findsOneWidget);
       expect(find.text('Plus'), findsOneWidget);
 
       await tester.tap(find.text('保存'));
@@ -85,7 +85,7 @@ void main() {
     await tester.tap(find.text('完成'));
     await tester.pumpAndSettle();
 
-    expect(find.text('读取到以下信息，请确认'), findsOneWidget);
+    expect(find.text('确认读取结果'), findsOneWidget);
     expect(find.text('未读取到'), findsOneWidget);
     await tester.tap(find.text('保存'));
     await tester.pumpAndSettle();
@@ -161,7 +161,7 @@ void main() {
     );
     await tester.tap(find.text('使用 Google 账号登录'));
     await tester.pumpAndSettle();
-    expect(find.textContaining('第三方登录可能无法在这里完成'), findsOneWidget);
+    expect(find.text('暂不支持内嵌 Google 登录，请直接用邮箱登录'), findsOneWidget);
     expect(find.text('重新登录'), findsOneWidget);
     expect(find.text('手动填写'), findsOneWidget);
   });

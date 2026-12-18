@@ -37,30 +37,33 @@ Future<ReadFlowResult?> openReadFlow(
           ),
         );
   } else {
+    final modalHeight = (size.height * 0.88).clamp(0.0, 640.0);
     result = await showDialog<ReadFlowResult>(
       context: context,
       barrierDismissible: false,
       builder: (context) => Dialog(
-        backgroundColor: c.bgCanvas,
+        backgroundColor: Colors.transparent,
         surfaceTintColor: Colors.transparent,
         elevation: 0,
         insetPadding: EdgeInsets.all(t.space.s6),
         // Avoid anti-aliased ClipRRect layers over native PlatformView
         // (AppKitView / UiKitView), which break macOS WebView hit-testing.
         clipBehavior: Clip.none,
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(t.radius.md),
-          side: BorderSide(color: c.borderDefault, width: 0.5),
-        ),
         child: ConstrainedBox(
-          constraints: BoxConstraints(
-            maxWidth: 900,
-            maxHeight: (size.height * 0.9).clamp(0, 700),
-          ),
-          child: ReadFlowPage(
-            platformId: platformId,
-            accountId: accountId,
-            relogin: relogin,
+          constraints: BoxConstraints(maxWidth: 520, maxHeight: modalHeight),
+          child: Container(
+            width: 520,
+            decoration: BoxDecoration(
+              color: c.bgCanvas,
+              borderRadius: BorderRadius.circular(16),
+              border: Border.all(color: c.borderDefault, width: 1),
+              boxShadow: t.elevation.overlay,
+            ),
+            child: ReadFlowPage(
+              platformId: platformId,
+              accountId: accountId,
+              relogin: relogin,
+            ),
           ),
         ),
       ),

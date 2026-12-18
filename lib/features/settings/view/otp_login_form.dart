@@ -1,14 +1,12 @@
-import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../app/theme/app_tokens.dart';
 import '../../../shared/widgets/app_banner.dart';
 import '../../../shared/widgets/app_button.dart';
 
-/// Email + 6-digit OTP login form (docs/design/04 §7, F6).
+/// Email + 6-digit OTP / confirmation-link login form.
 ///
-/// Pure presentation widget: caller owns controllers, error messages, cooldown
-/// countdown, and async submission callbacks.
+/// Minimal presentation widget with zero explanatory filler paragraphs.
 class OtpLoginForm extends StatelessWidget {
   const OtpLoginForm({
     super.key,
@@ -21,6 +19,7 @@ class OtpLoginForm extends StatelessWidget {
     required this.onSendCode,
     required this.onVerifyCode,
     required this.onChangeEmail,
+    this.onPasteLink,
     this.emailFocusNode,
     this.codeFocusNode,
     this.emailError,
@@ -50,6 +49,7 @@ class OtpLoginForm extends StatelessWidget {
   final VoidCallback? onRetry;
   final VoidCallback onSendCode;
   final VoidCallback onVerifyCode;
+  final VoidCallback? onPasteLink;
   final VoidCallback onChangeEmail;
   final ValueChanged<String>? onEmailChanged;
   final ValueChanged<String>? onCodeChanged;
@@ -60,7 +60,6 @@ class OtpLoginForm extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final t = context.tokens;
-    final c = t.colors;
     final canSend = enabled && !_busy;
     final canResend = enabled && !_busy && resendSecondsRemaining <= 0;
 
@@ -68,24 +67,15 @@ class OtpLoginForm extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Text(codeSent ? '输入邮箱验证码' : '邮箱验证码登录', style: t.text.headline),
-          SizedBox(height: t.space.s1),
-          Text(
-            codeSent
-                ? '我们已向 ${emailController.text.trim()} 发送 6 位验证码，请在下方输入。'
-                : '使用邮箱接收 6 位一次性验证码，无需设置密码。',
-            style: t.text.subhead.copyWith(color: c.textSecondary),
-          ),
           if (bannerMessage != null) ...[
-            SizedBox(height: t.space.s3),
             AppBanner(
               tone: bannerTone,
               message: bannerMessage!,
               actionLabel: retryLabel,
               onAction: _busy ? null : onRetry,
             ),
+            SizedBox(height: t.space.s4),
           ],
-          SizedBox(height: t.space.s4),
           if (!codeSent) ...[
             _EmailStep(
               controller: emailController,
@@ -93,8 +83,10 @@ class OtpLoginForm extends StatelessWidget {
               error: emailError,
               enabled: canSend,
               sending: sendingCode,
+              verifying: verifyingCode,
               onChanged: onEmailChanged,
               onSubmit: canSend ? onSendCode : null,
+              onPasteLink: canSend ? onPasteLink : null,
             ),
           ] else ...[
             _OtpStep(
@@ -109,6 +101,7 @@ class OtpLoginForm extends StatelessWidget {
               resendSecondsRemaining: resendSecondsRemaining,
               onCodeChanged: onCodeChanged,
               onVerify: enabled && !_busy ? onVerifyCode : null,
+              onPasteLink: enabled && !_busy ? onPasteLink : null,
               onResend: canResend ? onSendCode : null,
               onChangeEmail: enabled && !_busy ? onChangeEmail : null,
             ),
@@ -126,8 +119,10 @@ class _EmailStep extends StatelessWidget {
     required this.error,
     required this.enabled,
     required this.sending,
+    required this.verifying,
     required this.onChanged,
     required this.onSubmit,
+    required this.onPasteLink,
   });
 
   final TextEditingController controller;
@@ -135,8 +130,10 @@ class _EmailStep extends StatelessWidget {
   final String? error;
   final bool enabled;
   final bool sending;
+  final bool verifying;
   final ValueChanged<String>? onChanged;
   final VoidCallback? onSubmit;
+  final VoidCallback? onPasteLink;
 
   @override
   Widget build(BuildContext context) {
@@ -144,14 +141,6 @@ class _EmailStep extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Text(
-          '邮箱地址',
-          style: t.text.footnote.copyWith(
-            color: t.colors.textSecondary,
-            fontWeight: FontWeight.w600,
-          ),
-        ),
-        SizedBox(height: t.space.s2),
         Semantics(
           textField: true,
           label: '邮箱地址',
@@ -169,7 +158,7 @@ class _EmailStep extends StatelessWidget {
             onChanged: onChanged,
             onSubmitted: (_) => onSubmit?.call(),
             decoration: const InputDecoration(
-              hintText: 'name@example.com',
+              hintText: '邮箱地址',
               prefixIcon: Icon(Icons.mail_outline_rounded, size: 18),
             ),
           ),
@@ -179,19 +168,48 @@ class _EmailStep extends StatelessWidget {
           _InlineFieldError(error!),
         ],
         SizedBox(height: t.space.s4),
-        Align(
-          alignment: t.isDesktop
-              ? AlignmentDirectional.centerEnd
-              : AlignmentDirectional.center,
-          child: AppButton.primary(
+        if (t.isDesktop)
+          Row(
+            children: [
+              if (onPasteLink != null)
+                AppButton(
+                  key: const ValueKey('sync_paste_link_button'),
+                  label: '粘贴确认链接',
+                  variant: AppButtonVariant.text,
+                  loading: verifying,
+                  onPressed: onPasteLink,
+                ),
+              const Spacer(),
+              AppButton.primary(
+                key: const ValueKey('sync_send_otp_button'),
+                label: '发送验证码',
+                loading: sending,
+                onPressed: onSubmit,
+              ),
+            ],
+          )
+        else ...[
+          AppButton.primary(
             key: const ValueKey('sync_send_otp_button'),
             label: '发送验证码',
             loading: sending,
-            large: !t.isDesktop,
-            expand: !t.isDesktop,
+            large: true,
+            expand: true,
             onPressed: onSubmit,
           ),
-        ),
+          if (onPasteLink != null) ...[
+            SizedBox(height: t.space.s2),
+            Center(
+              child: AppButton(
+                key: const ValueKey('sync_paste_link_button'),
+                label: '粘贴确认链接',
+                variant: AppButtonVariant.text,
+                loading: verifying,
+                onPressed: onPasteLink,
+              ),
+            ),
+          ],
+        ],
       ],
     );
   }
@@ -210,6 +228,7 @@ class _OtpStep extends StatelessWidget {
     required this.resendSecondsRemaining,
     required this.onCodeChanged,
     required this.onVerify,
+    required this.onPasteLink,
     required this.onResend,
     required this.onChangeEmail,
   });
@@ -225,6 +244,7 @@ class _OtpStep extends StatelessWidget {
   final int resendSecondsRemaining;
   final ValueChanged<String>? onCodeChanged;
   final VoidCallback? onVerify;
+  final VoidCallback? onPasteLink;
   final VoidCallback? onResend;
   final VoidCallback? onChangeEmail;
 
@@ -233,72 +253,70 @@ class _OtpStep extends StatelessWidget {
     final t = context.tokens;
     final c = t.colors;
     final resendLabel = resendSecondsRemaining > 0
-        ? '$resendSecondsRemaining 秒后可重发'
-        : '重新发送验证码';
+        ? '$resendSecondsRemaining 秒后重发'
+        : '重新发送';
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Wrap(
-          alignment: WrapAlignment.spaceBetween,
-          crossAxisAlignment: WrapCrossAlignment.center,
-          spacing: t.space.s2,
-          runSpacing: t.space.s1,
+        Row(
           children: [
-            Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Icon(Icons.mail_outline_rounded, size: 16, color: c.accent),
-                SizedBox(width: t.space.s1 + 2),
-                Flexible(
-                  child: Text(
-                    email,
-                    style: t.text.subhead.copyWith(fontWeight: FontWeight.w600),
-                  ),
-                ),
-              ],
+            Icon(Icons.mail_outline_rounded, size: 16, color: c.textSecondary),
+            SizedBox(width: t.space.s2),
+            Expanded(
+              child: Text(
+                email,
+                style: t.text.subhead.copyWith(fontWeight: FontWeight.w500),
+                overflow: TextOverflow.ellipsis,
+              ),
             ),
             AppButton(
               key: const ValueKey('sync_change_email_button'),
-              label: '更换邮箱',
+              label: '更换',
               variant: AppButtonVariant.text,
               onPressed: onChangeEmail,
             ),
           ],
         ),
         SizedBox(height: t.space.s3),
-        Text(
-          '6 位验证码',
-          style: t.text.footnote.copyWith(
-            color: c.textSecondary,
-            fontWeight: FontWeight.w600,
-          ),
-        ),
-        SizedBox(height: t.space.s2),
         Semantics(
           textField: true,
-          label: '6 位验证码',
+          label: '验证码或确认链接',
           child: TextField(
             key: const ValueKey('sync_otp_field'),
             controller: codeController,
             focusNode: codeFocusNode,
             enabled: enabled,
-            keyboardType: TextInputType.number,
+            keyboardType: TextInputType.text,
             textInputAction: TextInputAction.done,
             autofillHints: const [AutofillHints.oneTimeCode],
-            inputFormatters: [
-              FilteringTextInputFormatter.digitsOnly,
-              LengthLimitingTextInputFormatter(6),
-            ],
-            style: t.text.title2.copyWith(
-              letterSpacing: 6,
-              fontFeatures: const [FontFeature.tabularFigures()],
-            ),
+            autocorrect: false,
+            enableSuggestions: false,
+            style: t.text.body,
             onChanged: onCodeChanged,
             onSubmitted: (_) => onVerify?.call(),
-            decoration: const InputDecoration(
-              hintText: '000000',
-              prefixIcon: Icon(Icons.pin_outlined, size: 18),
+            decoration: InputDecoration(
+              hintText: '验证码或粘贴确认链接',
+              prefixIcon: const Icon(Icons.pin_outlined, size: 18),
+              suffixIcon: onPasteLink == null
+                  ? null
+                  : TextButton(
+                      key: const ValueKey('sync_paste_link_button'),
+                      onPressed: onPasteLink,
+                      style: TextButton.styleFrom(
+                        foregroundColor: c.textSecondary,
+                        padding: const EdgeInsets.symmetric(horizontal: 10),
+                        minimumSize: const Size(0, 32),
+                        tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                      ),
+                      child: Text(
+                        '粘贴链接',
+                        style: t.text.footnote.copyWith(
+                          color: c.textSecondary,
+                          fontWeight: FontWeight.w500,
+                        ),
+                      ),
+                    ),
             ),
           ),
         ),
@@ -308,11 +326,7 @@ class _OtpStep extends StatelessWidget {
         ],
         SizedBox(height: t.space.s4),
         if (t.isDesktop)
-          Wrap(
-            alignment: WrapAlignment.spaceBetween,
-            crossAxisAlignment: WrapCrossAlignment.center,
-            spacing: t.space.s2,
-            runSpacing: t.space.s2,
+          Row(
             children: [
               AppButton(
                 key: const ValueKey('sync_resend_otp_button'),
@@ -321,6 +335,7 @@ class _OtpStep extends StatelessWidget {
                 loading: sending,
                 onPressed: canResend ? onResend : null,
               ),
+              const Spacer(),
               AppButton.primary(
                 key: const ValueKey('sync_verify_otp_button'),
                 label: '登录',

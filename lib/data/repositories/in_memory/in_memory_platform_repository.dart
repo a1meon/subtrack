@@ -18,6 +18,7 @@ class InMemoryPlatformRepository implements PlatformRepository {
   Future<Platform> addCustom({
     required String name,
     String? homepageUrl,
+    String? iconEmoji,
     PlatformCategory category = PlatformCategory.other,
     ReadChannel? readChannel,
   }) async {
@@ -28,9 +29,9 @@ class InMemoryPlatformRepository implements PlatformRepository {
       monogram: trimmed.isEmpty
           ? '?'
           : String.fromCharCode(trimmed.runes.first).toUpperCase(),
-      // TODO(F3): hash the name into the chart palette (docs/design/03).
       colorLight: '#4F46E5',
       colorDark: '#8B8CF8',
+      iconEmoji: iconEmoji?.trim().isEmpty ?? true ? null : iconEmoji!.trim(),
       homepageUrl: homepageUrl,
       category: category,
       readChannel: readChannel,
@@ -40,5 +41,31 @@ class InMemoryPlatformRepository implements PlatformRepository {
     _store.platforms.add(platform);
     _store.notify();
     return platform;
+  }
+
+  @override
+  Future<Platform> updateCustom({
+    required String id,
+    String? name,
+    String? iconEmoji,
+    PlatformCategory? category,
+  }) async {
+    final idx = _store.platforms.indexWhere((p) => p.id == id);
+    if (idx < 0) {
+      throw StateError('Custom platform $id not found');
+    }
+    final current = _store.platforms[idx];
+    final nextName = name?.trim();
+    final updated = current.copyWith(
+      name: (nextName != null && nextName.isNotEmpty) ? nextName : current.name,
+      monogram: (nextName != null && nextName.isNotEmpty)
+          ? String.fromCharCode(nextName.runes.first).toUpperCase()
+          : current.monogram,
+      iconEmoji: iconEmoji ?? current.iconEmoji,
+      category: category ?? current.category,
+    );
+    _store.platforms[idx] = updated;
+    _store.notify();
+    return updated;
   }
 }

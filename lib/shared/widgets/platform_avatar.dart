@@ -2,12 +2,10 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../app/theme/app_tokens.dart';
 import '../../domain/entities/platform.dart';
+import 'platform_icons.dart';
 
-/// Monochrome minimalist platform avatar (V2 Obsidian / Porcelain).
-///
-/// Uses `bg.subtle` fill + `1px border.hairline` (+ subtle dark top specular
-/// rim) + `text.primary` monogram/emoji, eliminating V1's high-saturation
-/// rainbow gradient wall. Corner radius = `size * 0.26` (`t.radius.icon`).
+/// Platform avatar rendering brand-authentic vector emblems for all 36 built-in
+/// platforms and selectable vector icons / swatches for custom subscriptions.
 class PlatformAvatar extends StatelessWidget {
   const PlatformAvatar({
     super.key,
@@ -26,31 +24,46 @@ class PlatformAvatar extends StatelessWidget {
   Widget build(BuildContext context) {
     final t = context.tokens;
     final c = t.colors;
-    final emoji = platform.iconEmoji;
-    final text = emoji ?? platform.monogram;
+    final brightness = Theme.of(context).brightness;
     final scale = MediaQuery.textScalerOf(context);
-    final fontSize = size * (text.characters.length > 1 ? 0.36 : 0.41);
     final radius = BorderRadius.circular(t.radius.icon(size));
+    final spec = PlatformIconRegistry.resolveForPlatform(platform);
 
-    final avatar = Container(
-      width: size,
-      height: size,
-      alignment: Alignment.center,
-      decoration: BoxDecoration(color: c.bgSubtle, borderRadius: radius),
-      child: Text(
-        text,
-        maxLines: 1,
-        // The icon is a fixed-size graphic; it must not grow with text scale.
-        textScaler: TextScaler.noScaling,
-        style: TextStyle(
-          color: c.textPrimary,
-          fontWeight: FontWeight.w600,
-          letterSpacing: -0.02 * fontSize,
-          fontSize: emoji != null ? size * 0.48 : fontSize,
-          height: 1,
+    final Widget avatar;
+    if (spec != null) {
+      avatar = PlatformIconBadge(
+        spec: spec,
+        size: size,
+        radius: radius,
+        brightness: brightness,
+      );
+    } else {
+      final emoji = platform.iconEmoji;
+      final text = emoji ?? platform.monogram;
+      final fontSize = size * (text.characters.length > 1 ? 0.36 : 0.41);
+      final bg = avatarColor(platform, context);
+      final fg = emoji != null
+          ? c.textPrimary
+          : (bg.computeLuminance() > 0.55 ? c.textPrimary : Colors.white);
+      avatar = Container(
+        width: size,
+        height: size,
+        alignment: Alignment.center,
+        decoration: BoxDecoration(color: bg, borderRadius: radius),
+        child: Text(
+          text,
+          maxLines: 1,
+          textScaler: TextScaler.noScaling,
+          style: TextStyle(
+            color: fg,
+            fontWeight: FontWeight.w600,
+            letterSpacing: -0.02 * fontSize,
+            fontSize: emoji != null ? size * 0.48 : fontSize,
+            height: 1,
+          ),
         ),
-      ),
-    );
+      );
+    }
 
     final badgeCount = count;
     Widget result = avatar;
@@ -89,9 +102,16 @@ class PlatformAvatar extends StatelessWidget {
     return ExcludeSemantics(child: result);
   }
 
-  /// Legacy helper retained for callers that hash custom platform names.
-  static Color avatarColor(Platform platform, BuildContext context) =>
-      context.tokens.colors.bgSubtle;
+  /// Resolves the brand or hashed background color for [platform].
+  static Color avatarColor(Platform platform, BuildContext context) {
+    final brightness = Theme.of(context).brightness;
+    final spec = PlatformIconRegistry.resolveForPlatform(platform);
+    if (spec != null) return spec.backgroundFor(brightness);
+    final hex = brightness == Brightness.dark
+        ? platform.colorDark
+        : platform.colorLight;
+    return parseHexColor(hex) ?? context.tokens.colors.bgSubtle;
+  }
 
   /// FNV-1a over UTF-16 code units.
   static int stableHash(String s) {
@@ -108,5 +128,47 @@ class PlatformAvatar extends StatelessWidget {
     final m = RegExp(r'^#?([0-9a-fA-F]{6})$').firstMatch(hex.trim());
     if (m == null) return null;
     return Color(0xFF000000 | int.parse(m.group(1)!, radix: 16));
+  }
+}
+
+/// Renders a resolved [PlatformIconSpec] inside a squircle badge.
+class PlatformIconBadge extends StatelessWidget {
+  const PlatformIconBadge({
+    super.key,
+    required this.spec,
+    required this.size,
+    required this.radius,
+    required this.brightness,
+  });
+
+  final PlatformIconSpec spec;
+  final double size;
+  final BorderRadius radius;
+  final Brightness brightness;
+
+  @override
+  Widget build(BuildContext context) {
+    final bg = spec.backgroundFor(brightness);
+    final fg = spec.foregroundFor(brightness);
+    return Container(
+      width: size,
+      height: size,
+      alignment: Alignment.center,
+      decoration: BoxDecoration(color: bg, borderRadius: radius),
+      child: spec.brandGlyph != null
+          ? CustomPaint(
+              size: Size.square(size),
+              painter: BrandGlyphPainter(
+                glyph: spec.brandGlyph!,
+                color: fg,
+                secondary: spec.accentSecondary,
+              ),
+            )
+          : Icon(
+              spec.iconData ?? Icons.apps_rounded,
+              size: size * 0.54,
+              color: fg,
+            ),
+    );
   }
 }

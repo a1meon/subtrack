@@ -96,19 +96,19 @@ void main() {
         describeRuleRefreshReport(
           const RuleRefreshReport(skippedReason: 'fake_data'),
         ),
-        '当前为演示模式，使用内置读取规则',
+        '读取规则已是最新',
       );
       expect(
         describeRuleRefreshReport(
           const RuleRefreshReport(skippedReason: 'no_remote_fetcher'),
         ),
-        '当前未配置在线规则源，使用内置规则',
+        '当前使用内置读取规则',
       );
       expect(
         describeRuleRefreshReport(
           const RuleRefreshReport(skippedReason: 'missing_public_key'),
         ),
-        '当前未配置在线规则源，使用内置规则',
+        '当前使用内置读取规则',
       );
       expect(
         describeRuleRefreshReport(
@@ -173,7 +173,7 @@ void main() {
         expect(find.text('版本'), findsOneWidget);
         expect(find.text('0.1.0'), findsOneWidget);
         expect(find.text('自动读取规则'), findsOneWidget);
-        expect(find.text('支持 3 个平台'), findsOneWidget);
+        expect(find.text('内置 9 平台'), findsOneWidget);
         expect(find.text('检查更新'), findsOneWidget);
         expect(find.text('读取规则版本'), findsNothing);
         expect(find.text('上次检查规则'), findsNothing);
@@ -182,7 +182,7 @@ void main() {
           find.byKey(const ValueKey('settings_check_rule_updates_row')),
         );
         await tester.pumpAndSettle();
-        expect(find.text('当前为演示模式，使用内置读取规则'), findsOneWidget);
+        expect(find.text('读取规则已是最新'), findsOneWidget);
       },
     );
 
@@ -221,7 +221,7 @@ void main() {
           200,
         );
         await tester.pumpAndSettle();
-        expect(find.text('支持 3 个平台'), findsOneWidget);
+        expect(find.text('内置 3 平台'), findsOneWidget);
 
         // Start in-flight check and verify re-entrancy guard.
         pending = Completer<RuleRefreshReport>();
@@ -258,7 +258,7 @@ void main() {
         await tester.pumpAndSettle();
 
         expect(find.text('已更新 1 个平台的读取规则'), findsOneWidget);
-        expect(find.text('支持 4 个平台'), findsOneWidget);
+        expect(find.text('内置 4 平台'), findsOneWidget);
 
         // Wait for the toast SnackBar to auto-dismiss before tapping again.
         await tester.pump(const Duration(seconds: 3));
@@ -357,7 +357,6 @@ void main() {
         await tester.pumpAndSettle();
 
         expect(find.byType(SavedLoginsPage), findsOneWidget);
-        expect(find.text('登录信息仅存本机 · 网页会话、钥匙串密码与直连凭据不会上传云端'), findsOneWidget);
         expect(find.text('ChatGPT · 工作号'), findsOneWidget);
         expect(find.text('ChatGPT · 个人号'), findsOneWidget);
         expect(find.text('Claude · 个人'), findsOneWidget);
@@ -445,7 +444,7 @@ void main() {
     testWidgets('empty state when no connected logins exist', (tester) async {
       await pumpApp(tester, location: '/settings/logins', seed: false);
 
-      expect(find.text('暂无已保存的登录'), findsOneWidget);
+      expect(find.text('暂无保存记录'), findsOneWidget);
       expect(
         find.byKey(const ValueKey('clear_all_local_logins_button')),
         findsNothing,

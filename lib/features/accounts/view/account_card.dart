@@ -15,7 +15,6 @@ import '../../../shared/format.dart';
 import '../../../shared/quota_format.dart';
 import '../../../shared/widgets/app_button.dart';
 import '../../../shared/widgets/connection_chip.dart';
-import '../../../shared/widgets/local_only_badge.dart';
 import '../../subscriptions/subscription_actions.dart';
 import '../../subscriptions/view/open_subscription_editor.dart';
 import '../account_reading.dart';
@@ -165,14 +164,12 @@ class _AccountCardState extends ConsumerState<AccountCard> {
     };
 
     final footer = a.readStatus == ReadStatus.never
-        ? Text(
-            '手动记录 · 最近修改 ${formatTimestamp(a.localUpdatedAt, today)}',
-            style: t.text.footnote.copyWith(color: t.colors.textTertiary),
-          )
-        : LocalOnlyBadge(
-            suffix: a.lastReadAt == null
+        ? null
+        : Text(
+            a.lastReadAt == null
                 ? '尚未读取'
                 : '上次读取 ${formatTimestamp(a.lastReadAt!, today)}',
+            style: t.text.footnote.copyWith(color: t.colors.textTertiary),
           );
 
     final showFocusBar = highlighted && widget.siblings.length > 1;
@@ -232,8 +229,7 @@ class _AccountCardState extends ConsumerState<AccountCard> {
                 ],
               ),
             ),
-          SizedBox(height: t.space.s3),
-          footer,
+          if (footer != null) ...[SizedBox(height: t.space.s2), footer],
           SizedBox(height: t.space.s3),
           Wrap(
             spacing: t.space.s2,

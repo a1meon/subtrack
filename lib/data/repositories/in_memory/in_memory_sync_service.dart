@@ -2,6 +2,7 @@ import 'dart:async';
 
 import '../../../domain/services/clock.dart';
 import '../../../domain/services/system_clock.dart';
+import '../../remote/auth_callback_link.dart';
 import '../sync_auth_exception.dart';
 import '../sync_service.dart';
 import '../sync_state.dart';
@@ -126,6 +127,26 @@ class InMemorySyncService implements SyncService {
       throw const SyncAuthException(SyncAuthErrorKind.invalidOrExpiredOtp);
     }
     _set(SyncState.idle(email: normalizedEmail, lastSyncedAt: clock.now()));
+  }
+
+  @override
+  Future<void> completeAuthCallback(String rawUrl, {String? email}) async {
+    if (_state is SyncNotConfigured) {
+      throw const SyncAuthException(SyncAuthErrorKind.notConfigured);
+    }
+    await _delay();
+    final err = verifyOtpError;
+    if (err != null) throw err;
+    final parsed = parseAuthCallbackLink(rawUrl);
+    if (parsed == null || parsed.hasError || !parsed.hasAuthPayload) {
+      throw const SyncAuthException(SyncAuthErrorKind.invalidOrExpiredOtp);
+    }
+    final resolvedEmail = (email?.trim().isNotEmpty ?? false)
+        ? email!.trim().toLowerCase()
+        : (parsed.email?.trim().isNotEmpty ?? false)
+        ? parsed.email!.trim().toLowerCase()
+        : 'user@subtrack.app';
+    _set(SyncState.idle(email: resolvedEmail, lastSyncedAt: clock.now()));
   }
 
   @override

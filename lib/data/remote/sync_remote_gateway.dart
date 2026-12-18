@@ -109,6 +109,7 @@ abstract interface class SyncAuthGateway {
   Stream<SyncAuthEvent> get authChanges;
   Future<void> sendOtp(String email);
   Future<SyncAuthSession> verifyOtp(String email, String code);
+  Future<SyncAuthSession> completeAuthCallback(String rawUrl, {String? email});
   Future<void> signOut();
 }
 

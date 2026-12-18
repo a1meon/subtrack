@@ -14,15 +14,24 @@ void main() {
       expect(validateSyncEmail('user@example.com'), isNull);
     });
 
-    test('normalizes and validates 6-digit OTP codes', () {
-      expect(normalizeOtpCode(' 123 456 '), '123456');
-      expect(normalizeOtpCode('123-456'), '123456');
-      expect(validateOtpCode(''), '请输入 6 位验证码');
-      expect(validateOtpCode('12345'), '请输入 6 位数字验证码');
-      expect(validateOtpCode('12345a'), '请输入 6 位数字验证码');
-      expect(validateOtpCode('123456'), isNull);
-      expect(validateOtpCode('123 456'), isNull);
-    });
+    test(
+      'normalizes and validates 6-digit OTP codes and confirmation links',
+      () {
+        expect(normalizeOtpCode(' 123 456 '), '123456');
+        expect(normalizeOtpCode('123-456'), '123456');
+        expect(validateOtpCode(''), '请输入 6 位验证码或确认链接');
+        expect(validateOtpCode('12345'), '请输入 6 位数字验证码或确认链接');
+        expect(validateOtpCode('12345a'), '请输入 6 位数字验证码或确认链接');
+        expect(validateOtpCode('123456'), isNull);
+        expect(validateOtpCode('123 456'), isNull);
+        expect(
+          validateOtpCode(
+            'http://localhost:3000/#access_token=abc&refresh_token=def',
+          ),
+          isNull,
+        );
+      },
+    );
   });
 
   group('sync_format', () {

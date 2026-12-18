@@ -182,26 +182,17 @@ class _ReadSavedViewState extends State<ReadSavedView> {
   Widget build(BuildContext context) {
     final t = context.tokens;
     final c = t.colors;
+    final hPad = t.isDesktop ? 28.0 : 20.0;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         Expanded(
           child: ListView(
-            padding: EdgeInsets.fromLTRB(
-              t.space.s5,
-              t.space.s5,
-              t.space.s5,
-              t.space.s4,
-            ),
+            padding: EdgeInsets.fromLTRB(hPad, t.space.s5, hPad, t.space.s4),
             children: [
               Semantics(
                 header: true,
-                child: Text('已保存，有几项需要你确认', style: t.text.title1),
-              ),
-              SizedBox(height: t.space.s1),
-              Text(
-                '这些项你之前手动改过，读取结果不会直接覆盖。',
-                style: t.text.subhead.copyWith(color: c.textSecondary),
+                child: Text('确认冲突项', style: t.text.title1),
               ),
               SizedBox(height: t.space.s4),
               if (_open.isNotEmpty) const Divider(),
@@ -222,9 +213,9 @@ class _ReadSavedViewState extends State<ReadSavedView> {
         ),
         Container(
           padding: EdgeInsets.fromLTRB(
-            t.space.s5,
+            hPad,
             t.space.s3,
-            t.space.s5,
+            hPad,
             t.space.s4 + MediaQuery.paddingOf(context).bottom,
           ),
           decoration: BoxDecoration(

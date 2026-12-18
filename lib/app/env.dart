@@ -12,12 +12,16 @@ abstract final class AppEnv {
 
   /// Base64-encoded 32-byte Ed25519 public key used to verify remote reader
   /// rules and `index.json` / `rules-latest.json` (docs/architecture.md §3.3).
-  static const String rulePublicKey = String.fromEnvironment('RULE_PUBLIC_KEY');
+  static const String rulePublicKey = String.fromEnvironment(
+    'RULE_PUBLIC_KEY',
+    defaultValue: 'D/iGESfqfmWfk0l8f0+W0JluWh5P274nBi7pf9IkWiY=',
+  );
 
   /// Base64-encoded 32-byte Ed25519 public key used to verify signed
   /// `latest.json` app update manifests (docs/architecture.md §11.2).
   static const String appUpdatePublicKey = String.fromEnvironment(
     'APP_UPDATE_PUBLIC_KEY',
+    defaultValue: 'D/iGESfqfmWfk0l8f0+W0JluWh5P274nBi7pf9IkWiY=',
   );
 
   /// P1 (preferred): CNB release asset base URL (`a1meon/subtrack-releases`).

@@ -107,7 +107,7 @@ void main() {
         // About section: concise single-line auto-read count & zero engineering noise.
         await tester.scrollUntilVisible(find.text('检查更新'), 200);
         expect(find.text('自动读取规则'), findsOneWidget);
-        expect(find.text('支持 3 个平台'), findsOneWidget);
+        expect(find.text('内置 9 平台'), findsOneWidget);
         expect(find.textContaining('CNB'), findsNothing);
         expect(find.text('读取规则版本'), findsNothing);
         expect(find.text('上次检查规则'), findsNothing);
@@ -204,8 +204,8 @@ void main() {
             .first;
         expect(
           tester.getTopLeft(firstAvatar).dx,
-          closeTo(16.0, 0.5),
-          reason: 'Mobile list row must align to 16px page margin without double padding',
+          closeTo(20.0, 0.5),
+          reason: 'Mobile list row must align to 20px page margin without double padding',
         );
 
         // Desktop detail view: zero AppCard, zero pencil icon in AccountCard,

@@ -204,7 +204,11 @@ void main() {
         expect(model.priceMinor, 14800);
         expect(model.preset, CyclePreset.year);
 
-        // Toggle isBundled switch and verify bundledWith field appears
+        // Expand 更多选项, toggle isBundled switch and verify bundledWith field appears
+        await tester.tap(
+          find.byKey(const ValueKey('form_more_options_toggle')),
+        );
+        await tester.pumpAndSettle();
         final formScroll = find.byType(Scrollable).first;
         await tester.scrollUntilVisible(
           find.byKey(const ValueKey('form_is_bundled_switch')),
@@ -219,19 +223,16 @@ void main() {
         expect(model.isBundled, isTrue);
         expect(find.text('归属权益包'), findsOneWidget);
 
-        // Toggle noExpiry switch
+        // Select 不限时 in the 4-way cycle bar and verify due date row hides.
         await tester.scrollUntilVisible(
-          find.byKey(const ValueKey('form_no_expiry_switch')),
-          200,
+          find.text('不限时'),
+          -200,
           scrollable: formScroll,
         );
-        await tester.ensureVisible(
-          find.byKey(const ValueKey('form_no_expiry_switch')),
-        );
-        await tester.tap(find.byKey(const ValueKey('form_no_expiry_switch')));
+        await tester.tap(find.text('不限时'));
         await tester.pumpAndSettle();
         expect(model.noExpiry, isTrue);
-        expect(find.text('我知道到期日'), findsNothing);
+        expect(find.byKey(const ValueKey('form_next_due_row')), findsNothing);
       },
     );
 
@@ -259,7 +260,7 @@ void main() {
         await tester.pumpAndSettle();
 
         await tester.enterText(
-          find.widgetWithText(TextField, '如 自建机场 / Midjourney'),
+          find.widgetWithText(TextField, '如 自建机场 / 服务名'),
           '自建VPN',
         );
         await tester.tap(
@@ -307,7 +308,6 @@ void main() {
         await tester.tap(find.text('打开配置'));
         await tester.pumpAndSettle();
 
-        expect(find.textContaining('仅存本机钥匙串，绝不上云'), findsOneWidget);
         final secretField = tester.widget<TextField>(
           find.byKey(const ValueKey('direct_secret_value_input')),
         );

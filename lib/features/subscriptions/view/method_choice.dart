@@ -1,10 +1,13 @@
+import 'dart:async';
+
 import 'package:material_ui/material_ui.dart';
 
+import '../../../app/deep_link_bridge.dart';
 import '../../../app/theme/app_tokens.dart';
 import '../../../domain/entities/platform.dart';
 import '../../../domain/entities/read_channel.dart';
 import '../../../shared/quota_format.dart';
-import '../../../shared/widgets/local_only_badge.dart';
+import '../../../shared/widgets/app_button.dart';
 import '../../../shared/widgets/platform_avatar.dart';
 import '../../../shared/widgets/tactile_scale.dart';
 
@@ -20,8 +23,7 @@ enum AddMethod {
   manual,
 }
 
-/// Step 2 of adding (V2.1 Editorial & Frameless Craft):
-/// Unified frameless platform header + borderless `bgSubtle` option rows.
+/// Step 2 of adding: clean platform header + crisp zero-filler option rows.
 class MethodChoice extends StatelessWidget {
   const MethodChoice({
     super.key,
@@ -39,15 +41,14 @@ class MethodChoice extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final t = context.tokens;
-    final c = t.colors;
     final directChannel = directSecretChannelFor(platform);
     final hasDirect = directChannel != null && onDirectSecret != null;
     final directTitle = directChannel == ReadChannel.subUrl
         ? '配置订阅链接并自动读取'
         : '配置 API Key 并自动读取';
-    final directBody = directChannel == ReadChannel.subUrl
-        ? '自动拉取剩余流量与到期日，链接仅存本机钥匙串。'
-        : '自动查询当前 API 余额，Key 仅存本机钥匙串。';
+    final homepageUri = platform.homepageUrl != null
+        ? Uri.tryParse(platform.homepageUrl!)
+        : null;
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -59,23 +60,13 @@ class MethodChoice extends StatelessWidget {
               PlatformAvatar(platform: platform, size: 44),
               SizedBox(width: t.space.s3),
               Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      '添加 ${platform.name}',
-                      style: t.text.title1.copyWith(
-                        fontSize: t.isDesktop ? 19 : 21,
-                      ),
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                    ),
-                    const SizedBox(height: 2),
-                    Text(
-                      '选择接入方式，之后随时可以调整',
-                      style: t.text.subhead.copyWith(color: c.textSecondary),
-                    ),
-                  ],
+                child: Text(
+                  '添加 ${platform.name}',
+                  style: t.text.title1.copyWith(
+                    fontSize: t.isDesktop ? 19 : 21,
+                  ),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
                 ),
               ),
             ],
@@ -88,7 +79,6 @@ class MethodChoice extends StatelessWidget {
             icon: Icons.vpn_key_outlined,
             title: directTitle,
             tag: '推荐',
-            body: directBody,
             onTap: onDirectSecret,
           ),
           SizedBox(height: t.space.s3),
@@ -98,19 +88,25 @@ class MethodChoice extends StatelessWidget {
             icon: Icons.lock_outline_rounded,
             title: '登录并自动读取',
             tag: hasDirect ? null : '推荐',
-            body: '登录后自动获取套餐、价格和到期日。',
             onTap: onRead,
           ),
           SizedBox(height: t.space.s3),
         ],
-        _Option(
-          icon: Icons.edit_outlined,
-          title: '手动填写',
-          body: '自己填写套餐、价格和到期日，随时可以修改。',
-          onTap: onManual,
-        ),
-        SizedBox(height: t.space.s5),
-        const LocalOnlyBadge(suffix: '账号凭据仅保存在本机，不会上传云端'),
+        _Option(icon: Icons.edit_outlined, title: '手动填写', onTap: onManual),
+        if (homepageUri != null) ...[
+          SizedBox(height: t.space.s4),
+          Align(
+            alignment: AlignmentDirectional.centerStart,
+            child: AppButton(
+              key: const ValueKey('method_choice_open_browser_button'),
+              label: '浏览器打开官网',
+              icon: Icons.open_in_new_rounded,
+              variant: AppButtonVariant.text,
+              onPressed: () =>
+                  unawaited(DeepLinkBridge.openExternalBrowserUrl(homepageUri)),
+            ),
+          ),
+        ],
       ],
     );
   }
@@ -120,14 +116,12 @@ class _Option extends StatelessWidget {
   const _Option({
     required this.icon,
     required this.title,
-    required this.body,
     required this.onTap,
     this.tag,
   });
 
   final IconData icon;
   final String title;
-  final String body;
   final String? tag;
   final VoidCallback? onTap;
 
@@ -139,7 +133,7 @@ class _Option extends StatelessWidget {
     return Semantics(
       button: true,
       enabled: enabled,
-      label: '$title${tag == null ? '' : '（$tag）'}，$body',
+      label: '$title${tag == null ? '' : '（$tag）'}',
       excludeSemantics: true,
       child: Opacity(
         opacity: enabled ? 1 : 0.55,
@@ -153,7 +147,10 @@ class _Option extends StatelessWidget {
               onTap: onTap,
               hoverColor: c.bgHover,
               child: Padding(
-                padding: const EdgeInsets.all(16),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 16,
+                  vertical: 14,
+                ),
                 child: Row(
                   children: [
                     Container(
@@ -167,49 +164,37 @@ class _Option extends StatelessWidget {
                     ),
                     SizedBox(width: t.space.s3),
                     Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
+                      child: Row(
                         children: [
-                          Row(
-                            children: [
-                              Flexible(
-                                child: Text(
-                                  title,
-                                  style: t.text.headline.copyWith(
-                                    fontWeight: FontWeight.w600,
-                                  ),
-                                ),
+                          Flexible(
+                            child: Text(
+                              title,
+                              style: t.text.headline.copyWith(
+                                fontWeight: FontWeight.w600,
                               ),
-                              if (tag != null) ...[
-                                SizedBox(width: t.space.s2),
-                                Container(
-                                  padding: const EdgeInsets.symmetric(
-                                    horizontal: 6,
-                                    vertical: 1.5,
-                                  ),
-                                  decoration: BoxDecoration(
-                                    color: c.accent,
-                                    borderRadius: BorderRadius.circular(5),
-                                  ),
-                                  child: Text(
-                                    tag!,
-                                    style: t.text.caption.copyWith(
-                                      fontSize: 10.5,
-                                      fontWeight: FontWeight.w600,
-                                      color: c.textOnAccent,
-                                    ),
-                                  ),
-                                ),
-                              ],
-                            ],
-                          ),
-                          const SizedBox(height: 3),
-                          Text(
-                            body,
-                            style: t.text.subhead.copyWith(
-                              color: c.textSecondary,
                             ),
                           ),
+                          if (tag != null) ...[
+                            SizedBox(width: t.space.s2),
+                            Container(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 6,
+                                vertical: 1.5,
+                              ),
+                              decoration: BoxDecoration(
+                                color: c.accent,
+                                borderRadius: BorderRadius.circular(5),
+                              ),
+                              child: Text(
+                                tag!,
+                                style: t.text.caption.copyWith(
+                                  fontSize: 10.5,
+                                  fontWeight: FontWeight.w600,
+                                  color: c.textOnAccent,
+                                ),
+                              ),
+                            ),
+                          ],
                         ],
                       ),
                     ),
@@ -240,13 +225,10 @@ Future<AddMethod?> showMethodChoiceSheet(
 ) {
   final t = context.tokens;
   final c = t.colors;
+  final isWide = MediaQuery.sizeOf(context).width >= t.layout.breakpointMedium;
+  final hPad = isWide ? 28.0 : 20.0;
   Widget body(BuildContext ctx) => Padding(
-    padding: EdgeInsets.fromLTRB(
-      t.space.s4,
-      t.space.s3,
-      t.space.s4,
-      t.space.s6,
-    ),
+    padding: EdgeInsets.fromLTRB(hPad, t.space.s3, hPad, t.space.s6),
     child: MethodChoice(
       platform: platform,
       onRead: () => Navigator.of(ctx).pop(AddMethod.read),
@@ -256,7 +238,7 @@ Future<AddMethod?> showMethodChoiceSheet(
       onManual: () => Navigator.of(ctx).pop(AddMethod.manual),
     ),
   );
-  if (MediaQuery.sizeOf(context).width >= t.layout.breakpointMedium) {
+  if (isWide) {
     return showDialog<AddMethod>(
       context: context,
       builder: (ctx) => Dialog(
@@ -264,11 +246,11 @@ Future<AddMethod?> showMethodChoiceSheet(
         surfaceTintColor: Colors.transparent,
         elevation: 0,
         shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(t.radius.lg),
-          side: BorderSide(color: c.borderDefault, width: 0.5),
+          borderRadius: BorderRadius.circular(16),
+          side: BorderSide(color: c.borderDefault, width: 1),
         ),
         child: ConstrainedBox(
-          constraints: BoxConstraints(maxWidth: t.layout.sheetDesktop),
+          constraints: const BoxConstraints(maxWidth: 520, maxHeight: 640),
           child: SingleChildScrollView(
             padding: EdgeInsets.only(top: t.space.s3),
             child: body(ctx),

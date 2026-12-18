@@ -27,19 +27,18 @@ class HomeDetailOverview extends ConsumerWidget {
       );
     }
     return SingleChildScrollView(
-      padding: EdgeInsets.all(t.space.s6),
+      padding: EdgeInsets.symmetric(
+        horizontal: t.isDesktop ? 36 : t.space.s5,
+        vertical: t.space.s6,
+      ),
       child: ContentWidth(
+        maxWidth: t.isDesktop ? 560 : null,
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             Semantics(
               header: true,
               child: Text('每月费用 · 按平台', style: t.text.title1),
-            ),
-            SizedBox(height: t.space.s1),
-            Text(
-              '按币种分别统计，不做汇率换算。选择左侧的订阅查看平台和账号详情。',
-              style: t.text.callout.copyWith(color: t.colors.textSecondary),
             ),
             SizedBox(height: t.space.s5),
             for (final currency in currencies) ...[

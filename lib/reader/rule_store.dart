@@ -74,9 +74,11 @@ final class RuleBundleFetchFailed extends RuleBundleFetchOutcome {
   const RuleBundleFetchFailed({
     required this.allFailedVerification,
     required this.detail,
+    this.allSourcesNotFound = false,
   });
 
   final bool allFailedVerification;
+  final bool allSourcesNotFound;
   final String detail;
 }
 
@@ -543,6 +545,10 @@ class RuleStore {
         notModified: pending.updated.isEmpty && pending.rejected.isEmpty,
       );
     }
+    if (indexResp.statusCode == HttpStatus.notFound) {
+      await _saveLastChecked(now);
+      return const RuleRefreshReport(notModified: true);
+    }
     if (indexResp.statusCode != HttpStatus.ok || indexResp.body == null) {
       appLogger.w(
         'Unexpected status fetching reader-rules/index.json: '
@@ -847,7 +853,15 @@ class RuleStore {
         await _saveLastChecked(now);
         return const RuleRefreshReport(notModified: true);
 
-      case RuleBundleFetchFailed(:final allFailedVerification, :final detail):
+      case RuleBundleFetchFailed(
+        :final allFailedVerification,
+        :final allSourcesNotFound,
+        :final detail,
+      ):
+        if (allSourcesNotFound && !allowLegacyFallback) {
+          await _saveLastChecked(now);
+          return const RuleRefreshReport(notModified: true);
+        }
         appLogger.w(
           'Three-source rules-latest.json fetch failed: '
           '${LogRedactor.redact(detail)}',

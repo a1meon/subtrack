@@ -10,6 +10,7 @@ import '../../shared/app_logger.dart';
 import '../local/app_database.dart';
 import '../local/local_user_backfill.dart';
 import '../local/session_cleaner.dart';
+import '../remote/auth_callback_link.dart';
 import '../remote/dto/account_dto.dart';
 import '../remote/dto/custom_platform_dto.dart';
 import '../remote/dto/subscription_dto.dart';
@@ -202,6 +203,31 @@ class SyncEngine implements SyncService {
     final SyncAuthSession session;
     try {
       session = await auth.verifyOtp(normalizedEmail, normalizedCode);
+    } on Object catch (e) {
+      throw mapSyncAuthError(e);
+    } finally {
+      _verifyingOtp = false;
+    }
+    await _activateSession(session, triggerSync: true);
+  }
+
+  @override
+  Future<void> completeAuthCallback(String rawUrl, {String? email}) async {
+    final auth = _requireAuth();
+    final parsed = parseAuthCallbackLink(rawUrl);
+    if (parsed == null || parsed.hasError) {
+      throw const SyncAuthException(SyncAuthErrorKind.invalidOrExpiredOtp);
+    }
+    final normalizedEmail = email?.trim().isEmpty ?? true
+        ? null
+        : email!.trim().toLowerCase();
+    _verifyingOtp = true;
+    final SyncAuthSession session;
+    try {
+      session = await auth.completeAuthCallback(
+        rawUrl.trim(),
+        email: normalizedEmail,
+      );
     } on Object catch (e) {
       throw mapSyncAuthError(e);
     } finally {

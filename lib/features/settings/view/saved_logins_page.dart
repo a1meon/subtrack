@@ -16,7 +16,6 @@ import '../../../shared/widgets/app_button.dart';
 import '../../../shared/widgets/confirm_dialog.dart';
 import '../../../shared/widgets/empty_state.dart';
 import '../../../shared/widgets/grouped_section.dart';
-import '../../../shared/widgets/local_only_badge.dart';
 import '../../../shared/widgets/platform_avatar.dart';
 import '../../../shared/widgets/toast.dart';
 import '../../accounts/accounts_controller.dart';
@@ -355,18 +354,25 @@ class _SavedLoginsPageState extends ConsumerState<SavedLoginsPage> {
                 directEntries.isEmpty;
 
             return ListView(
-              padding: EdgeInsets.all(t.isDesktop ? t.space.s6 : t.space.s4),
+              padding: t.isDesktop
+                  ? EdgeInsets.symmetric(
+                      horizontal: t.space.s8,
+                      vertical: t.space.s6,
+                    )
+                  : EdgeInsets.symmetric(
+                      horizontal: t.space.s5,
+                      vertical: t.space.s5,
+                    ),
               children: [
                 ContentWidth(
-                  maxWidth: t.isDesktop ? 560 : null,
+                  maxWidth: t.isDesktop ? 540 : null,
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
                       if (allEmpty)
                         const EmptyState(
                           icon: Icons.lock_outline_rounded,
-                          title: '暂无已保存的登录',
-                          message: '连接自动读取或配置直连凭据后将显示在这里。',
+                          title: '暂无保存记录',
                         )
                       else ...[
                         // Section 1: WebView login sessions.
@@ -469,8 +475,6 @@ class _SavedLoginsPageState extends ConsumerState<SavedLoginsPage> {
                             ),
                         ],
                       ],
-                      SizedBox(height: t.space.s4),
-                      const LocalOnlyBadge(suffix: '网页会话、钥匙串密码与直连凭据不会上传云端'),
                     ],
                   ),
                 ),

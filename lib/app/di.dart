@@ -249,7 +249,7 @@ Stream<RuleStoreStatus> ruleStoreStatus(Ref ref) {
   if (ref.watch(useFakeDataProvider)) {
     return Stream.value(
       RuleStoreStatus(
-        versions: const {'chatgpt': 1, 'claude': 1, 'runninghub': 1},
+        versions: {for (final id in RuleStore.defaultBundledPlatformIds) id: 1},
       ),
     );
   }

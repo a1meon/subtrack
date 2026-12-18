@@ -3,11 +3,10 @@ import 'package:material_ui/material_ui.dart';
 import '../../../app/theme/app_tokens.dart';
 import '../../../shared/widgets/app_button.dart';
 import '../../../shared/widgets/grouped_section.dart';
-import '../../../shared/widgets/local_only_badge.dart';
 import '../sync_error_copy.dart';
 import 'sync_status_card.dart';
 
-/// Signed-in cloud sync status and controls (docs/design/04 §7, F6).
+/// Signed-in cloud sync status and controls.
 class SignedInSyncSection extends StatelessWidget {
   const SignedInSyncSection({
     super.key,
@@ -96,8 +95,6 @@ class SignedInSyncSection extends StatelessWidget {
             onPressed: busy ? null : onSignOut,
           ),
         ],
-        SizedBox(height: t.space.s5),
-        const LocalOnlyBadge(),
       ],
     );
   }
@@ -106,7 +103,6 @@ class SignedInSyncSection extends StatelessWidget {
     if (syncing) {
       return const SyncStatusCard(
         title: '正在同步…',
-        subtitle: '正在与云端同步你的订阅记录，请稍候。',
         tone: SyncCardTone.accent,
         icon: Icons.sync_rounded,
         spinning: true,
@@ -125,7 +121,6 @@ class SignedInSyncSection extends StatelessWidget {
     if (offline) {
       return SyncStatusCard(
         title: '离线',
-        subtitle: '当前无网络连接，修改会保存在本机并在联网后自动同步。',
         tone: SyncCardTone.neutral,
         icon: Icons.wifi_off_rounded,
         actionLabel: '重新尝试',
@@ -135,7 +130,6 @@ class SignedInSyncSection extends StatelessWidget {
     if (cloudUnavailable) {
       return SyncStatusCard(
         title: '云端暂时不可用',
-        subtitle: '云端服务暂时无法连接，修改已保存在本机，恢复后将自动同步。',
         tone: SyncCardTone.warning,
         icon: Icons.cloud_off_rounded,
         actionLabel: '重试连接',

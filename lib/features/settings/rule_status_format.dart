@@ -2,7 +2,6 @@ import '../../domain/entities/platform.dart';
 import '../../domain/value_objects/local_date.dart';
 import '../../reader/rule_store.dart';
 import '../../shared/format.dart';
-import '../../shared/quota_format.dart';
 
 const _fallbackPlatformNames = {
   'chatgpt': 'ChatGPT',
@@ -10,18 +9,23 @@ const _fallbackPlatformNames = {
   'runninghub': 'RunningHub',
 };
 
-/// Formats concise supported auto-read platform count for Settings › 关于,
-/// e.g. `支持 9 个平台`.
+/// Formats concise built-in auto-read rule count for Settings › 关于,
+/// e.g. `内置 9 平台`.
 String formatSupportedAutoReadCount(
   Iterable<Platform> platforms, {
   RuleStoreStatus? status,
 }) {
+  if (status != null && status.versions.isNotEmpty) {
+    return '内置 ${status.versions.length} 平台';
+  }
   final ids = <String>{
     for (final p in platforms)
-      if (p.supportsWebReader || supportsDirectSecret(p)) p.id,
-    if (status != null) ...status.versions.keys,
+      if (p.supportsWebReader && p.readChannel == null) p.id,
   };
-  return '支持 ${ids.length} 个平台';
+  final count = ids.isNotEmpty
+      ? ids.length
+      : RuleStore.defaultBundledPlatformIds.length;
+  return '内置 $count 平台';
 }
 
 /// Formats active reader rule versions, e.g.
@@ -62,11 +66,11 @@ String formatRuleLastChecked(DateTime? lastCheckedAt, DateTime now) {
 /// result.
 String describeRuleRefreshReport(RuleRefreshReport report) {
   if (report.skippedReason == 'fake_data') {
-    return '当前为演示模式，使用内置读取规则';
+    return '读取规则已是最新';
   }
   if (report.skippedReason == 'no_remote_fetcher' ||
       report.skippedReason == 'missing_public_key') {
-    return '当前未配置在线规则源，使用内置规则';
+    return '当前使用内置读取规则';
   }
   if (report.skippedReason == 'network_error' ||
       report.skippedReason == 'http_error') {

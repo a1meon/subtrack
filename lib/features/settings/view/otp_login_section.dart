@@ -1,9 +1,11 @@
 import 'dart:async';
 
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../app/di.dart';
+import '../../../data/remote/auth_callback_link.dart';
 import '../../../data/repositories/sync_auth_exception.dart';
 import '../../../shared/widgets/app_banner.dart';
 import '../../../shared/widgets/toast.dart';
@@ -13,10 +15,7 @@ import 'otp_login_form.dart';
 
 const _defaultResendCooldownSeconds = 60;
 
-/// Stateful controller-widget for the email OTP login flow (F6).
-///
-/// Manages input controllers, focus transfer, 60s resend cooldown, and
-/// [SyncAuthException] presentation, delegating layout to [OtpLoginForm].
+/// Stateful controller-widget for the email OTP / confirmation-link login flow.
 class OtpLoginSection extends ConsumerStatefulWidget {
   const OtpLoginSection({super.key});
 
@@ -53,9 +52,6 @@ class _OtpLoginSectionState extends ConsumerState<OtpLoginSection> {
     super.dispose();
   }
 
-  /// Updates [_resendSeconds] and (re)starts [_cooldownTimer] without calling
-  /// [setState] itself. Callers must invoke this inside an enclosing
-  /// [setState] so all state changes commit in a single frame.
   void _beginCooldownInState(int seconds) {
     _cooldownTimer?.cancel();
     _cooldownTimer = null;
@@ -114,7 +110,13 @@ class _OtpLoginSectionState extends ConsumerState<OtpLoginSection> {
 
   Future<void> _sendOtp() async {
     if (_sendingCode || _verifyingCode) return;
-    final emailError = validateSyncEmail(_emailController.text);
+    final rawEmail = _emailController.text.trim();
+    // Allow pasting a confirmation link directly into step 1 as well.
+    if (looksLikeAuthCallbackLink(rawEmail)) {
+      await _completeWithLink(rawEmail);
+      return;
+    }
+    final emailError = validateSyncEmail(rawEmail);
     if (emailError != null) {
       setState(() {
         _clearErrors();
@@ -122,7 +124,7 @@ class _OtpLoginSectionState extends ConsumerState<OtpLoginSection> {
       });
       return;
     }
-    final email = normalizeSyncEmail(_emailController.text);
+    final email = normalizeSyncEmail(rawEmail);
     setState(() {
       _clearErrors();
       _sendingCode = true;
@@ -158,6 +160,11 @@ class _OtpLoginSectionState extends ConsumerState<OtpLoginSection> {
 
   Future<void> _verifyOtp() async {
     if (_sendingCode || _verifyingCode) return;
+    final rawCode = _codeController.text.trim();
+    if (looksLikeAuthCallbackLink(rawCode)) {
+      await _completeWithLink(rawCode);
+      return;
+    }
     final emailError = validateSyncEmail(_emailController.text);
     if (emailError != null) {
       setState(() {
@@ -167,7 +174,7 @@ class _OtpLoginSectionState extends ConsumerState<OtpLoginSection> {
       });
       return;
     }
-    final codeError = validateOtpCode(_codeController.text);
+    final codeError = validateOtpCode(rawCode);
     if (codeError != null) {
       setState(() {
         _clearErrors();
@@ -176,7 +183,7 @@ class _OtpLoginSectionState extends ConsumerState<OtpLoginSection> {
       return;
     }
     final email = normalizeSyncEmail(_emailController.text);
-    final code = normalizeOtpCode(_codeController.text);
+    final code = normalizeOtpCode(rawCode);
     setState(() {
       _clearErrors();
       _verifyingCode = true;
@@ -184,16 +191,7 @@ class _OtpLoginSectionState extends ConsumerState<OtpLoginSection> {
     try {
       await ref.read(syncServiceProvider).verifyOtp(email, code);
       if (!mounted) return;
-      _cooldownTimer?.cancel();
-      _cooldownTimer = null;
-      setState(() {
-        _resendSeconds = 0;
-        _codeSent = false;
-        _verifyingCode = false;
-        _codeController.clear();
-        _clearErrors();
-      });
-      showToast(context, '已开启云同步');
+      _onSignedInSuccess();
     } on SyncAuthException catch (e) {
       if (!mounted) return;
       setState(() {
@@ -210,6 +208,95 @@ class _OtpLoginSectionState extends ConsumerState<OtpLoginSection> {
         );
       });
     }
+  }
+
+  Future<void> _pasteAndVerifyLink() async {
+    if (_sendingCode || _verifyingCode) return;
+    final data = await Clipboard.getData(Clipboard.kTextPlain);
+    if (!mounted) return;
+    final text = data?.text?.trim() ?? '';
+    if (text.isEmpty) {
+      showToast(context, '剪贴板为空');
+      return;
+    }
+    if (looksLikeAuthCallbackLink(text)) {
+      _codeController.text = text;
+      await _completeWithLink(text);
+      return;
+    }
+    if (_codeSent && RegExp(r'^\d{6}$').hasMatch(normalizeOtpCode(text))) {
+      _codeController.text = normalizeOtpCode(text);
+      await _verifyOtp();
+      return;
+    }
+    setState(() {
+      _clearErrors();
+      if (_codeSent) {
+        _codeError = '剪贴板内容不是有效的确认链接';
+      } else {
+        _bannerMessage = '剪贴板内容不是有效的确认链接';
+        _bannerTone = BannerTone.warning;
+      }
+    });
+  }
+
+  Future<void> _completeWithLink(String rawUrl) async {
+    final parsed = parseAuthCallbackLink(rawUrl);
+    if (parsed == null || parsed.hasError || !parsed.hasAuthPayload) {
+      setState(() {
+        _clearErrors();
+        if (_codeSent) {
+          _codeError = '确认链接无效或已过期';
+        } else {
+          _bannerMessage = '确认链接无效或已过期';
+          _bannerTone = BannerTone.danger;
+        }
+      });
+      return;
+    }
+    final typedEmail = _emailController.text.trim();
+    final email = validateSyncEmail(typedEmail) == null
+        ? normalizeSyncEmail(typedEmail)
+        : null;
+    setState(() {
+      _clearErrors();
+      _verifyingCode = true;
+    });
+    try {
+      await ref
+          .read(syncServiceProvider)
+          .completeAuthCallback(rawUrl, email: email);
+      if (!mounted) return;
+      _onSignedInSuccess();
+    } on SyncAuthException catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _verifyingCode = false;
+        _applyAuthError(e, isVerify: true);
+      });
+    } on Object {
+      if (!mounted) return;
+      setState(() {
+        _verifyingCode = false;
+        _applyAuthError(
+          const SyncAuthException(SyncAuthErrorKind.unknown),
+          isVerify: true,
+        );
+      });
+    }
+  }
+
+  void _onSignedInSuccess() {
+    _cooldownTimer?.cancel();
+    _cooldownTimer = null;
+    setState(() {
+      _resendSeconds = 0;
+      _codeSent = false;
+      _verifyingCode = false;
+      _codeController.clear();
+      _clearErrors();
+    });
+    showToast(context, '已开启云同步');
   }
 
   void _changeEmail() {
@@ -242,6 +329,7 @@ class _OtpLoginSectionState extends ConsumerState<OtpLoginSection> {
     onRetry: _onRetry,
     onSendCode: _sendOtp,
     onVerifyCode: _verifyOtp,
+    onPasteLink: _pasteAndVerifyLink,
     onChangeEmail: _changeEmail,
     onEmailChanged: (_) {
       if (_emailError != null || _bannerMessage != null) {

@@ -50,7 +50,7 @@ Future<void> openSubscriptionEditor(
           context,
           editor: editor,
           maxWidth: t.layout.sheetDesktop,
-          maxHeight: size.height * 0.84,
+          maxHeight: (size.height * 0.86).clamp(0.0, 640.0),
           reduced: reduced,
         );
 
@@ -82,7 +82,7 @@ Future<Object?> _openDesktopModal(
     pageBuilder: (dialogContext, _, _) {
       final t = dialogContext.tokens;
       final c = t.colors;
-      final radius = BorderRadius.circular(t.radius.lg);
+      final radius = BorderRadius.circular(16);
       return Dialog(
         backgroundColor: Colors.transparent,
         surfaceTintColor: Colors.transparent,
@@ -91,23 +91,26 @@ Future<Object?> _openDesktopModal(
         insetPadding: EdgeInsets.all(t.space.s6),
         child: ConstrainedBox(
           constraints: BoxConstraints(maxWidth: maxWidth, maxHeight: maxHeight),
-          child: RepaintBoundary(
-            child: Container(
-              decoration: BoxDecoration(
-                borderRadius: radius,
-                boxShadow: t.elevation.overlay,
-              ),
-              child: ClipRRect(
-                borderRadius: radius,
-                child: BackdropFilter(
-                  filter: ImageFilter.blur(sigmaX: 24, sigmaY: 24),
-                  child: DecoratedBox(
-                    decoration: BoxDecoration(
-                      color: c.bgElevated,
-                      borderRadius: radius,
-                      border: Border.all(color: c.borderDefault),
+          child: SizedBox(
+            width: maxWidth,
+            child: RepaintBoundary(
+              child: Container(
+                decoration: BoxDecoration(
+                  borderRadius: radius,
+                  boxShadow: t.elevation.overlay,
+                ),
+                child: ClipRRect(
+                  borderRadius: radius,
+                  child: BackdropFilter(
+                    filter: ImageFilter.blur(sigmaX: 24, sigmaY: 24),
+                    child: DecoratedBox(
+                      decoration: BoxDecoration(
+                        color: c.bgElevated,
+                        borderRadius: radius,
+                        border: Border.all(color: c.borderDefault, width: 1),
+                      ),
+                      child: Material(color: Colors.transparent, child: editor),
                     ),
-                    child: Material(color: Colors.transparent, child: editor),
                   ),
                 ),
               ),

@@ -169,6 +169,21 @@ class FakeSyncRemote implements SyncAuthGateway, SyncRemoteDataSource {
   }
 
   @override
+  Future<SyncAuthSession> completeAuthCallback(
+    String rawUrl, {
+    String? email,
+  }) async {
+    if (authError != null) throw authError!;
+    final session = SyncAuthSession(
+      userId: nextVerifiedUserId,
+      email: email ?? 'callback@example.com',
+    );
+    _currentSession = session;
+    _authController.add(SyncAuthSignedIn(session));
+    return session;
+  }
+
+  @override
   Future<void> signOut() async {
     if (signOutError != null) throw signOutError!;
     _currentSession = null;

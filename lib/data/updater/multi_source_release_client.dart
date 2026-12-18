@@ -89,12 +89,17 @@ final class MultiSourceFetchFailure<T> extends MultiSourceFetchResult<T> {
     required this.hadNetworkOrHttpFailure,
     required this.attemptedSources,
     required this.summary,
+    this.allSourcesNotFound = false,
   });
 
   final bool hadVerificationFailure;
   final bool hadNetworkOrHttpFailure;
   final List<UpdateSource> attemptedSources;
   final String summary;
+
+  /// True when every attempted mirror returned HTTP 404 (or an empty release
+  /// list), indicating no release has been published yet rather than an outage.
+  final bool allSourcesNotFound;
 }
 
 /// Resolves and downloads release assets across P1 CNB -> P2 Gitee (two-step
@@ -150,6 +155,7 @@ class MultiSourceReleaseClient {
     final errors = <String>[];
     var hadVerificationFailure = false;
     var hadNetworkOrHttpFailure = false;
+    var notFoundCount = 0;
 
     for (final source in UpdateSource.values) {
       if (!_isSourceConfigured(source)) continue;
@@ -166,6 +172,9 @@ class MultiSourceReleaseClient {
         assetUri = resolved;
       } on SafeHttpException catch (e) {
         hadNetworkOrHttpFailure = true;
+        if (e.statusCode == HttpStatus.notFound) {
+          notFoundCount++;
+        }
         final safeMsg = LogRedactor.redact(e.message);
         appLogger.w(
           'Updater source [${source.name}] failed resolving $assetName: $safeMsg',
@@ -191,6 +200,9 @@ class MultiSourceReleaseClient {
         );
       } on SafeHttpException catch (e) {
         hadNetworkOrHttpFailure = true;
+        if (e.statusCode == HttpStatus.notFound) {
+          notFoundCount++;
+        }
         final safeMsg = LogRedactor.redact(e.message);
         appLogger.w(
           'Updater source [${source.name}] fetch failed for $assetName: $safeMsg',
@@ -208,6 +220,9 @@ class MultiSourceReleaseClient {
 
       if (response.statusCode != HttpStatus.ok || response.body == null) {
         hadNetworkOrHttpFailure = true;
+        if (response.statusCode == HttpStatus.notFound) {
+          notFoundCount++;
+        }
         appLogger.w(
           'Updater source [${source.name}] returned HTTP ${response.statusCode} '
           'for $assetName',
@@ -247,6 +262,10 @@ class MultiSourceReleaseClient {
       hadVerificationFailure: hadVerificationFailure,
       hadNetworkOrHttpFailure: hadNetworkOrHttpFailure,
       attemptedSources: List.unmodifiable(attempted),
+      allSourcesNotFound:
+          attempted.isNotEmpty &&
+          notFoundCount == attempted.length &&
+          !hadVerificationFailure,
       summary: errors.isEmpty
           ? 'No update sources configured'
           : errors.join('; '),
@@ -295,9 +314,23 @@ class MultiSourceReleaseClient {
             'Gitee releases/latest is not valid JSON',
           );
         }
+        if (decoded is List && decoded.isEmpty) {
+          throw SafeHttpException(
+            SafeHttpErrorKind.httpStatus,
+            'Gitee releases/latest returned an empty release list',
+            statusCode: HttpStatus.notFound,
+          );
+        }
         if (decoded is! Map<String, Object?>) {
           throw const FormatException(
             'Gitee releases/latest response must be a JSON object',
+          );
+        }
+        if (decoded.isEmpty) {
+          throw SafeHttpException(
+            SafeHttpErrorKind.httpStatus,
+            'Gitee releases/latest returned an empty object',
+            statusCode: HttpStatus.notFound,
           );
         }
         final tagName = decoded['tag_name'];

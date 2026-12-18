@@ -8,8 +8,6 @@ import '../../../shared/widgets/adaptive.dart';
 import '../../../shared/widgets/app_button.dart';
 import '../../../shared/widgets/confirm_dialog.dart';
 import '../../../shared/widgets/empty_state.dart';
-import '../../../shared/widgets/grouped_section.dart';
-import '../../../shared/widgets/local_only_badge.dart';
 import '../../../shared/widgets/toast.dart';
 import '../../home/home_controller.dart';
 import '../sync_format.dart';
@@ -17,12 +15,10 @@ import 'otp_login_section.dart';
 import 'signed_in_sync_section.dart';
 import 'sync_status_card.dart';
 
-/// Sign-out confirmation copy (docs/architecture.md §16.12).
-const syncSignOutConfirmMessage =
-    '退出后，本机的订阅记录会保留，可以继续在这台设备上使用。'
-    '云端数据不会删除，尚未同步的修改会在你下次登录后同步。';
+/// Sign-out confirmation copy.
+const syncSignOutConfirmMessage = '退出后本机订阅记录会保留，云端数据不会删除。';
 
-/// Cloud sync & email OTP login page (docs/design/04 §7, F6).
+/// Cloud sync & email OTP / link login page.
 class SyncAccountPage extends ConsumerStatefulWidget {
   const SyncAccountPage({super.key});
 
@@ -67,13 +63,21 @@ class _SyncAccountPageState extends ConsumerState<SyncAccountPage> {
     final now = ref.watch(clockProvider).now();
 
     return Scaffold(
-      appBar: AppBar(title: const Text('同步与账户')),
+      appBar: AppBar(title: const Text('云同步')),
       body: switch (asyncState) {
         AsyncValue(:final value?) => ListView(
-          padding: EdgeInsets.all(t.isDesktop ? t.space.s6 : t.space.s4),
+          padding: t.isDesktop
+              ? EdgeInsets.symmetric(
+                  horizontal: t.space.s8,
+                  vertical: t.space.s6,
+                )
+              : EdgeInsets.symmetric(
+                  horizontal: t.space.s5,
+                  vertical: t.space.s5,
+                ),
           children: [
             ContentWidth(
-              maxWidth: t.isDesktop ? 560 : null,
+              maxWidth: t.isDesktop ? 540 : null,
               child: _buildContent(value, now),
             ),
           ],
@@ -93,40 +97,13 @@ class _SyncAccountPageState extends ConsumerState<SyncAccountPage> {
   }
 
   Widget _buildContent(SyncState state, DateTime now) {
-    final t = context.tokens;
     return switch (state) {
-      SyncNotConfigured() => Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          const SyncStatusCard(
-            title: '未配置，仅本地使用',
-            subtitle: '当前未配置云同步服务，你的订阅记录与提醒均保存在本机，所有本地功能均可正常使用。',
-            tone: SyncCardTone.neutral,
-            icon: Icons.phone_iphone_rounded,
-          ),
-          SizedBox(height: t.space.s5),
-          const GroupedSection(
-            title: '同步与账户',
-            children: [FormRow(label: '当前状态', value: '未配置，仅本地使用')],
-          ),
-          const LocalOnlyBadge(),
-        ],
+      SyncNotConfigured() => const SyncStatusCard(
+        title: '仅本地模式',
+        tone: SyncCardTone.neutral,
+        icon: Icons.phone_iphone_rounded,
       ),
-      SyncSignedOut() => Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          const SyncStatusCard(
-            title: '未登录 · 仅存本机',
-            subtitle: '登录后可在你的多台设备间同步订阅记录，平台登录信息不会上传。',
-            tone: SyncCardTone.neutral,
-            icon: Icons.cloud_off_outlined,
-          ),
-          SizedBox(height: t.space.s5),
-          const OtpLoginSection(),
-          SizedBox(height: t.space.s5),
-          const LocalOnlyBadge(),
-        ],
-      ),
+      SyncSignedOut() => const OtpLoginSection(),
       SyncIdle(:final email, :final lastSyncedAt) => SignedInSyncSection(
         email: email,
         statusText: '已同步',

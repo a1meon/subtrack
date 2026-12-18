@@ -137,7 +137,10 @@ class _HomeWideState extends ConsumerState<HomeWide> {
           child: CustomScrollView(
             slivers: [
               SliverPadding(
-                padding: EdgeInsets.all(t.space.s4),
+                padding: EdgeInsets.symmetric(
+                  horizontal: t.space.s5,
+                  vertical: t.space.s4,
+                ),
                 sliver: HomeListSliver(
                   actions: actions,
                   showSummary: scope is! HomeScopePlatform,

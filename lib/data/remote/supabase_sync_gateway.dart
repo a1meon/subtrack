@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:supabase_flutter/supabase_flutter.dart';
 
+import 'auth_callback_link.dart';
 import 'dto/account_dto.dart';
 import 'dto/custom_platform_dto.dart';
 import 'dto/subscription_dto.dart';
@@ -53,8 +54,11 @@ class SupabaseSyncGateway implements SyncAuthGateway, SyncRemoteDataSource {
       });
 
   @override
-  Future<void> sendOtp(String email) =>
-      _client.auth.signInWithOtp(email: email, shouldCreateUser: true);
+  Future<void> sendOtp(String email) => _client.auth.signInWithOtp(
+    email: email,
+    shouldCreateUser: true,
+    emailRedirectTo: subtrackAuthRedirectUrl,
+  );
 
   @override
   Future<SyncAuthSession> verifyOtp(String email, String code) async {
@@ -77,6 +81,83 @@ class SupabaseSyncGateway implements SyncAuthGateway, SyncRemoteDataSource {
           : email,
     );
   }
+
+  @override
+  Future<SyncAuthSession> completeAuthCallback(
+    String rawUrl, {
+    String? email,
+  }) async {
+    final parsed = parseAuthCallbackLink(rawUrl);
+    if (parsed == null || parsed.hasError) {
+      throw const SyncRemoteException(
+        kind: SyncFailureKind.authExpired,
+        message: 'Invalid or expired auth callback link',
+      );
+    }
+
+    User? user;
+    if (parsed.hasFullImplicitSession) {
+      final res = await _client.auth.getSessionFromUrl(
+        parsed.uri,
+        storeSession: true,
+      );
+      user = res.session.user;
+    } else if (parsed.refreshToken != null) {
+      final res = await _client.auth.setSession(parsed.refreshToken!);
+      user = res.user ?? res.session?.user;
+    } else if (parsed.code != null) {
+      final res = await _client.auth.exchangeCodeForSession(parsed.code!);
+      user = res.session.user;
+    } else if (parsed.tokenHash != null) {
+      final res = await _client.auth.verifyOTP(
+        tokenHash: parsed.tokenHash,
+        type: _parseOtpType(parsed.type),
+      );
+      user = res.user ?? res.session?.user;
+    } else if (parsed.token != null) {
+      final token = parsed.token!;
+      final targetEmail = (email ?? parsed.email)?.trim().toLowerCase();
+      if (RegExp(r'^\d{6}$').hasMatch(token) &&
+          targetEmail != null &&
+          targetEmail.isNotEmpty) {
+        final res = await _client.auth.verifyOTP(
+          email: targetEmail,
+          token: token,
+          type: OtpType.email,
+        );
+        user = res.user ?? res.session?.user;
+      } else {
+        final res = await _client.auth.verifyOTP(
+          tokenHash: token,
+          type: _parseOtpType(parsed.type),
+        );
+        user = res.user ?? res.session?.user;
+      }
+    }
+
+    user ??= _client.auth.currentUser;
+    if (user == null || user.id.isEmpty) {
+      throw const SyncRemoteException(
+        kind: SyncFailureKind.authExpired,
+        message: 'Auth callback did not return a user session',
+      );
+    }
+    return SyncAuthSession(
+      userId: user.id,
+      email: (user.email != null && user.email!.isNotEmpty)
+          ? user.email!
+          : (email ?? parsed.email ?? ''),
+    );
+  }
+
+  static OtpType _parseOtpType(String? raw) => switch (raw?.toLowerCase()) {
+    'signup' => OtpType.signup,
+    'magiclink' => OtpType.magiclink,
+    'invite' => OtpType.invite,
+    'recovery' => OtpType.recovery,
+    'email_change' => OtpType.emailChange,
+    _ => OtpType.email,
+  };
 
   @override
   Future<void> signOut() => _client.auth.signOut(scope: SignOutScope.local);

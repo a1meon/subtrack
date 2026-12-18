@@ -94,16 +94,10 @@ class HomeListSliver extends ConsumerWidget {
         const HomeBanners(views: []),
         EmptyState(
           icon: Icons.event_note_outlined,
-          title: '还没有订阅',
-          message: '添加第一个订阅，到期前我们会提醒你。',
+          title: '暂无订阅',
           action: AppButton.primary(
             label: '添加订阅',
             icon: Icons.add_rounded,
-            onPressed: actions.addSubscription,
-          ),
-          secondary: AppButton(
-            label: '连接 ChatGPT / Claude / RunningHub 自动读取',
-            variant: AppButtonVariant.text,
             onPressed: actions.addSubscription,
           ),
         ),

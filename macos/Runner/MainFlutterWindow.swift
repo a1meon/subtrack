@@ -29,6 +29,9 @@ class MainFlutterWindow: NSWindow {
     self.center()
 
     RegisterGeneratedPlugins(registry: flutterViewController)
+    AppDelegate.attachDeepLinkChannel(
+      messenger: flutterViewController.engine.binaryMessenger
+    )
 
     // Keep the native title bar aligned with the in-app appearance setting.
     let appearanceChannel = FlutterMethodChannel(

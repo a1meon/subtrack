@@ -32,7 +32,6 @@ void main() {
     );
     expect(find.text('ChatGPT'), findsOneWidget);
     expect(find.text('2 个账号 · 每月 \$220.00'), findsOneWidget);
-    expect(find.textContaining('可登录后自动读取'), findsOneWidget);
     // Nearest due first: 个人号 (2 days) before 工作号 (12 days).
     final personal = tester.getTopLeft(find.text('个人号')).dy;
     final work = tester.getTopLeft(find.text('工作号')).dy;

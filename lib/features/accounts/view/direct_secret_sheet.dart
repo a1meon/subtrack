@@ -10,7 +10,6 @@ import '../../../domain/entities/platform.dart';
 import '../../../domain/entities/read_channel.dart';
 import '../../../domain/entities/read_result.dart';
 import '../../../shared/quota_format.dart';
-import '../../../shared/widgets/local_only_badge.dart';
 import '../../../shared/widgets/platform_avatar.dart';
 import '../../../shared/widgets/toast.dart';
 import '../accounts_controller.dart';
@@ -263,9 +262,9 @@ class _DirectSecretDialogState extends ConsumerState<_DirectSecretDialog> {
     final title = isSubUrl
         ? '配置 ${widget.platform.name} 订阅链接'
         : '配置 ${widget.platform.name} API Key';
-    final subtitle = isSubUrl ? '自动拉取剩余流量与到期日' : '自动查询当前 API 余额';
     final fieldLabel = isSubUrl ? '订阅链接（HTTPS）' : 'API Key';
     final hint = isSubUrl ? 'https://example.com/sub/...' : 'sk-...';
+    final hPad = widget.isMobile ? 20.0 : 28.0;
 
     final topBar = Container(
       constraints: const BoxConstraints(minHeight: 50),
@@ -367,12 +366,7 @@ class _DirectSecretDialogState extends ConsumerState<_DirectSecretDialog> {
     );
 
     final formContent = SingleChildScrollView(
-      padding: EdgeInsets.fromLTRB(
-        t.space.s5,
-        t.space.s5,
-        t.space.s5,
-        t.space.s4,
-      ),
+      padding: EdgeInsets.fromLTRB(hPad, t.space.s5, hPad, t.space.s4),
       child: Column(
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -382,22 +376,12 @@ class _DirectSecretDialogState extends ConsumerState<_DirectSecretDialog> {
               PlatformAvatar(platform: widget.platform, size: 44),
               SizedBox(width: t.space.s3),
               Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      title,
-                      style: t.text.title2.copyWith(
-                        fontSize: widget.isMobile ? 18 : 16,
-                        fontWeight: FontWeight.w600,
-                      ),
-                    ),
-                    const SizedBox(height: 2),
-                    Text(
-                      subtitle,
-                      style: t.text.subhead.copyWith(color: c.textSecondary),
-                    ),
-                  ],
+                child: Text(
+                  title,
+                  style: t.text.title2.copyWith(
+                    fontSize: widget.isMobile ? 18 : 16,
+                    fontWeight: FontWeight.w600,
+                  ),
                 ),
               ),
             ],
@@ -498,9 +482,9 @@ class _DirectSecretDialogState extends ConsumerState<_DirectSecretDialog> {
 
     final bottomAction = Container(
       padding: EdgeInsets.fromLTRB(
-        t.space.s5,
+        hPad,
         t.space.s3,
-        t.space.s5,
+        hPad,
         t.space.s4 +
             (widget.isMobile ? MediaQuery.paddingOf(context).bottom : 0),
       ),
@@ -513,42 +497,34 @@ class _DirectSecretDialogState extends ConsumerState<_DirectSecretDialog> {
           ),
         ),
       ),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          SizedBox(
-            height: widget.isMobile ? 48 : 40,
-            child: FilledButton(
-              key: const ValueKey('direct_secret_save_button'),
-              onPressed: _saving ? null : () => _submit(refreshNow: true),
-              style: FilledButton.styleFrom(
-                backgroundColor: c.accent,
-                foregroundColor: c.textOnAccent,
-                disabledBackgroundColor: c.accent.withValues(alpha: 0.4),
-                disabledForegroundColor: c.textOnAccent,
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(12),
-                ),
-                textStyle: t.text.body.copyWith(
-                  fontSize: widget.isMobile ? 15.5 : 14,
-                  fontWeight: FontWeight.w600,
-                ),
-              ),
-              child: _saving
-                  ? SizedBox.square(
-                      dimension: 18,
-                      child: CircularProgressIndicator(
-                        strokeWidth: 2,
-                        color: c.textOnAccent,
-                      ),
-                    )
-                  : const Text('连接并读取'),
+      child: SizedBox(
+        height: widget.isMobile ? 48 : 40,
+        child: FilledButton(
+          key: const ValueKey('direct_secret_save_button'),
+          onPressed: _saving ? null : () => _submit(refreshNow: true),
+          style: FilledButton.styleFrom(
+            backgroundColor: c.accent,
+            foregroundColor: c.textOnAccent,
+            disabledBackgroundColor: c.accent.withValues(alpha: 0.4),
+            disabledForegroundColor: c.textOnAccent,
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(12),
+            ),
+            textStyle: t.text.body.copyWith(
+              fontSize: widget.isMobile ? 15.5 : 14,
+              fontWeight: FontWeight.w600,
             ),
           ),
-          SizedBox(height: t.space.s2),
-          const LocalOnlyBadge(suffix: '仅存本机钥匙串，绝不上云'),
-        ],
+          child: _saving
+              ? SizedBox.square(
+                  dimension: 18,
+                  child: CircularProgressIndicator(
+                    strokeWidth: 2,
+                    color: c.textOnAccent,
+                  ),
+                )
+              : const Text('连接并读取'),
+        ),
       ),
     );
 
@@ -582,7 +558,7 @@ class _DirectSecretDialogState extends ConsumerState<_DirectSecretDialog> {
       );
     }
 
-    final radius = BorderRadius.circular(t.radius.lg);
+    final radius = BorderRadius.circular(16);
     return Dialog(
       backgroundColor: Colors.transparent,
       surfaceTintColor: Colors.transparent,
@@ -590,12 +566,12 @@ class _DirectSecretDialogState extends ConsumerState<_DirectSecretDialog> {
       shadowColor: Colors.transparent,
       insetPadding: EdgeInsets.all(t.space.s5),
       child: ConstrainedBox(
-        constraints: const BoxConstraints(maxWidth: 460),
+        constraints: const BoxConstraints(maxWidth: 520, maxHeight: 640),
         child: Container(
           decoration: BoxDecoration(
             color: c.bgSurface,
             borderRadius: radius,
-            border: Border.all(color: c.borderDefault, width: 0.5),
+            border: Border.all(color: c.borderDefault, width: 1),
             boxShadow: t.elevation.overlay,
           ),
           clipBehavior: Clip.antiAlias,

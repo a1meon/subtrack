@@ -292,27 +292,23 @@ class _ReadConfirmViewState extends ConsumerState<ReadConfirmView> {
     ];
 
     final changes = rows.where((r) => r.before != null).length;
+    final hPad = t.isDesktop ? 28.0 : 20.0;
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         Expanded(
           child: ListView(
-            padding: EdgeInsets.fromLTRB(
-              t.space.s5,
-              t.space.s5,
-              t.space.s5,
-              t.space.s4,
-            ),
+            padding: EdgeInsets.fromLTRB(hPad, t.space.s5, hPad, t.space.s4),
             children: [
               Semantics(
                 header: true,
-                child: Text('读取到以下信息，请确认', style: t.text.title1),
+                child: Text('确认读取结果', style: t.text.title1),
               ),
               if (prev != null) ...[
                 SizedBox(height: t.space.s1),
                 Text(
-                  changes == 0 ? '与之前相比没有变化' : '与之前相比，有 $changes 项变化',
+                  changes == 0 ? '无变化' : '$changes 项变化',
                   style: t.text.subhead.copyWith(color: c.textSecondary),
                 ),
               ],
@@ -323,27 +319,14 @@ class _ReadConfirmViewState extends ConsumerState<ReadConfirmView> {
                 rows[i],
               ],
               const Divider(),
-              SizedBox(height: t.space.s3),
-              Row(
-                children: [
-                  Icon(Icons.link_rounded, size: 13.5, color: c.textTertiary),
-                  SizedBox(width: t.space.s1),
-                  Expanded(
-                    child: Text(
-                      '从网页读取 · 未读取到的项可在此补填',
-                      style: t.text.footnote.copyWith(color: c.textTertiary),
-                    ),
-                  ),
-                ],
-              ),
             ],
           ),
         ),
         Container(
           padding: EdgeInsets.fromLTRB(
-            t.space.s5,
+            hPad,
             t.space.s3,
-            t.space.s5,
+            hPad,
             t.space.s4 + MediaQuery.paddingOf(context).bottom,
           ),
           decoration: BoxDecoration(

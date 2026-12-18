@@ -1,18 +1,21 @@
+import 'dart:async';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../../app/deep_link_bridge.dart';
+import '../../../app/di.dart';
 import '../../../app/theme/app_text_styles.dart';
 import '../../../app/theme/app_tokens.dart';
 import '../../../domain/entities/account.dart';
 import '../../../domain/entities/platform.dart';
 import '../../../domain/entities/subscription_view.dart';
 import '../../../shared/format.dart';
-import '../../../shared/quota_format.dart';
 import '../../../shared/widgets/adaptive.dart';
 import '../../../shared/widgets/app_button.dart';
 import '../../../shared/widgets/empty_state.dart';
-import '../../../shared/widgets/local_only_badge.dart';
 import '../../../shared/widgets/platform_avatar.dart';
+import '../../../shared/widgets/platform_icon_picker.dart';
 import '../../../shared/widgets/skeleton.dart';
 import '../../../shared/widgets/tactile_scale.dart';
 import '../../home/home_controller.dart';
@@ -154,56 +157,69 @@ class _PlatformDetailViewState extends ConsumerState<PlatformDetailView> {
       ..sort(compareForList);
     final ordered = _orderAccounts(a, mine);
     _scrollToHighlight(ordered);
-    final pad = t.isDesktop ? 28.0 : t.space.s4;
+    final hPad = t.isDesktop ? 36.0 : 20.0;
+    final vPad = t.isDesktop ? 28.0 : t.space.s5;
     return SingleChildScrollView(
       controller: _scrollController,
       padding: EdgeInsets.fromLTRB(
-        pad,
-        widget.embedded ? pad : t.space.s2,
-        pad,
-        pad,
+        hPad,
+        widget.embedded ? vPad : t.space.s2,
+        hPad,
+        vPad,
       ),
-      child: ContentWidth(
-        maxWidth: t.isDesktop ? 640 : null,
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            _Header(
-              platform: platform,
-              accounts: a.length,
-              views: mine,
-              horizontal: widget.embedded,
-              onAddAccount: () => triggerAddAccount(context, platform),
-            ),
-            const Divider(),
-            for (var i = 0; i < ordered.length; i++) ...[
-              if (i > 0) const Divider(),
-              AccountCard(
-                key: ordered[i].id == widget.highlightAccountId
-                    ? _highlightKey
-                    : ValueKey(ordered[i].id),
+      child: Align(
+        alignment: Alignment.topCenter,
+        child: ConstrainedBox(
+          constraints: BoxConstraints(
+            maxWidth: t.isDesktop ? 560 : double.infinity,
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              _Header(
                 platform: platform,
-                account: ordered[i],
-                siblings: a,
-                subscriptions: [
-                  for (final x in mine)
-                    if (x.account.id == ordered[i].id) x,
-                ],
-                highlighted: ordered[i].id == widget.highlightAccountId,
-                flashHighlight: !widget.embedded,
+                accounts: a.length,
+                views: mine,
+                horizontal: widget.embedded,
+                onAddAccount: () => triggerAddAccount(context, platform),
+                onEditCustomIcon: platform.isCustom
+                    ? () => _editCustomIcon(platform)
+                    : null,
               ),
+              const Divider(),
+              for (var i = 0; i < ordered.length; i++) ...[
+                if (i > 0) const Divider(),
+                AccountCard(
+                  key: ordered[i].id == widget.highlightAccountId
+                      ? _highlightKey
+                      : ValueKey(ordered[i].id),
+                  platform: platform,
+                  account: ordered[i],
+                  siblings: a,
+                  subscriptions: [
+                    for (final x in mine)
+                      if (x.account.id == ordered[i].id) x,
+                  ],
+                  highlighted: ordered[i].id == widget.highlightAccountId,
+                  flashHighlight: !widget.embedded,
+                ),
+              ],
             ],
-            if (platform.supportsWebReader) ...[
-              SizedBox(height: t.space.s4),
-              const LocalOnlyBadge(suffix: '可登录后自动读取套餐和到期日'),
-            ] else if (supportsDirectSecret(platform)) ...[
-              SizedBox(height: t.space.s4),
-              const LocalOnlyBadge(suffix: '可配置直连凭据自动读取余量，仅存本机钥匙串'),
-            ],
-          ],
+          ),
         ),
       ),
     );
+  }
+
+  Future<void> _editCustomIcon(Platform platform) async {
+    final picked = await showPlatformIconPicker(
+      context,
+      initialEncoded: platform.iconEmoji,
+    );
+    if (picked == null || !mounted) return;
+    await ref
+        .read(platformRepositoryProvider)
+        .updateCustom(id: platform.id, iconEmoji: picked);
   }
 
   /// Accounts by their nearest due date; accounts without subscriptions last.
@@ -227,6 +243,7 @@ class _Header extends StatelessWidget {
     required this.views,
     required this.horizontal,
     required this.onAddAccount,
+    this.onEditCustomIcon,
   });
 
   final Platform platform;
@@ -234,11 +251,15 @@ class _Header extends StatelessWidget {
   final List<SubscriptionView> views;
   final bool horizontal;
   final VoidCallback onAddAccount;
+  final VoidCallback? onEditCustomIcon;
 
   @override
   Widget build(BuildContext context) {
     final t = context.tokens;
     final c = t.colors;
+    final homepageUri = platform.homepageUrl != null
+        ? Uri.tryParse(platform.homepageUrl!)
+        : null;
     final monthly = sumMonthlyByCurrency(views).map(formatMoney).join(' + ');
     final subtitle = [
       '$accounts 个账号',
@@ -258,6 +279,16 @@ class _Header extends StatelessWidget {
         color: c.textSecondary,
       ),
     );
+    final Widget avatar = onEditCustomIcon == null
+        ? PlatformAvatar(platform: platform, size: 48)
+        : Tooltip(
+            message: '更换图标',
+            child: InkWell(
+              onTap: onEditCustomIcon,
+              borderRadius: BorderRadius.circular(t.radius.icon(48)),
+              child: PlatformAvatar(platform: platform, size: 48),
+            ),
+          );
     final addButton = Semantics(
       button: true,
       label: '添加 ${platform.name} 账号',
@@ -300,18 +331,34 @@ class _Header extends StatelessWidget {
     );
     return Padding(
       padding: EdgeInsets.only(bottom: t.space.s5),
-      child: Row(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          PlatformAvatar(platform: platform, size: 48),
-          SizedBox(width: t.space.s3 + 2),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [name, const SizedBox(height: 2), sub],
-            ),
+          Row(
+            children: [
+              avatar,
+              SizedBox(width: t.space.s3 + 2),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [name, const SizedBox(height: 2), sub],
+                ),
+              ),
+              SizedBox(width: t.space.s2),
+              addButton,
+            ],
           ),
-          SizedBox(width: t.space.s2),
-          addButton,
+          if (homepageUri != null) ...[
+            SizedBox(height: t.space.s2),
+            AppButton(
+              key: const ValueKey('platform_open_browser_button'),
+              label: '浏览器打开官网',
+              icon: Icons.open_in_new_rounded,
+              variant: AppButtonVariant.text,
+              onPressed: () =>
+                  unawaited(DeepLinkBridge.openExternalBrowserUrl(homepageUri)),
+            ),
+          ],
         ],
       ),
     );

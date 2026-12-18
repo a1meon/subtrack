@@ -27,15 +27,12 @@ void main() {
     await tester.tap(find.text('手动填写'));
     await tester.pumpAndSettle();
 
-    // Existing account preselected; save disabled until price is set.
-    expect(find.text('个人'), findsOneWidget);
+    // Core 3-row form shows 金额, 周期, 下次扣费日, and quiet preview; save disabled until price is set.
+    expect(find.text('金额'), findsOneWidget);
+    expect(find.text('周期'), findsOneWidget);
+    expect(find.text('下次扣费日'), findsOneWidget);
     expect(find.textContaining('下次到期 '), findsOneWidget);
     await enterPrice(tester, '20');
-
-    // Start-date mode: start defaults to today, so the next due is today.
-    await tester.tap(find.text('开始日期'));
-    await tester.pumpAndSettle();
-    expect(find.textContaining('下次到期 12月17日'), findsOneWidget);
 
     await tester.tap(find.byKey(const ValueKey('editor_mobile_save_button')));
     await tester.pumpAndSettle();
@@ -44,7 +41,7 @@ void main() {
     final added = subs.last;
     expect(added.priceMinor, 2000);
     expect(added.accountId, 'acc-claude');
-    expect(added.nextDueDate, LocalDate(2026, 12, 17));
+    expect(added.nextDueDate, LocalDate(2027, 1, 16));
     expect(find.text('已保存'), findsOneWidget);
   });
 
@@ -60,6 +57,8 @@ void main() {
     tester,
   ) async {
     await pumpApp(tester, location: '/subscriptions/new?platform=chatgpt');
+    await tester.tap(find.byKey(const ValueKey('form_more_options_toggle')));
+    await tester.pumpAndSettle();
     await tester.tap(find.text('工作号'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('＋ 新账号').last);

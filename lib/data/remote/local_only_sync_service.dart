@@ -22,6 +22,11 @@ class LocalOnlySyncService implements SyncService {
   }
 
   @override
+  Future<void> completeAuthCallback(String rawUrl, {String? email}) async {
+    throw const SyncAuthException(SyncAuthErrorKind.notConfigured);
+  }
+
+  @override
   Future<void> signOut() async {}
 
   @override

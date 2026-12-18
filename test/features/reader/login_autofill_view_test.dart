@@ -143,8 +143,7 @@ void main() {
           find.byKey(const ValueKey('blocked_oauth_banner')),
           findsOneWidget,
         );
-        expect(find.textContaining('accounts.google.com'), findsOneWidget);
-        expect(find.textContaining('邮箱 + 密码'), findsOneWidget);
+        expect(find.text('暂不支持内嵌 Google 登录，请直接用邮箱登录'), findsOneWidget);
         await tester.tap(find.byTooltip('关闭提示'));
         await tester.pumpAndSettle();
         expect(

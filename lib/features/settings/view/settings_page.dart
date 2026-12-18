@@ -31,10 +31,13 @@ import '../reminder_controller.dart';
 import '../rule_status_format.dart';
 import 'app_update_dialog.dart';
 
-/// Settings (V2.1 Editorial & Frameless Craft):
-/// 3 frameless hairline-separated sections: 偏好 / 账户与隐私 / 关于.
+/// Settings (V2.2): 3 frameless hairline-separated sections: 偏好 / 账户与隐私 / 关于.
+/// When [embedded] is true (phone bottom navigation tab), renders a clean top
+/// title without a back arrow.
 class SettingsPage extends ConsumerWidget {
-  const SettingsPage({super.key});
+  const SettingsPage({super.key, this.embedded = false});
+
+  final bool embedded;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -95,54 +98,82 @@ class SettingsPage extends ConsumerWidget {
         ? ''
         : formatReminderSummary(reminderSettings);
 
+    final list = ListView(
+      padding: t.isDesktop
+          ? EdgeInsets.symmetric(horizontal: t.space.s8, vertical: t.space.s6)
+          : EdgeInsets.fromLTRB(t.space.s5, t.space.s3, t.space.s5, t.space.s6),
+      children: [
+        ContentWidth(
+          maxWidth: t.isDesktop ? 540 : null,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              GroupedSection(
+                title: '偏好',
+                children: [
+                  _AppearanceRow(settings: appearanceSettings),
+                  FormRow(
+                    leading: Icon(
+                      Icons.notifications_none_rounded,
+                      size: 18,
+                      color: c.textSecondary,
+                    ),
+                    label: '到期提醒',
+                    value: reminderSummary,
+                    showChevron: true,
+                    onTap: () => context.push(Routes.reminderSettings),
+                  ),
+                ],
+              ),
+              GroupedSection(
+                title: '账户与隐私',
+                dividerInset: 30,
+                children: [
+                  FormRow(
+                    leading: Icon(syncIcon, size: 18, color: syncIconColor),
+                    label: '云同步',
+                    value: syncValue,
+                    valueColor: syncValueColor,
+                    showChevron: true,
+                    onTap: () => context.push(Routes.syncSettings),
+                  ),
+                  const _SavedLoginsEntryRow(),
+                ],
+              ),
+              const _AboutSection(),
+            ],
+          ),
+        ),
+      ],
+    );
+
+    if (embedded) {
+      return SafeArea(
+        bottom: false,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Padding(
+              padding: EdgeInsets.fromLTRB(
+                t.space.s5,
+                t.space.s3 + 2,
+                t.space.s5,
+                t.space.s2,
+              ),
+              child: Semantics(
+                header: true,
+                child: Text('设置', style: t.text.largeTitle),
+              ),
+            ),
+            Expanded(child: list),
+          ],
+        ),
+      );
+    }
+
     return Scaffold(
       appBar: AppBar(title: const Text('设置')),
-      body: ListView(
-        padding: EdgeInsets.all(t.isDesktop ? t.space.s6 : t.space.s4),
-        children: [
-          ContentWidth(
-            maxWidth: t.isDesktop ? 560 : null,
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                GroupedSection(
-                  title: '偏好',
-                  children: [
-                    _AppearanceRow(settings: appearanceSettings),
-                    FormRow(
-                      leading: Icon(
-                        Icons.notifications_none_rounded,
-                        size: 18,
-                        color: c.textSecondary,
-                      ),
-                      label: '到期提醒',
-                      value: reminderSummary,
-                      showChevron: true,
-                      onTap: () => context.push(Routes.reminderSettings),
-                    ),
-                  ],
-                ),
-                GroupedSection(
-                  title: '账户与隐私',
-                  dividerInset: 30,
-                  children: [
-                    FormRow(
-                      leading: Icon(syncIcon, size: 18, color: syncIconColor),
-                      label: '云同步',
-                      value: syncValue,
-                      valueColor: syncValueColor,
-                      showChevron: true,
-                      onTap: () => context.push(Routes.syncSettings),
-                    ),
-                    const _SavedLoginsEntryRow(),
-                  ],
-                ),
-                const _AboutSection(),
-              ],
-            ),
-          ),
-        ],
-      ),
+      body: list,
     );
   }
 }
@@ -544,13 +575,10 @@ class _AboutSectionState extends ConsumerState<_AboutSection> {
     switch (result) {
       case AppUpdateAvailable(:final isForceUpdate):
         await showAppUpdateDialog(context, isForceUpdate: isForceUpdate);
-      case AppUpdateUpToDate(:final source):
-        showToast(context, '当前已是最新版本（${updateSourceLabel(source)}）');
-      case AppUpdateSkipped(:final reason):
-        showToast(
-          context,
-          reason == 'fake_data' ? '当前为演示模式，暂不检查在线更新' : '暂时跳过更新检查',
-        );
+      case AppUpdateUpToDate():
+        showToast(context, '当前已是最新版本');
+      case AppUpdateSkipped():
+        showToast(context, '当前已是最新版本');
       case AppUpdateCheckFailed(:final message):
         showToast(context, message.isEmpty ? '检查应用更新失败，请稍后重试' : message);
     }

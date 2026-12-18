@@ -84,10 +84,12 @@ class _Body extends ConsumerWidget {
       ),
     );
     return ListView(
-      padding: EdgeInsets.all(t.isDesktop ? t.space.s6 : t.space.s4),
+      padding: t.isDesktop
+          ? EdgeInsets.symmetric(horizontal: t.space.s8, vertical: t.space.s6)
+          : EdgeInsets.symmetric(horizontal: t.space.s5, vertical: t.space.s5),
       children: [
         ContentWidth(
-          maxWidth: t.isDesktop ? 560 : null,
+          maxWidth: t.isDesktop ? 540 : null,
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
@@ -104,7 +106,6 @@ class _Body extends ConsumerWidget {
               ],
               GroupedSection(
                 title: '提前提醒',
-                footer: '提醒设置仅保存在当前设备。',
                 children: [
                   offset(3, '提前 3 天'),
                   offset(1, '提前 1 天'),

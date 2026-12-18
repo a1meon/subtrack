@@ -221,7 +221,7 @@ void main() {
 
   testWidgets('empty state', (tester) async {
     await pumpApp(tester, seed: false);
-    expect(find.text('还没有订阅'), findsOneWidget);
+    expect(find.text('暂无订阅'), findsOneWidget);
     expect(find.text('添加订阅'), findsOneWidget);
   });
 
