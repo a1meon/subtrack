@@ -17,12 +17,12 @@ enum FakeUpdateOutcome { upToDate, available, forceUpdate, error }
 /// development (never touches the network, filesystem, or native plugins).
 class InMemoryMultiSourceUpdater implements MultiSourceUpdater {
   InMemoryMultiSourceUpdater({
-    required Clock clock,
+    required this._clock,
     this.outcome = FakeUpdateOutcome.upToDate,
     this.currentVersion = '0.1.0',
     this.isMacOS = true,
     this.stepLatency = const Duration(milliseconds: 80),
-  }) : _clock = clock;
+  });
 
   final Clock _clock;
   final FakeUpdateOutcome outcome;

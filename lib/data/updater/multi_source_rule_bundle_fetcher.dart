@@ -21,7 +21,7 @@ class MultiSourceRuleBundleFetcher implements RemoteRuleBundleFetcher {
   }) async {
     final mappedEtags = <UpdateSource, String?>{
       for (final source in UpdateSource.values)
-        if (etagsBySource[source.name] case final tag?) source: tag,
+        source: ?etagsBySource[source.name],
     };
 
     final result = await _releaseClient.fetchAssetWithFallback<String>(
@@ -46,11 +46,7 @@ class MultiSourceRuleBundleFetcher implements RemoteRuleBundleFetcher {
         :final rawBody,
         :final etag,
       ) =>
-        RuleBundleFetched(
-          body: rawBody,
-          sourceName: source.name,
-          etag: etag,
-        ),
+        RuleBundleFetched(body: rawBody, sourceName: source.name, etag: etag),
       MultiSourceFetchNotModified<String>(:final source, :final etag) =>
         RuleBundleNotModified(sourceName: source.name, etag: etag),
       MultiSourceFetchFailure<String>(

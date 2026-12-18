@@ -35,48 +35,57 @@ void main() {
       );
     });
 
-    test('streaming chunked updates equal single-shot hash and file hash', () async {
-      final data = List<int>.generate(10000, (i) => (i * 31 + 17) & 0xff);
-      final expected = sha256Hex(data);
+    test(
+      'streaming chunked updates equal single-shot hash and file hash',
+      () async {
+        final data = List<int>.generate(10000, (i) => (i * 31 + 17) & 0xff);
+        final expected = sha256Hex(data);
 
-      final hasher = Sha256Hasher();
-      for (var i = 0; i < data.length; i += 73) {
-        final end = (i + 73).clamp(0, data.length);
-        hasher.add(data.sublist(i, end));
-      }
-      expect(hasher.finalizeHex(), expected);
+        final hasher = Sha256Hasher();
+        for (var i = 0; i < data.length; i += 73) {
+          final end = (i + 73).clamp(0, data.length);
+          hasher.add(data.sublist(i, end));
+        }
+        expect(hasher.finalizeHex(), expected);
 
-      final tmpDir = await Directory.systemTemp.createTemp('sha256-test-');
-      try {
-        final file = File('${tmpDir.path}/sample.bin');
-        await file.writeAsBytes(data);
-        expect(await sha256FileHex(file), expected);
-      } finally {
-        await tmpDir.delete(recursive: true);
-      }
-    });
+        final tmpDir = await Directory.systemTemp.createTemp('sha256-test-');
+        try {
+          final file = File('${tmpDir.path}/sample.bin');
+          await file.writeAsBytes(data);
+          expect(await sha256FileHex(file), expected);
+        } finally {
+          await tmpDir.delete(recursive: true);
+        }
+      },
+    );
 
-    test('normalizeSha256Hex and constantTimeDigestEquals validate strictly', () {
-      const upper =
-          'BA7816BF8F01CFEA414140DE5DAE2223B00361A396177A9CB410FF61F20015AD';
-      const lower =
-          'ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad';
-      const different =
-          'ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ae';
+    test(
+      'normalizeSha256Hex and constantTimeDigestEquals validate strictly',
+      () {
+        const upper =
+            'BA7816BF8F01CFEA414140DE5DAE2223B00361A396177A9CB410FF61F20015AD';
+        const lower =
+            'ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad';
+        const different =
+            'ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ae';
 
-      expect(normalizeSha256Hex(upper), lower);
-      expect(normalizeSha256Hex('too-short'), isNull);
-      expect(normalizeSha256Hex('z' * 64), isNull);
-      expect(constantTimeDigestEquals(lower, upper), isTrue);
-      expect(constantTimeDigestEquals(lower, different), isFalse);
-      expect(constantTimeDigestEquals(lower, 'invalid'), isFalse);
-    });
+        expect(normalizeSha256Hex(upper), lower);
+        expect(normalizeSha256Hex('too-short'), isNull);
+        expect(normalizeSha256Hex('z' * 64), isNull);
+        expect(constantTimeDigestEquals(lower, upper), isTrue);
+        expect(constantTimeDigestEquals(lower, different), isFalse);
+        expect(constantTimeDigestEquals(lower, 'invalid'), isFalse);
+      },
+    );
   });
 
   group('SemVer', () {
     test('parses valid SemVer 2.0.0 strings and rejects malformed ones', () {
       expect(SemVer.tryParse('0.1.0')?.canonical, '0.1.0');
-      expect(SemVer.tryParse('1.2.3-beta.1+build.9')?.canonical, '1.2.3-beta.1');
+      expect(
+        SemVer.tryParse('1.2.3-beta.1+build.9')?.canonical,
+        '1.2.3-beta.1',
+      );
 
       expect(SemVer.tryParse('v1.0.0'), isNull);
       expect(SemVer.tryParse('01.0.0'), isNull);

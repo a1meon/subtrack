@@ -15,7 +15,10 @@ void main() {
   test('returns safe defaults when channel is not registered', () async {
     const platform = UpdaterPlatform();
     expect(await platform.getUpdateCacheDir(), isNull);
-    expect(await platform.openInstaller('/tmp/subtrack-updates/a.dmg'), isFalse);
+    expect(
+      await platform.openInstaller('/tmp/subtrack-updates/a.dmg'),
+      isFalse,
+    );
     expect(await platform.quitForInstall(), isFalse);
     expect(
       await platform.openExternalUpdatePage(
@@ -61,29 +64,32 @@ void main() {
     ]);
   });
 
-  test('blocks disallowed external URLs before touching platform channel', () async {
-    var invoked = false;
-    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
-        .setMockMethodCallHandler(channel, (call) async {
-          invoked = true;
-          return true;
-        });
+  test(
+    'blocks disallowed external URLs before touching platform channel',
+    () async {
+      var invoked = false;
+      TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+          .setMockMethodCallHandler(channel, (call) async {
+            invoked = true;
+            return true;
+          });
 
-    const platform = UpdaterPlatform();
-    expect(
-      await platform.openExternalUpdatePage(
-        Uri.parse('http://testflight.apple.com/join/abc'),
-      ),
-      isFalse,
-    );
-    expect(
-      await platform.openExternalUpdatePage(
-        Uri.parse('https://evil.example/download.dmg'),
-      ),
-      isFalse,
-    );
-    expect(invoked, isFalse);
-  });
+      const platform = UpdaterPlatform();
+      expect(
+        await platform.openExternalUpdatePage(
+          Uri.parse('http://testflight.apple.com/join/abc'),
+        ),
+        isFalse,
+      );
+      expect(
+        await platform.openExternalUpdatePage(
+          Uri.parse('https://evil.example/download.dmg'),
+        ),
+        isFalse,
+      );
+      expect(invoked, isFalse);
+    },
+  );
 
   test('isAllowlistedExternalUrl enforces iOS vs macOS rules', () {
     expect(
@@ -102,14 +108,18 @@ void main() {
     );
     expect(
       UpdaterPlatform.isAllowlistedExternalUrl(
-        Uri.parse('https://github.com/a1meon/subtrack-releases/releases/latest'),
+        Uri.parse(
+          'https://github.com/a1meon/subtrack-releases/releases/latest',
+        ),
         isMacOS: false,
       ),
       isFalse,
     );
     expect(
       UpdaterPlatform.isAllowlistedExternalUrl(
-        Uri.parse('https://github.com/a1meon/subtrack-releases/releases/latest'),
+        Uri.parse(
+          'https://github.com/a1meon/subtrack-releases/releases/latest',
+        ),
         isMacOS: true,
       ),
       isTrue,

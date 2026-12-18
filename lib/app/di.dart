@@ -229,7 +229,7 @@ MultiSourceUpdater multiSourceUpdater(Ref ref) {
     manifestVerifier: RuleVerifier(publicKeyBase64: AppEnv.appUpdatePublicKey),
     settingsStore: ref.watch(driftDeviceSettingsStoreProvider),
     clock: clock,
-    checkRules: ({bool force = false}) => rules.checkForUpdates(force: force),
+    checkRules: rules.checkForUpdates,
     currentVersion: AppEnv.appVersion,
     currentBuildNumber: AppEnv.appBuildNumber,
   );

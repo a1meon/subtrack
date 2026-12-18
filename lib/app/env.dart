@@ -41,8 +41,7 @@ abstract final class AppEnv {
   /// Empty string disables this mirror.
   static const String updateSourceGiteeApiLatest = String.fromEnvironment(
     'UPDATE_SOURCE_GITEE_API_LATEST',
-    defaultValue:
-        'https://gitee.com/api/v5/repos/a1meon/subtrack-releases/releases/latest',
+    defaultValue: 'https://gitee.com/api/v5/repos/a1meon/subtrack-releases/releases/latest',
   );
 
   /// P3 (international fallback): GitHub latest release download base URL.

@@ -29,9 +29,8 @@ abstract interface class UpdaterPlatformBridge {
 class PluginUpdaterPlatformBridge implements UpdaterPlatformBridge {
   const PluginUpdaterPlatformBridge({
     UpdaterPlatform? plugin,
-    UpdaterTargetPlatform? platformOverride,
-  }) : _plugin = plugin ?? const UpdaterPlatform(),
-       _platformOverride = platformOverride;
+    this._platformOverride,
+  }) : _plugin = plugin ?? const UpdaterPlatform();
 
   final UpdaterPlatform _plugin;
   final UpdaterTargetPlatform? _platformOverride;

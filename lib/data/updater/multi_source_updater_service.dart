@@ -39,25 +39,21 @@ class MultiSourceUpdaterService implements MultiSourceUpdater {
   MultiSourceUpdaterService({
     required MultiSourceReleaseClient releaseClient,
     required RuleVerifier manifestVerifier,
-    required DeviceSettingsStore settingsStore,
-    required Clock clock,
-    required Future<RuleRefreshReport> Function({bool force}) checkRules,
+    required this._settingsStore,
+    required this._clock,
+    required this._checkRules,
     UpdaterPlatformBridge? platformBridge,
     this.currentVersion = AppEnv.appVersion,
     this.currentBuildNumber = AppEnv.appBuildNumber,
     this.checkInterval = const Duration(hours: 24),
-    Directory? cacheDirectoryOverride,
+    this._cacheDirectoryOverride,
   }) : _releaseClient = releaseClient,
        _manifestVerifier = manifestVerifier,
        _manifestParser = AppUpdateManifestParser(
          verifier: manifestVerifier,
          urlSecurityPolicy: releaseClient.downloader.securityPolicy,
        ),
-       _settingsStore = settingsStore,
-       _clock = clock,
-       _checkRules = checkRules,
-       _platformBridge = platformBridge ?? const PluginUpdaterPlatformBridge(),
-       _cacheDirectoryOverride = cacheDirectoryOverride;
+       _platformBridge = platformBridge ?? const PluginUpdaterPlatformBridge();
 
   static const String _metaSettingsKey = 'app_update_meta';
 
@@ -195,7 +191,9 @@ class MultiSourceUpdaterService implements MultiSourceUpdater {
     }
 
     final meta = await _readMeta();
-    final highestSeenVersion = _parseOptionalSemVer(meta?['highestSeenVersion']);
+    final highestSeenVersion = _parseOptionalSemVer(
+      meta?['highestSeenVersion'],
+    );
     final highestSeenBuild = meta?['highestSeenBuild'] is int
         ? meta!['highestSeenBuild']! as int
         : 0;
@@ -402,8 +400,7 @@ class MultiSourceUpdaterService implements MultiSourceUpdater {
 
     final orderedMirrors = <MapEntry<UpdateSource, Uri>>[
       for (final source in UpdateSource.values)
-        if (release.downloadUrls[source] case final uri?)
-          MapEntry(source, uri),
+        if (release.downloadUrls[source] case final uri?) MapEntry(source, uri),
     ];
     if (orderedMirrors.isEmpty) {
       const msg = '更新清单未包含可用的安全下载地址';
@@ -637,9 +634,7 @@ class MultiSourceUpdaterService implements MultiSourceUpdater {
       await dir.create(recursive: true);
       return dir;
     }
-    final fallback = Directory(
-      '${Directory.systemTemp.path}/subtrack-updates',
-    );
+    final fallback = Directory('${Directory.systemTemp.path}/subtrack-updates');
     await fallback.create(recursive: true);
     return fallback;
   }

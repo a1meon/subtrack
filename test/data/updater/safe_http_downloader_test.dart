@@ -250,27 +250,30 @@ void main() {
       );
     });
 
-    test('streams installer over 302 redirect, computes SHA-256 and progress', () async {
-      final tmpDir = await Directory.systemTemp.createTemp('dl-test-');
-      try {
-        final partFile = File('${tmpDir.path}/app.dmg.part');
-        final progressEvents = <(int, int?)>[];
-        final res = await makeDownloader().downloadFile(
-          url('/installer-302'),
-          destinationPartFile: partFile,
-          onProgress: (r, t) => progressEvents.add((r, t)),
-        );
+    test(
+      'streams installer over 302 redirect, computes SHA-256 and progress',
+      () async {
+        final tmpDir = await Directory.systemTemp.createTemp('dl-test-');
+        try {
+          final partFile = File('${tmpDir.path}/app.dmg.part');
+          final progressEvents = <(int, int?)>[];
+          final res = await makeDownloader().downloadFile(
+            url('/installer-302'),
+            destinationPartFile: partFile,
+            onProgress: (r, t) => progressEvents.add((r, t)),
+          );
 
-        final expectedPayload = List<int>.generate(4096, (i) => i & 0xff);
-        expect(res.bytesWritten, 4096);
-        expect(res.sha256Hex, sha256Hex(expectedPayload));
-        expect(await partFile.exists(), isTrue);
-        expect(progressEvents.first, (0, 4096));
-        expect(progressEvents.last, (4096, 4096));
-      } finally {
-        await tmpDir.delete(recursive: true);
-      }
-    });
+          final expectedPayload = List<int>.generate(4096, (i) => i & 0xff);
+          expect(res.bytesWritten, 4096);
+          expect(res.sha256Hex, sha256Hex(expectedPayload));
+          expect(await partFile.exists(), isTrue);
+          expect(progressEvents.first, (0, 4096));
+          expect(progressEvents.last, (4096, 4096));
+        } finally {
+          await tmpDir.delete(recursive: true);
+        }
+      },
+    );
 
     test('deletes partial file when download is cancelled', () async {
       final tmpDir = await Directory.systemTemp.createTemp('dl-cancel-');
@@ -297,23 +300,26 @@ void main() {
       }
     });
 
-    test('rejects oversized response without buffering unbounded memory', () async {
-      final respCheck = makeDownloader().fetchText(
-        url('/installer.dmg'),
-        maxBytes: 128,
-      );
-      await expectLater(
-        respCheck,
-        throwsA(
-          isA<SafeHttpException>().having(
-            (e) => e.kind,
-            'kind',
-            SafeHttpErrorKind.responseTooLarge,
+    test(
+      'rejects oversized response without buffering unbounded memory',
+      () async {
+        final respCheck = makeDownloader().fetchText(
+          url('/installer.dmg'),
+          maxBytes: 128,
+        );
+        await expectLater(
+          respCheck,
+          throwsA(
+            isA<SafeHttpException>().having(
+              (e) => e.kind,
+              'kind',
+              SafeHttpErrorKind.responseTooLarge,
+            ),
           ),
-        ),
-      );
-      // Sanity: UTF-8 decode not called on binary.
-      expect(utf8.encode('ok').length, 2);
-    });
+        );
+        // Sanity: UTF-8 decode not called on binary.
+        expect(utf8.encode('ok').length, 2);
+      },
+    );
   });
 }

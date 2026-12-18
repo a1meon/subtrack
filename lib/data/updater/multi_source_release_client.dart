@@ -246,7 +246,9 @@ class MultiSourceReleaseClient {
       hadVerificationFailure: hadVerificationFailure,
       hadNetworkOrHttpFailure: hadNetworkOrHttpFailure,
       attemptedSources: List.unmodifiable(attempted),
-      summary: errors.isEmpty ? 'No update sources configured' : errors.join('; '),
+      summary: errors.isEmpty
+          ? 'No update sources configured'
+          : errors.join('; '),
     );
   }
 
@@ -288,7 +290,9 @@ class MultiSourceReleaseClient {
         try {
           decoded = jsonDecode(apiResp.body!);
         } on Object {
-          throw const FormatException('Gitee releases/latest is not valid JSON');
+          throw const FormatException(
+            'Gitee releases/latest is not valid JSON',
+          );
         }
         if (decoded is! Map<String, Object?>) {
           throw const FormatException(

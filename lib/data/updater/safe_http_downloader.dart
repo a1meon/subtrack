@@ -12,6 +12,7 @@ import 'dart:io'
         InternetAddressType;
 
 import '../../app/system_proxy_http_overrides.dart';
+import '../../reader/direct/ssrf_url_guard.dart';
 import '../../shared/app_logger.dart';
 import '../../shared/log_redactor.dart';
 import '../../shared/sha256.dart';
@@ -108,7 +109,8 @@ class UriSecurityPolicy {
   /// a URI (for example, when routed through a system HTTP proxy).
   final bool Function(Uri uri)? shouldSkipDnsForUri;
 
-  /// Synchronously validates scheme, userInfo, host syntax, and IP literals.
+  /// Synchronously validates scheme, userInfo, host syntax, and IP literals
+  /// delegating core HTTPS + SSRF enforcement to [SsrfUrlGuard].
   /// Throws [SafeHttpException] on violation.
   void validateSynchronously(Uri uri) {
     final scheme = uri.scheme.toLowerCase();
@@ -142,6 +144,22 @@ class UriSecurityPolicy {
     }
 
     if (!blockPrivateAddresses) return;
+
+    if (requireHttps) {
+      final guard = SsrfUrlGuard.validateUri(uri);
+      if (!guard.isValid) {
+        throw SafeHttpException(
+          SafeHttpErrorKind.ssrfBlocked,
+          'Blocked target ${SsrfUrlGuard.redactUriForLog(uri)}: '
+          '${guard.errorReason ?? 'SSRF policy'}',
+        );
+      }
+    } else if (isForbiddenHostname(host)) {
+      throw SafeHttpException(
+        SafeHttpErrorKind.ssrfBlocked,
+        'Blocked private/local hostname: $host',
+      );
+    }
 
     if (isForbiddenHostname(host)) {
       throw SafeHttpException(
@@ -210,83 +228,24 @@ class UriSecurityPolicy {
 
   /// Returns `true` for loopback or mDNS/internal-only hostnames.
   static bool isForbiddenHostname(String normalizedHost) {
-    return normalizedHost == 'localhost' ||
-        normalizedHost.endsWith('.localhost') ||
-        normalizedHost == 'localhost.localdomain' ||
-        normalizedHost.endsWith('.local') ||
-        normalizedHost.endsWith('.internal') ||
-        normalizedHost == 'ip6-localhost' ||
-        normalizedHost == 'ip6-loopback';
+    if (normalizedHost == 'ip6-localhost' || normalizedHost == 'ip6-loopback') {
+      return true;
+    }
+    return SsrfUrlGuard.isForbiddenHost(normalizedHost);
   }
 
   /// Returns `true` if [address] is loopback, RFC 1918 private, link-local /
-  /// cloud metadata, CGNAT, unspecified, multicast, IPv6 ULA, or an IPv4-mapped
-  /// IPv6 address wrapping any of the above.
+  /// cloud metadata, CGNAT, unspecified, multicast, IPv6 ULA, deprecated
+  /// site-local, or an IPv4-mapped IPv6 address wrapping any of the above.
   static bool isPrivateOrReservedAddress(InternetAddress address) {
-    if (address.type == InternetAddressType.IPv4) {
-      return _isPrivateIpv4(address.rawAddress);
-    }
+    if (SsrfUrlGuard.isForbiddenHost(address.address)) return true;
     if (address.type == InternetAddressType.IPv6) {
       final bytes = address.rawAddress;
-      if (bytes.length != 16) return true;
-
-      // :: (unspecified) and ::1 (loopback)
-      var allZeroPrefix = true;
-      for (var i = 0; i < 15; i++) {
-        if (bytes[i] != 0) {
-          allZeroPrefix = false;
-          break;
-        }
+      // Deprecated IPv6 site-local fec0::/10 (defense-in-depth).
+      if (bytes.length == 16 && bytes[0] == 0xfe && (bytes[1] & 0xc0) == 0xc0) {
+        return true;
       }
-      if (allZeroPrefix && (bytes[15] == 0 || bytes[15] == 1)) return true;
-
-      // IPv4-mapped IPv6 ::ffff:0:0/96
-      var isIpv4Mapped = true;
-      for (var i = 0; i < 10; i++) {
-        if (bytes[i] != 0) {
-          isIpv4Mapped = false;
-          break;
-        }
-      }
-      if (isIpv4Mapped && bytes[10] == 0xff && bytes[11] == 0xff) {
-        return _isPrivateIpv4(bytes.sublist(12, 16));
-      }
-
-      // fc00::/7 (Unique Local Addresses)
-      if ((bytes[0] & 0xfe) == 0xfc) return true;
-
-      // fe80::/10 (Link-local) and fec0::/10 (Site-local deprecated)
-      if (bytes[0] == 0xfe && (bytes[1] & 0xc0) == 0x80) return true;
-      if (bytes[0] == 0xfe && (bytes[1] & 0xc0) == 0xc0) return true;
-
-      // ff00::/8 (Multicast)
-      if (bytes[0] == 0xff) return true;
-
-      return false;
     }
-    return true;
-  }
-
-  static bool _isPrivateIpv4(List<int> b) {
-    if (b.length != 4) return true;
-    final b0 = b[0];
-    final b1 = b[1];
-    // 0.0.0.0/8 (unspecified)
-    if (b0 == 0) return true;
-    // 10.0.0.0/8 (RFC 1918)
-    if (b0 == 10) return true;
-    // 100.64.0.0/10 (CGNAT / Shared Address Space)
-    if (b0 == 100 && (b1 & 0xc0) == 64) return true;
-    // 127.0.0.0/8 (Loopback)
-    if (b0 == 127) return true;
-    // 169.254.0.0/16 (Link-local / Cloud metadata 169.254.169.254)
-    if (b0 == 169 && b1 == 254) return true;
-    // 172.16.0.0/12 (RFC 1918)
-    if (b0 == 172 && b1 >= 16 && b1 <= 31) return true;
-    // 192.168.0.0/16 (RFC 1918)
-    if (b0 == 192 && b1 == 168) return true;
-    // 224.0.0.0/4 (Multicast) and 240.0.0.0/4 (Reserved / Broadcast)
-    if (b0 >= 224) return true;
     return false;
   }
 }
@@ -389,10 +348,7 @@ class SafeHttpDownloader {
         'Request timed out: $e',
       );
     } on Object catch (e) {
-      throw SafeHttpException(
-        SafeHttpErrorKind.network,
-        'Network error: $e',
-      );
+      throw SafeHttpException(SafeHttpErrorKind.network, 'Network error: $e');
     } finally {
       client.close(force: true);
     }
@@ -493,10 +449,7 @@ class SafeHttpDownloader {
       );
     } on Object catch (e) {
       await _cleanupFailedSink(sink, destinationPartFile);
-      throw SafeHttpException(
-        SafeHttpErrorKind.network,
-        'Download failed: $e',
-      );
+      throw SafeHttpException(SafeHttpErrorKind.network, 'Download failed: $e');
     } finally {
       client.close(force: true);
     }
