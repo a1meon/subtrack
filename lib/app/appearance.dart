@@ -96,6 +96,7 @@ class AppearanceSettingsController extends _$AppearanceSettingsController {
         .watch(deviceSettingsStoreProvider)
         .watchJson(appearanceSettingsKey)
         .listen((json) {
+          if (!ref.mounted) return;
           state = AppearanceSettings.fromJsonOrDefault(json);
         });
     ref.onDispose(sub.cancel);
@@ -104,7 +105,9 @@ class AppearanceSettingsController extends _$AppearanceSettingsController {
 
   /// Hydrates the persisted setting before the first frame (no theme flash).
   Future<void> load() async {
+    if (!ref.mounted) return;
     final json = await _store.watchJson(appearanceSettingsKey).first;
+    if (!ref.mounted) return;
     state = AppearanceSettings.fromJsonOrDefault(json);
   }
 
@@ -190,8 +193,10 @@ class Appearance extends _$Appearance {
 
   /// Applies the saved setting before the first frame (no theme flash).
   Future<void> load() async {
+    if (!ref.mounted) return;
     if (themeModeFromName(_forcedAppearance) != null) return;
     await ref.read(appearanceSettingsControllerProvider.notifier).load();
+    if (!ref.mounted) return;
     _recompute();
   }
 
@@ -228,6 +233,7 @@ class Appearance extends _$Appearance {
   void refresh() => _recompute();
 
   void _recompute() {
+    if (!ref.mounted) return;
     if (themeModeFromName(_forcedAppearance) != null) return;
     final settings = ref.read(appearanceSettingsControllerProvider);
     final now = ref.read(clockProvider).now();

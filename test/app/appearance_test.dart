@@ -9,6 +9,7 @@ import 'package:subtrack/app/di.dart';
 import 'package:subtrack/app/window_appearance.dart';
 import 'package:subtrack/data/local/app_database.dart';
 import 'package:subtrack/data/local/drift_device_settings_store.dart';
+import 'package:subtrack/data/repositories/device_settings_store.dart';
 import 'package:subtrack/data/repositories/in_memory/in_memory_device_settings_store.dart';
 import 'package:subtrack/domain/entities/appearance_settings.dart';
 import 'package:subtrack/domain/services/fixed_clock.dart';
@@ -484,5 +485,75 @@ void main() {
       expect(calls[0].arguments, 'dark');
       expect(calls[1].arguments, 'system');
     });
+
+    test('load() with active appearanceProvider listener switches to persisted light without UnmountedRefException', () async {
+      final store = InMemoryDeviceSettingsStore();
+      await store.putJson(appearanceSettingsKey, {
+        'mode': 'light',
+        'dayStartMinutes': 420,
+        'dayEndMinutes': 1140,
+      });
+
+      final c = ProviderContainer(
+        overrides: [
+          deviceSettingsStoreProvider.overrideWithValue(store),
+          appearanceTimeChangesProvider.overrideWith(
+            (ref) => const Stream<Object?>.empty(),
+          ),
+        ],
+      );
+      addTearDown(c.dispose);
+
+      final seen = <ThemeMode>[];
+      final sub = c.listen(
+        appearanceProvider,
+        (_, next) => seen.add(next),
+        fireImmediately: true,
+      );
+      addTearDown(sub.close);
+
+      await c.read(appearanceProvider.notifier).load();
+      expect(c.read(appearanceProvider), ThemeMode.light);
+      expect(seen.last, ThemeMode.light);
+    });
+
+    test('disposing container mid-flight during async load() does not throw UnmountedRefException', () async {
+      final gate = Completer<Map<String, Object?>?>();
+      final store = _DelayedDeviceSettingsStore(gate);
+      final c = ProviderContainer(
+        overrides: [
+          deviceSettingsStoreProvider.overrideWithValue(store),
+          appearanceTimeChangesProvider.overrideWith(
+            (ref) => const Stream<Object?>.empty(),
+          ),
+        ],
+      );
+
+      final sub = c.listen(appearanceProvider, (_, _) {});
+      final loadFuture = c.read(appearanceProvider.notifier).load();
+
+      sub.close();
+      c.dispose();
+      gate.complete({
+        'mode': 'light',
+        'dayStartMinutes': 420,
+        'dayEndMinutes': 1140,
+      });
+
+      await expectLater(loadFuture, completes);
+    });
   });
+}
+
+class _DelayedDeviceSettingsStore implements DeviceSettingsStore {
+  _DelayedDeviceSettingsStore(this._firstRead);
+
+  final Completer<Map<String, Object?>?> _firstRead;
+
+  @override
+  Stream<Map<String, Object?>?> watchJson(String key) =>
+      Stream.fromFuture(_firstRead.future);
+
+  @override
+  Future<void> putJson(String key, Map<String, Object?>? value) async {}
 }

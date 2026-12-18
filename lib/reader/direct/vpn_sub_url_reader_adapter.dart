@@ -375,7 +375,7 @@ class VpnSubUrlReaderAdapter implements ReaderAdapter {
 
   Future<void> _abortBody(HttpClientResponse response) async {
     try {
-      final sub = response.listen((_) {});
+      final sub = response.listen((_) {}, onError: (_) {});
       await sub.cancel();
     } on Object {
       // Best-effort abort.
