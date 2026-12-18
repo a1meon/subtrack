@@ -7,12 +7,14 @@ set -euo pipefail
 # 组装/规范化 schema: 2 规则整包（含 catalogVersion、publishedAt、platforms 目录与
 # planPresets、以及 rules 以 platformId 为键的各平台已签名规则对象字典），通过仓库
 # 纯 Dart 工具 tool/sign_rules.dart 对内层单平台规则与外层整包执行双重 Ed25519
-# 签名与 RuleVerifier 自验签，原地幂等上传/覆盖到三平台 a1meon/subtrack-releases
+# 签名与 RuleVerifier 自验签，原地幂等上传/覆盖到三平台 a1meon/subtrack-releases（Gitee 为 a1meon_admin）
 # 当前最新 Release（或 --release-tag 指定 Release）附件中并执行无 Token 匿名回环核验。
 # 严禁打印任何 Token / 私钥明文，严禁硬编码本机用户绝对路径。
 
 readonly NAMESPACE="a1meon"
 readonly RELEASE_REPO="${NAMESPACE}/subtrack-releases"
+# Gitee 命名空间与 CNB / GitHub 不同
+readonly GITEE_RELEASE_REPO="a1meon_admin/subtrack-releases"
 readonly KEYCHAIN_ACCOUNT="${KEYCHAIN_ACCOUNT:-a1meon}"
 readonly KEYCHAIN_ED25519_SERVICE="${KEYCHAIN_ED25519_SERVICE:-subtrack-release-ed25519}"
 readonly KEYCHAIN_GITEE_SERVICE="${KEYCHAIN_GITEE_SERVICE:-subtrack-gitee-token}"
@@ -75,7 +77,7 @@ usage() {
   3. 调用仓库纯 Dart 工具 dart run tool/sign_rules.dart 对每个内层单平台规则和外层
      rules-latest.json / rules-v<N>.json 嵌入顶层 "signature"，并立即调用
      dart run tool/sign_rules.dart verify 完成外层与全部内层规则的双重本地自验签断言
-  4. 原地幂等上传/覆盖到 CNB (P1)、Gitee (P2)、GitHub (P3) 三家 a1meon/subtrack-releases
+  4. 原地幂等上传/覆盖到 CNB (P1)、Gitee (P2)、GitHub (P3) 三家 a1meon/subtrack-releases（Gitee 为 a1meon_admin）
      当前最新 Release（或 --release-tag 指定版本）的附件中（CNB 强制 --ttl 0 永久保留）
   5. 无 Token 匿名 curl -fsSL -L 回环核验三平台直链 SHA256 及外/内层 Ed25519 验签
 
@@ -611,7 +613,7 @@ upload_to_cnb() {
 
 upload_to_gitee() {
   local files=("$@")
-  local api_base="https://gitee.com/api/v5/repos/${RELEASE_REPO}"
+  local api_base="https://gitee.com/api/v5/repos/${GITEE_RELEASE_REPO}"
   local rel_json release_id resolved_tag
 
   init_gitee_curl_config
@@ -625,7 +627,7 @@ upload_to_gitee() {
   release_id="$(printf '%s' "$rel_json" | jq -r '.id // empty')"
   resolved_tag="$(printf '%s' "$rel_json" | jq -r '.tag_name // empty')"
   if [[ -z "$release_id" || -z "$resolved_tag" ]]; then
-    log_err "[Gitee] 无法获取目标 Release（请确认 ${RELEASE_REPO} 已有 Release 或 --release-tag 正确）"
+    log_err "[Gitee] 无法获取目标 Release（请确认 ${GITEE_RELEASE_REPO} 已有 Release 或 --release-tag 正确）"
     exit 1
   fi
 
@@ -701,7 +703,7 @@ verify_public_loopback() {
     for fname in "${check_names[@]}"; do
       case "$plat" in
         cnb)    url="https://cnb.cool/${RELEASE_REPO}/-/releases/download/${tag}/${fname}" ;;
-        gitee)  url="https://gitee.com/${RELEASE_REPO}/releases/download/${tag}/${fname}" ;;
+        gitee)  url="https://gitee.com/${GITEE_RELEASE_REPO}/releases/download/${tag}/${fname}" ;;
         github) url="https://github.com/${RELEASE_REPO}/releases/download/${tag}/${fname}" ;;
       esac
 

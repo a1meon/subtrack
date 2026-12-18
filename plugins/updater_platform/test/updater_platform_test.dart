@@ -133,11 +133,25 @@ void main() {
     );
     expect(
       UpdaterPlatform.isAllowlistedExternalUrl(
-        Uri.parse('https://gitee.com/a1meon/subtrack-releases/releases'),
+        Uri.parse('https://gitee.com/a1meon_admin/subtrack-releases/releases'),
         isMacOS: true,
       ),
       isTrue,
     );
+    for (final wrongNamespace in [
+      'https://gitee.com/a1meon/subtrack-releases/releases',
+      'https://github.com/a1meon_admin/subtrack-releases/releases',
+      'https://cnb.cool/a1meon_admin/subtrack-releases/-/releases',
+    ]) {
+      expect(
+        UpdaterPlatform.isAllowlistedExternalUrl(
+          Uri.parse(wrongNamespace),
+          isMacOS: true,
+        ),
+        isFalse,
+        reason: wrongNamespace,
+      );
+    }
     expect(
       UpdaterPlatform.isAllowlistedExternalUrl(
         Uri.parse('https://github.com/other/repo/releases'),

@@ -66,7 +66,7 @@ class UpdaterPlatform {
 
   /// Opens an allowlisted external update URL (`https://testflight.apple.com`
   /// / `https://apps.apple.com` on iOS; plus official three-source
-  /// `/a1meon/subtrack-releases/` release pages on macOS).
+  /// `/a1meon/subtrack-releases/` release pages on macOS, `a1meon_admin` on Gitee).
   Future<bool> openExternalUpdatePage(Uri url) async {
     if (!isAllowlistedExternalUrl(url, isMacOS: _isMacOS)) return false;
     try {
@@ -85,6 +85,14 @@ class UpdaterPlatform {
   static bool get _isMacOS =>
       !kIsWeb && defaultTargetPlatform == TargetPlatform.macOS;
 
+  /// Official release mirrors and their allowed path prefix. The Gitee
+  /// namespace differs from CNB and GitHub.
+  static const Map<String, String> _officialReleasePathPrefixes = {
+    'cnb.cool': '/a1meon/subtrack-releases/',
+    'gitee.com': '/a1meon_admin/subtrack-releases/',
+    'github.com': '/a1meon/subtrack-releases/',
+  };
+
   /// Dart-side mirror of the native allowlist check (defense-in-depth).
   static bool isAllowlistedExternalUrl(Uri url, {required bool isMacOS}) {
     if (url.scheme.toLowerCase() != 'https') return false;
@@ -94,13 +102,13 @@ class UpdaterPlatform {
     if (host == 'testflight.apple.com' || host == 'apps.apple.com') {
       return true;
     }
-    if (isMacOS &&
-        (host == 'cnb.cool' || host == 'gitee.com' || host == 'github.com')) {
+    final officialPathPrefix = _officialReleasePathPrefixes[host];
+    if (isMacOS && officialPathPrefix != null) {
       final raw = url.toString().toLowerCase();
       if (raw.contains('%2e') || raw.contains('%2f') || raw.contains('%5c')) {
         return false;
       }
-      if (!url.path.startsWith('/a1meon/subtrack-releases/')) return false;
+      if (!url.path.startsWith(officialPathPrefix)) return false;
       if (url.pathSegments.any((s) => s == '..' || s == '.')) return false;
       return true;
     }

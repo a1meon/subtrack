@@ -371,7 +371,7 @@ void main() {
     test('releasePageUrl maps every mirror asset to its release page', () {
       for (final base in [
         'https://cnb.cool/a1meon/subtrack-releases/-/releases',
-        'https://gitee.com/a1meon/subtrack-releases/releases',
+        'https://gitee.com/a1meon_admin/subtrack-releases/releases',
         'https://github.com/a1meon/subtrack-releases/releases',
       ]) {
         expect(

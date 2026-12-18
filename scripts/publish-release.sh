@@ -4,13 +4,15 @@ set -euo pipefail
 # ==============================================================================
 # SubTrack 一键确定性构建 (.dmg) + Ed25519 内嵌签名 + SHA256 清单 + 三平台发布脚本
 # ==============================================================================
-# 公开发行仓 (Public): a1meon/subtrack-releases (CNB P1 -> Gitee P2 -> GitHub P3)
-# 私有源码仓 (Private): a1meon/subtrack (经由 scripts/sync-source.sh 同步)
+# 公开发行仓 (Public): a1meon/subtrack-releases (CNB P1 -> Gitee P2 -> GitHub P3；Gitee 为 a1meon_admin/subtrack-releases)
+# 私有源码仓 (Private): a1meon/subtrack (Gitee 为 a1meon_admin/subtrack；经由 scripts/sync-source.sh 同步)
 # 签名实现与客户端 lib/reader/rule_verifier.dart / tool/sign_rules.dart 100% 对齐。
 # 严禁打印任何 Token / 私钥明文，严禁硬编码本机用户绝对路径。
 
 readonly NAMESPACE="a1meon"
 readonly RELEASE_REPO="${NAMESPACE}/subtrack-releases"
+# Gitee 命名空间与 CNB / GitHub 不同
+readonly GITEE_RELEASE_REPO="a1meon_admin/subtrack-releases"
 readonly KEYCHAIN_ACCOUNT="${KEYCHAIN_ACCOUNT:-a1meon}"
 readonly KEYCHAIN_ED25519_SERVICE="${KEYCHAIN_ED25519_SERVICE:-subtrack-release-ed25519}"
 readonly KEYCHAIN_GITEE_SERVICE="${KEYCHAIN_GITEE_SERVICE:-subtrack-gitee-token}"
@@ -78,7 +80,7 @@ usage() {
   latest.json 清单生成、通过仓库纯 Dart 工具 tool/sign_rules.dart 嵌入顶层 Ed25519
   "signature" 字段并调用同一工具完成本地公钥自验签断言、最后基于已签名定稿文件生成
   SHA256SUMS.txt；随后同步私有源码仓（a1meon/subtrack）并发布到 CNB (P1) / Gitee (P2) /
-  GitHub (P3) 公开发行仓（a1meon/subtrack-releases），完成无 Token 匿名回环核验后
+  GitHub (P3) 公开发行仓（a1meon/subtrack-releases，Gitee 为 a1meon_admin/subtrack-releases），完成无 Token 匿名回环核验后
   自动清理 dist/ 与 build/。
 
 选项:
@@ -817,7 +819,7 @@ build_and_stage_artifacts() {
   local latest_json="${dist_dir}/latest.json"
   python3 - \
     "$VERSION" "$BUILD_NUMBER" "$tag" "$published_at" "$MIN_SUPPORTED_VERSION" \
-    "$RELEASE_REPO" "$notes_path" "$macos_dmg" \
+    "$RELEASE_REPO" "$GITEE_RELEASE_REPO" "$notes_path" "$macos_dmg" \
     "$IOS_VERSION" "$IOS_BUILD" "$IOS_TESTFLIGHT_URL" \
     "$rules_latest" "$rules_versioned" "$latest_json" <<'PYEOF'
 import hashlib
@@ -832,6 +834,7 @@ import sys
     published_at,
     min_supported,
     release_repo,
+    gitee_release_repo,
     notes_path,
     macos_dmg_s,
     ios_version,
@@ -840,7 +843,7 @@ import sys
     rules_latest_s,
     rules_versioned_s,
     out_latest_s,
-) = sys.argv[1:15]
+) = sys.argv[1:16]
 
 build_number = int(build_number_s)
 ios_build = int(ios_build_s)
@@ -849,7 +852,7 @@ release_notes = pathlib.Path(notes_path).read_text(encoding="utf-8").strip()
 def mirror_urls(filename: str) -> dict:
     return {
         "cnb": f"https://cnb.cool/{release_repo}/-/releases/download/{tag}/{filename}",
-        "gitee": f"https://gitee.com/{release_repo}/releases/download/{tag}/{filename}",
+        "gitee": f"https://gitee.com/{gitee_release_repo}/releases/download/{tag}/{filename}",
         "github": f"https://github.com/{release_repo}/releases/download/{tag}/{filename}",
     }
 
@@ -892,7 +895,7 @@ manifest = {
     "releaseNotes": release_notes,
     "mirrors": {
         "cnb": f"https://cnb.cool/{release_repo}/-/releases/download/{tag}/{{filename}}",
-        "gitee": f"https://gitee.com/{release_repo}/releases/download/{tag}/{{filename}}",
+        "gitee": f"https://gitee.com/{gitee_release_repo}/releases/download/{tag}/{{filename}}",
         "github": f"https://github.com/{release_repo}/releases/download/{tag}/{{filename}}",
     },
     "macos": macos_entry,
@@ -1073,7 +1076,7 @@ gitee_prune_old_releases() {
   log_info "[Gitee] 检查历史 Release 数量（配额守护：仅保留最近 ${GITEE_KEEP_RELEASES} 个版本的大体积安装包）..."
   local releases_json
   releases_json="$(curl -fsSL -K "$GITEE_CURL_CFG" \
-    "https://gitee.com/api/v5/repos/${RELEASE_REPO}/releases?per_page=100&direction=desc")"
+    "https://gitee.com/api/v5/repos/${GITEE_RELEASE_REPO}/releases?per_page=100&direction=desc")"
 
   local total_count
   total_count="$(printf '%s' "$releases_json" | jq 'length')"
@@ -1087,7 +1090,7 @@ gitee_prune_old_releases() {
     [[ -z "$old_release_id" ]] && continue
     local files_json
     files_json="$(curl -fsSL -K "$GITEE_CURL_CFG" \
-      "https://gitee.com/api/v5/repos/${RELEASE_REPO}/releases/${old_release_id}/attach_files" || echo '[]')"
+      "https://gitee.com/api/v5/repos/${GITEE_RELEASE_REPO}/releases/${old_release_id}/attach_files" || echo '[]')"
 
     local fid fname fsize
     while IFS=$'\t' read -r fid fname fsize; do
@@ -1101,7 +1104,7 @@ gitee_prune_old_releases() {
       if [[ "$is_large_pkg" -eq 1 || "${fsize:-0}" -ge 1048576 ]]; then
         log_info "[Gitee] 清理历史版本 ${old_tag} 大体积附件: ${fname} (${fsize} bytes)"
         curl -fsSL -K "$GITEE_CURL_CFG" -X DELETE \
-          "https://gitee.com/api/v5/repos/${RELEASE_REPO}/releases/${old_release_id}/attach_files/${fid}" \
+          "https://gitee.com/api/v5/repos/${GITEE_RELEASE_REPO}/releases/${old_release_id}/attach_files/${fid}" \
           -o /dev/null || log_warn "[Gitee] 删除旧附件失败: ${old_tag}/${fname}"
       fi
     done < <(printf '%s' "$files_json" | jq -r '.[] | [.id, .name, (.size // 0)] | @tsv')
@@ -1112,9 +1115,9 @@ publish_to_gitee() {
   local tag="v${VERSION}"
   local notes_path="$1"
   local dist_dir="$2"
-  local api_base="https://gitee.com/api/v5/repos/${RELEASE_REPO}"
+  local api_base="https://gitee.com/api/v5/repos/${GITEE_RELEASE_REPO}"
 
-  log_info "=== [P2] 发布至 Gitee (${RELEASE_REPO} ${tag}) ==="
+  log_info "=== [P2] 发布至 Gitee (${GITEE_RELEASE_REPO} ${tag}) ==="
   init_gitee_curl_config
 
   local body_json="${SECURE_TMP_DIR}/gitee-release-body.json"
@@ -1230,12 +1233,12 @@ verify_public_loopback() {
   local platforms=("cnb" "gitee" "github")
   local latest_urls=(
     "https://cnb.cool/${RELEASE_REPO}/-/releases/download/${tag}/latest.json"
-    "https://gitee.com/${RELEASE_REPO}/releases/download/${tag}/latest.json"
+    "https://gitee.com/${GITEE_RELEASE_REPO}/releases/download/${tag}/latest.json"
     "https://github.com/${RELEASE_REPO}/releases/download/${tag}/latest.json"
   )
   local sums_urls=(
     "https://cnb.cool/${RELEASE_REPO}/-/releases/download/${tag}/SHA256SUMS.txt"
-    "https://gitee.com/${RELEASE_REPO}/releases/download/${tag}/SHA256SUMS.txt"
+    "https://gitee.com/${GITEE_RELEASE_REPO}/releases/download/${tag}/SHA256SUMS.txt"
     "https://github.com/${RELEASE_REPO}/releases/download/${tag}/SHA256SUMS.txt"
   )
 

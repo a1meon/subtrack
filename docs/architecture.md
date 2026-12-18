@@ -442,7 +442,7 @@ subtrack/
 
 ### 11.2 双仓库三源更新与分发架构（`MultiSourceUpdater` — V2）
 
-为兼顾国内直连稳定性与零源码泄露，SubTrack 采用**双仓库隔离 + 三源 Release 资产回退**架构，三个托管平台统一使用根命名空间 **`a1meon`**：
+为兼顾国内直连稳定性与零源码泄露，SubTrack 采用**双仓库隔离 + 三源 Release 资产回退**架构，`cnb.cool` 与 `github.com` 使用根命名空间 **`a1meon`**，`gitee.com` 使用 **`a1meon_admin`**（下文仓库名以 `a1meon` 书写时，Gitee 对应 `a1meon_admin`）：
 
 - **私有源码仓（Private）**：`a1meon/subtrack`（`cnb.cool` / `gitee.com` / `github.com`）——仅存源代码，永不公开。
 - **公开产物仓（Public，零源码）**：`a1meon/subtrack-releases`（`cnb.cool` / `gitee.com` / `github.com`）——仅承载带 Ed25519 签名的 `latest.json`、`rules-latest.json`（及 `rules/index.json`、`rules/*.json`）与 Release 安装包产物。
@@ -454,7 +454,7 @@ subtrack/
 | 优先级 | 平台 | 清单与规则资产拉取方式 |
 |---|---|---|
 | **P1（首选）** | CNB（`cnb.cool`） | 直接请求：`https://cnb.cool/a1meon/subtrack-releases/-/releases/download/latest/latest.json`（以及同路径 `rules-latest.json`） |
-| **P2（国内备源）** | Gitee | 先 `GET https://gitee.com/api/v5/repos/a1meon/subtrack-releases/releases/latest` 读取 `tag_name`，再请求 `https://gitee.com/a1meon/subtrack-releases/releases/download/<tag_name>/latest.json`（以及同路径 `rules-latest.json`） |
+| **P2（国内备源）** | Gitee | 先 `GET https://gitee.com/api/v5/repos/a1meon_admin/subtrack-releases/releases/latest` 读取 `tag_name`，再请求 `https://gitee.com/a1meon_admin/subtrack-releases/releases/download/<tag_name>/latest.json`（以及同路径 `rules-latest.json`） |
 | **P3（国际兜底）** | GitHub | 直接请求：`https://github.com/a1meon/subtrack-releases/releases/latest/download/latest.json`（以及同路径 `rules-latest.json`） |
 
 #### `AppEnv` 编译期可配常量与 `--dart-define` 覆盖
@@ -470,12 +470,12 @@ abstract final class AppEnv {
   static const String updateSourceGitee = String.fromEnvironment(
     'UPDATE_SOURCE_GITEE',
     defaultValue:
-        'https://gitee.com/a1meon/subtrack-releases/releases/download/',
+        'https://gitee.com/a1meon_admin/subtrack-releases/releases/download/',
   );
   static const String updateSourceGiteeApiLatest = String.fromEnvironment(
     'UPDATE_SOURCE_GITEE_API_LATEST',
     defaultValue:
-        'https://gitee.com/api/v5/repos/a1meon/subtrack-releases/releases/latest',
+        'https://gitee.com/api/v5/repos/a1meon_admin/subtrack-releases/releases/latest',
   );
   static const String updateSourceGithub = String.fromEnvironment(
     'UPDATE_SOURCE_GITHUB',
@@ -787,4 +787,4 @@ abstract interface class MultiSourceUpdater {
 14. V2 `SessionWebView` 交互修复、合规红线与本机自动填入（2026-12-17，PM 确认）：补齐 `EagerGestureRecognizer`、macOS `firstResponder` 与未裁剪 PlatformView、子弹窗 `WKWebView`（`createWebViewWith` + `javaScriptCanOpenWindowsAutomatically = true` + `targetFrame == nil`）、`alert/confirm/prompt` 及 `onBlockedThirdPartyAuth(viewId, providerHost)` 即时引导条；严禁绕过/破解 CAPTCHA，严禁伪造 User-Agent 绕过 Google OAuth `403 disallowed_useragent`。本机钥匙串自动填入采用**用户确认的自动填入模式**（`CredentialVault`，`ThisDeviceOnly`，零云同步、零明文降级），原生双校验 `mainFrame.securityOrigin` 与可见输入框尺寸（`width >= 24 && height >= 16`、非隐藏/透明）后自动填入并弹出毛玻璃提示条 `"已自动填入 <账号>"`（多凭据带切换）；表单提交通过 `forMainFrameOnly: true` 捕获并弹窗确认保存，销毁时清内存草稿。W1 Pigeon 与 `CredentialVault` 冻结签名见 §13。
 15. V2 四大分类与 L1/L2/L3 读取通道（2026-12-17，PM 确认）：主分类收敛为 `ai_tools`、`video`、`music`、`vpn` + `other`（历史 `'ai' -> 'ai_tools'`、`'storage' -> 'other'`）。L1 直连密钥通道（`DirectSecretVault`，本机钥匙串 `ThisDeviceOnly`）支持 VPN `Subscription-Userinfo`（`HEAD` + 4KB 中止 `GET`，`expire=0 -> noExpiry = true`）与 DeepSeek API `GET https://api.deepseek.com/user/balance`（`quotaUnit = balanceMinor`）；L2 规则读取覆盖 9 个内置平台（`chatgpt`、`claude`、`runninghub`、`cursor`、`midjourney`、`perplexity`、`netflix`、`bilibili`、`spotify`）+ 参数化 `tpl_v2board`（`/api/v1/user/getSubscribe`，仅注入用户精确 `https://host`）；L3 通过 `assets/platforms.json` + OTA `rules/index.json`（`schema: 2`）提供全量主流目录与 `planPresets`。
 16. V2 打包/赠送、无固定到期与用量四元组及 `0002` 增量迁移（2026-12-17，PM 确认）：`subscriptions` 扩展 `source`（新增 `subUrl`、`apiKey`）、`is_bundled`/`bundled_with`（`isBundled=true` 不计入 `countsTowardsMonthlyTotal` 但保留到期提醒）、`no_expiry` 以及整数用量四元组（`quota_unit` / `quota_used` / `quota_total` / `quota_currency`），通过 `coalesce` 跨列约束规避 SQL NULL 三值陷阱；`custom_platforms` 新增 `category` 与枚举专用 `read_channel`（严禁存链接或密钥）。迁移与只读校验脚本落盘 `supabase/migrations/0002_v2_categories_quota_and_bundles.sql` 与 `0002_verify_v2_schema.sql`，保持 `0001` 软删除与最小权限基线。
-17. V2 双仓库三源 Release 资产分发（2026-12-17，PM 确认）：`cnb.cool`、`gitee.com`、`github.com` 统一使用 `a1meon/subtrack`（Private 源码仓）与 `a1meon/subtrack-releases`（Public 零源码产物仓）。为规避 Gitee `/raw/main/` `403` 防盗链，三源统一从 Release 资产下载（P1 CNB `/-/releases/download/latest/` → P2 Gitee API v5 取 `tag_name` 再下 `/releases/download/<tag_name>/` → P3 GitHub `/releases/latest/download/`），HTTP 客户端允许 HTTPS `302`/`307` CDN 重定向，以 Ed25519 签名（`APP_UPDATE_PUBLIC_KEY`）+ SHA-256 + 版本单调性防篡改。macOS 验签后 `NSWorkspace.shared.open` 挂载 `.dmg` 并支持一键退出；iOS 遵守只读沙盒仅提示并按 `testflight.apple.com` / `apps.apple.com` 白名单跳转。
+17. V2 双仓库三源 Release 资产分发（2026-12-17，PM 确认）：`cnb.cool`、`github.com` 使用 `a1meon/subtrack`（Private 源码仓）与 `a1meon/subtrack-releases`（Public 零源码产物仓），`gitee.com` 对应为 `a1meon_admin/subtrack` 与 `a1meon_admin/subtrack-releases`。为规避 Gitee `/raw/main/` `403` 防盗链，三源统一从 Release 资产下载（P1 CNB `/-/releases/download/latest/` → P2 Gitee API v5 取 `tag_name` 再下 `/releases/download/<tag_name>/` → P3 GitHub `/releases/latest/download/`），HTTP 客户端允许 HTTPS `302`/`307` CDN 重定向，以 Ed25519 签名（`APP_UPDATE_PUBLIC_KEY`）+ SHA-256 + 版本单调性防篡改。macOS 验签后 `NSWorkspace.shared.open` 挂载 `.dmg` 并支持一键退出；iOS 遵守只读沙盒仅提示并按 `testflight.apple.com` / `apps.apple.com` 白名单跳转。

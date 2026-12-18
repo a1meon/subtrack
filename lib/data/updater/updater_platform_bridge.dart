@@ -21,7 +21,7 @@ abstract interface class UpdaterPlatformBridge {
 
   /// Opens an allowlisted external update URL (`testflight.apple.com` /
   /// `apps.apple.com` on iOS; plus official `/a1meon/subtrack-releases/` pages
-  /// on macOS).
+  /// on macOS, `a1meon_admin` on Gitee).
   Future<bool> openExternalUpdatePage(Uri url);
 }
 

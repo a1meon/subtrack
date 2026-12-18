@@ -137,12 +137,12 @@ private func runExternalURLTests() {
     "userinfo host spoofing must be rejected"
   )
 
-  // macOS allows Apple hosts + official three-source /a1meon/subtrack-releases/ paths.
+  // macOS allows Apple hosts + official three-source /a1meon/subtrack-releases/ paths (a1meon_admin on Gitee).
   for url in [
     "https://testflight.apple.com/join/ABC123",
     "https://apps.apple.com/app/id123456789",
     "https://cnb.cool/a1meon/subtrack-releases/-/releases",
-    "https://gitee.com/a1meon/subtrack-releases/releases/tag/v1.0.0",
+    "https://gitee.com/a1meon_admin/subtrack-releases/releases/tag/v1.0.0",
     "https://github.com/a1meon/subtrack-releases/releases/latest",
   ] {
     check(
@@ -153,6 +153,9 @@ private func runExternalURLTests() {
 
   for badUrl in [
     "https://github.com/other/repo/releases/latest",
+    "https://gitee.com/a1meon/subtrack-releases/releases",
+    "https://github.com/a1meon_admin/subtrack-releases/releases",
+    "https://cnb.cool/a1meon_admin/subtrack-releases/-/releases",
     "https://github.com/a1meon/subtrack-releases/../subtrack",
     "https://github.com/a1meon/subtrack-releases/%2e%2e/other",
     "https://evil.example/a1meon/subtrack-releases/releases",

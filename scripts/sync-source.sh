@@ -8,10 +8,11 @@ set -euo pipefail
 # 严禁打印任何 Token / 私钥明文。
 
 readonly NAMESPACE="a1meon"
+readonly GITEE_NAMESPACE="a1meon_admin" # Gitee 命名空间与 CNB / GitHub 不同
 readonly SOURCE_REPO="subtrack"
 
 readonly REMOTE_CNB_URL="https://cnb.cool/${NAMESPACE}/${SOURCE_REPO}.git"
-readonly REMOTE_GITEE_URL="https://gitee.com/${NAMESPACE}/${SOURCE_REPO}.git"
+readonly REMOTE_GITEE_URL="https://gitee.com/${GITEE_NAMESPACE}/${SOURCE_REPO}.git"
 readonly REMOTE_GITHUB_URL="https://github.com/${NAMESPACE}/${SOURCE_REPO}.git"
 
 readonly DEFAULT_REMOTES=("cnb" "gitee" "github")
@@ -29,7 +30,7 @@ usage() {
 
 说明:
   将私有源码仓的指定分支（默认 main）与可选指定 Tag，按
-  cnb -> gitee -> github 顺序安全同步至三平台私有源码仓（a1meon/subtrack）。
+  cnb -> gitee -> github 顺序安全同步至三平台私有源码仓（a1meon/subtrack，Gitee 为 a1meon_admin/subtrack）。
   - 幂等检查并配置 cnb / gitee / github 三个显式 git remote URL
   - 硬编码禁止 --mirror 与 --all，绝不推送 refs/orca/checkpoints/* 与临时分支
   - 推送前强制执行 Pre-push Secret Guard（树敏感文件检查 + 提交内容密钥扫描）

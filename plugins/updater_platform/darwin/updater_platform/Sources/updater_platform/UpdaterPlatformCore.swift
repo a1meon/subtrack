@@ -13,13 +13,13 @@ public enum UpdaterPlatformCore {
     "apps.apple.com",
   ]
 
-  public static let officialReleaseHosts: Set<String> = [
-    "cnb.cool",
-    "gitee.com",
-    "github.com",
+  /// Official release mirrors and their allowed path prefix. The Gitee
+  /// namespace differs from CNB and GitHub.
+  public static let officialReleasePathPrefixes: [String: String] = [
+    "cnb.cool": "/a1meon/subtrack-releases/",
+    "gitee.com": "/a1meon_admin/subtrack-releases/",
+    "github.com": "/a1meon/subtrack-releases/",
   ]
-
-  public static let officialReleasePathPrefix = "/a1meon/subtrack-releases/"
 
   /// Returns the app-controlled temporary update directory
   /// (`<NSTemporaryDirectory()>/subtrack-updates`), creating it if needed.
@@ -144,7 +144,8 @@ public enum UpdaterPlatformCore {
   /// - iOS: ONLY `testflight.apple.com` and `apps.apple.com`.
   /// - macOS: `testflight.apple.com`, `apps.apple.com`, or official three-source
   ///   release pages on `cnb.cool` / `gitee.com` / `github.com` whose path starts
-  ///   with `/a1meon/subtrack-releases/` without traversal segments.
+  ///   with `/a1meon/subtrack-releases/` (`/a1meon_admin/subtrack-releases/` on
+  ///   Gitee) without traversal segments.
   public static func validateExternalUpdateURL(
     _ rawURL: String,
     isMacOS: Bool
@@ -173,13 +174,13 @@ public enum UpdaterPlatformCore {
       return components.url
     }
 
-    if isMacOS && officialReleaseHosts.contains(host) {
+    if isMacOS, let officialPathPrefix = officialReleasePathPrefixes[host] {
       let encodedPath = components.percentEncodedPath.lowercased()
       if encodedPath.contains("%2e") || encodedPath.contains("%2f") || encodedPath.contains("%5c") {
         return nil
       }
       let path = components.path
-      guard path.hasPrefix(officialReleasePathPrefix) else {
+      guard path.hasPrefix(officialPathPrefix) else {
         return nil
       }
       let segments = path.split(separator: "/")

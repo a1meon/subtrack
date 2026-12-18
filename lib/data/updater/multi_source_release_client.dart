@@ -8,7 +8,8 @@ import '../repositories/app_update_models.dart';
 import 'safe_http_downloader.dart';
 
 /// Configuration for the three public release mirrors (`a1meon/subtrack-releases`,
-/// docs/architecture.md §11.2). Empty URLs disable that mirror.
+/// `a1meon_admin/subtrack-releases` on Gitee; docs/architecture.md §11.2).
+/// Empty URLs disable that mirror.
 class MultiSourceEndpoints {
   const MultiSourceEndpoints({
     this.cnbBaseUrl = AppEnv.updateSourceCnb,
