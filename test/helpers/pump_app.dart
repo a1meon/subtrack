@@ -9,11 +9,70 @@ import 'package:subtrack/data/repositories/in_memory/in_memory_reader_service.da
 import 'package:subtrack/data/repositories/in_memory/in_memory_store.dart';
 import 'package:subtrack/data/repositories/reader_service.dart';
 import 'package:subtrack/domain/services/fixed_clock.dart';
+import 'package:subtrack/domain/value_objects/local_date.dart';
 import 'package:subtrack/features/reader/login_web_view.dart';
 import 'package:subtrack/features/reader/view/fake_login_web_view.dart';
 
 /// 2026-12-17 10:00, the "today" of every widget test.
 final testNow = DateTime(2026, 12, 17, 10);
+
+/// Local calendar date matching [testNow].
+final testToday = LocalDate.fromDateTime(testNow);
+
+/// Pumps a standalone widget inside a themed [MaterialApp] + [ProviderContainer].
+Future<ProviderContainer> pumpWidgetInApp(
+  WidgetTester tester, {
+  required Widget child,
+  Size size = const Size(390, 844),
+  bool seed = true,
+  Brightness brightness = Brightness.dark,
+  TargetPlatform platform = TargetPlatform.iOS,
+  LoginWebViewBuilder? loginWebViewBuilder,
+  List<Object> overrides = const [],
+}) async {
+  tester.view.physicalSize = size;
+  tester.view.devicePixelRatio = 1;
+  addTearDown(tester.view.reset);
+  final clock = FixedClock(testNow);
+  final container = ProviderContainer(
+    overrides: [
+      clockProvider.overrideWithValue(clock),
+      useFakeDataProvider.overrideWithValue(true),
+      inMemoryStoreProvider.overrideWith((ref) {
+        final store = InMemoryStore(clock: clock, seed: seed);
+        ref.onDispose(store.dispose);
+        return store;
+      }),
+      readerServiceProvider.overrideWith((ref) {
+        final store = ref.watch(inMemoryStoreProvider);
+        return InMemoryReaderService(store);
+      }),
+      loginWebViewBuilderProvider.overrideWithValue(
+        loginWebViewBuilder ?? fakeLoginWebView,
+      ),
+      ...overrides.cast(),
+    ],
+  );
+  addTearDown(container.dispose);
+  await tester.pumpWidget(
+    UncontrolledProviderScope(
+      container: container,
+      child: MaterialApp(
+        locale: appLocale,
+        supportedLocales: const [appLocale],
+        localizationsDelegates: GlobalMaterialLocalizations.delegates,
+        theme: buildAppTheme(Brightness.light, platform: platform),
+        darkTheme: buildAppTheme(Brightness.dark, platform: platform),
+        themeMode: brightness == Brightness.dark
+            ? ThemeMode.dark
+            : ThemeMode.light,
+        home: child,
+      ),
+    ),
+  );
+  await tester.pumpAndSettle();
+  return container;
+}
 
 /// Pumps the full app (router included) at [size] with a fixed clock.
 Future<ProviderContainer> pumpApp(

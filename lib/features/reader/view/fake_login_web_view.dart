@@ -5,13 +5,21 @@ import '../../../domain/entities/login_spec.dart';
 import '../../../shared/widgets/app_button.dart';
 
 /// [LoginWebViewBuilder] used with the in-memory reader: a stand-in sign-in
-/// page, so the login flow can be used and screenshotted before the real
-/// web view and reader rules (B5/B6) are wired in.
+/// page, so the login flow can be used and screenshotted without networking.
 Widget fakeLoginWebView(
   BuildContext context,
   LoginSpec spec,
-  ValueChanged<Uri> onUrlChanged,
-) => FakeLoginWebView(spec: spec, onUrlChanged: onUrlChanged);
+  ValueChanged<Uri> onUrlChanged, {
+  ValueChanged<int>? onViewCreated,
+  ValueChanged<String>? onBlockedThirdPartyAuth,
+  void Function(String origin, bool hasPasswordField)? onLoginFormDetected,
+  void Function(String origin, String username, String password)?
+  onCredentialSubmitted,
+}) => FakeLoginWebView(
+  spec: spec,
+  onUrlChanged: onUrlChanged,
+  onBlockedThirdPartyAuth: onBlockedThirdPartyAuth,
+);
 
 /// See [fakeLoginWebView].
 class FakeLoginWebView extends StatelessWidget {
@@ -19,10 +27,12 @@ class FakeLoginWebView extends StatelessWidget {
     super.key,
     required this.spec,
     required this.onUrlChanged,
+    this.onBlockedThirdPartyAuth,
   });
 
   final LoginSpec spec;
   final ValueChanged<Uri> onUrlChanged;
+  final ValueChanged<String>? onBlockedThirdPartyAuth;
 
   @override
   Widget build(BuildContext context) {

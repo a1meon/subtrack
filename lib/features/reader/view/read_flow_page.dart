@@ -193,11 +193,12 @@ class _ReadFlowPageState extends ConsumerState<ReadFlowPage> {
               key: ValueKey(attempt),
               platform: platform!,
               spec: spec,
+              accountId: c!.account?.id,
               onCancel: () {
-                if (!c!.cancelLogin()) unawaited(_close());
+                if (!c.cancelLogin()) unawaited(_close());
               },
-              onLoggedIn: () => unawaited(c!.read()),
-              onRelogin: () => unawaited(c!.relogin()),
+              onLoggedIn: () => unawaited(c.read()),
+              onRelogin: () => unawaited(c.relogin()),
               onManual: () => _exit(ReadFlowExit.manual),
             ),
             _ => _Frame(
