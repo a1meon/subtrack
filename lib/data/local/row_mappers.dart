@@ -2,6 +2,7 @@ import 'package:drift/drift.dart';
 
 import '../../domain/entities/account.dart';
 import '../../domain/entities/platform.dart';
+import '../../domain/entities/read_channel.dart';
 import '../../domain/entities/subscription.dart';
 import '../../domain/value_objects/billing_cycle.dart';
 import 'app_database.dart';
@@ -102,6 +103,7 @@ extension CustomPlatformRowMapper on CustomPlatformRow {
       homepageUrl: homepageUrl,
       category: category,
       readChannel: readChannel,
+      supportsWebReader: readsFromPanel(readChannel, homepageUrl),
       isCustom: true,
     );
   }

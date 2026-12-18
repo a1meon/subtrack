@@ -67,11 +67,17 @@ class _ReadConfirmViewState extends ConsumerState<ReadConfirmView> {
         : null;
   }
 
-  /// A new subscription needs a due date; an existing one keeps its own.
+  bool get _noExpiry => _read.noExpiry ?? false;
+
+  /// A new subscription needs a due date unless it never expires; an existing
+  /// one keeps its own.
   bool get _canSave =>
       !widget.busy &&
       _amountError == null &&
-      (_read.nextDueDate != null || _due != null || widget.previous != null);
+      (_noExpiry ||
+          _read.nextDueDate != null ||
+          _due != null ||
+          widget.previous != null);
 
   SubscriptionSnapshot _result() {
     final plan = _plan.text.trim();
@@ -178,7 +184,9 @@ class _ReadConfirmViewState extends ConsumerState<ReadConfirmView> {
       ),
       _FieldLine(
         label: '下次扣费',
-        value: _read.nextDueDate == null
+        value: _noExpiry
+            ? '不限时'
+            : _read.nextDueDate == null
             ? null
             : '${formatMonthDay(_read.nextDueDate!, today: today)}'
                   '（${formatDaysLeftShort(today.daysUntil(_read.nextDueDate!))}）',

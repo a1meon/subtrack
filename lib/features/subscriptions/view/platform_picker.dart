@@ -16,6 +16,7 @@ import '../../../shared/widgets/spring_segmented_control.dart';
 import '../../../shared/widgets/tactile_scale.dart';
 import '../../accounts/accounts_controller.dart';
 import '../../home/home_category_filter.dart';
+import '../panel_address.dart';
 import 'field_row.dart';
 
 /// Step 1 of adding (V2): search, 5-category spring filter rail, monochrome
@@ -33,20 +34,53 @@ class PlatformPicker extends ConsumerStatefulWidget {
 class _PlatformPickerState extends ConsumerState<PlatformPicker> {
   final _search = TextEditingController();
   final _custom = TextEditingController();
+  final _panel = TextEditingController();
+  final _panelFocus = FocusNode();
   UiCategoryFilter _category = UiCategoryFilter.all;
   PlatformCategory _customCategory = PlatformCategory.other;
   ReadChannel? _customChannel;
   bool _adding = false;
   String? _customError;
+  String? _panelError;
+
+  bool get _isPanel => _customChannel == ReadChannel.tplV2board;
 
   @override
   void dispose() {
     _search.dispose();
     _custom.dispose();
+    _panel.dispose();
+    _panelFocus.dispose();
     super.dispose();
   }
 
+  /// The built-in V2Board entry has no address of its own, so it leads to
+  /// the custom form, where the user enters their panel's.
+  void _pick(Platform p) {
+    if (p.readChannel != ReadChannel.tplV2board || p.homepageUrl != null) {
+      widget.onPicked(p);
+      return;
+    }
+    _setChannel(ReadChannel.tplV2board);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) _panelFocus.requestFocus();
+    });
+  }
+
+  void _setChannel(ReadChannel? channel) => setState(() {
+    _customChannel = channel;
+    _panelError = null;
+    if (_isPanel) _customCategory = PlatformCategory.vpn;
+  });
+
   Future<void> _addCustom(List<Platform> existing) async {
+    String? panelUrl;
+    if (_isPanel) {
+      final panel = checkPanelAddress(_panel.text);
+      setState(() => _panelError = panel.error);
+      if (panel.error != null) return;
+      panelUrl = panel.url;
+    }
     final name = _custom.text.trim();
     if (name.isEmpty) {
       setState(() => _customError = '请输入平台名称');
@@ -56,6 +90,11 @@ class _PlatformPickerState extends ConsumerState<PlatformPicker> {
         .where((p) => p.name.toLowerCase() == name.toLowerCase())
         .firstOrNull;
     if (same != null) {
+      // Picking it would silently drop the address just entered.
+      if (_isPanel && same.homepageUrl != panelUrl) {
+        setState(() => _customError = '已有同名平台，请换一个名称');
+        return;
+      }
       widget.onPicked(same);
       return;
     }
@@ -68,6 +107,7 @@ class _PlatformPickerState extends ConsumerState<PlatformPicker> {
           .read(platformRepositoryProvider)
           .addCustom(
             name: name,
+            homepageUrl: panelUrl,
             category: _customCategory,
             readChannel: _customChannel,
           );
@@ -150,10 +190,7 @@ class _PlatformPickerState extends ConsumerState<PlatformPicker> {
                   for (final p in list)
                     SizedBox(
                       width: w,
-                      child: _Tile(
-                        platform: p,
-                        onTap: () => widget.onPicked(p),
-                      ),
+                      child: _Tile(platform: p, onTap: () => _pick(p)),
                     ),
                 ],
               );
@@ -218,11 +255,9 @@ class _PlatformPickerState extends ConsumerState<PlatformPicker> {
                 key: const ValueKey('custom_platform_channel_picker'),
                 tooltip: '读取方式',
                 initialValue: _customChannel?.wireValue ?? '__manual__',
-                onSelected: (val) => setState(() {
-                  _customChannel = val == '__manual__'
-                      ? null
-                      : ReadChannel.fromWire(val);
-                }),
+                onSelected: (val) => _setChannel(
+                  val == '__manual__' ? null : ReadChannel.fromWire(val),
+                ),
                 itemBuilder: (_) => [
                   const PopupMenuItem(
                     value: '__manual__',
@@ -249,9 +284,29 @@ class _PlatformPickerState extends ConsumerState<PlatformPicker> {
                   ),
                 ),
               ),
+              if (_isPanel) ...[
+                const Divider(),
+                FieldRow(
+                  key: const ValueKey('custom_platform_panel_input'),
+                  label: '机场网址',
+                  controller: _panel,
+                  focusNode: _panelFocus,
+                  hint: 'https://panel.example.com',
+                  keyboardType: TextInputType.url,
+                  error: _panelError,
+                  onEditingComplete: () => _addCustom(all),
+                ),
+              ],
             ],
           ),
         ),
+        if (_isPanel) ...[
+          SizedBox(height: t.space.s2),
+          Text(
+            '填写机场官网的网址，不要填订阅链接。网址会随平台同步，登录信息只存本机。',
+            style: t.text.footnote.copyWith(color: t.colors.textSecondary),
+          ),
+        ],
         SizedBox(height: t.space.s3),
         AppButton(
           label: '使用这个平台',

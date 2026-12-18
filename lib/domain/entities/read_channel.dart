@@ -43,6 +43,12 @@ enum ReadChannel {
   }
 }
 
+/// Whether a custom platform is read by signing in to its own panel: only
+/// `tpl_v2board`, and only once the panel address is known.
+bool readsFromPanel(ReadChannel? channel, String? homepageUrl) =>
+    channel == ReadChannel.tplV2board &&
+    (homepageUrl?.trim().isNotEmpty ?? false);
+
 /// Nullable JSON converter for [ReadChannel].
 class ReadChannelJsonConverter implements JsonConverter<ReadChannel?, Object?> {
   const ReadChannelJsonConverter();

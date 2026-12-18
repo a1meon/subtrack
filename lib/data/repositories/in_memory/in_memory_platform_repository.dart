@@ -34,6 +34,7 @@ class InMemoryPlatformRepository implements PlatformRepository {
       homepageUrl: homepageUrl,
       category: category,
       readChannel: readChannel,
+      supportsWebReader: readsFromPanel(readChannel, homepageUrl),
       isCustom: true,
     );
     _store.platforms.add(platform);
