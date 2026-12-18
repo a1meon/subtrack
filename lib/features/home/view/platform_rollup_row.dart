@@ -30,7 +30,9 @@ class PlatformRollupRow extends StatelessWidget {
       '${rollup.accountCount} 个账号',
       if (monthly.isNotEmpty) '每月 $monthly',
     ].join(' · ');
-    final badgeLabel = next == null ? '已暂停' : formatDaysLeftShort(next.daysLeft);
+    final badgeLabel = next == null
+        ? '已暂停'
+        : formatDaysLeftShort(next.daysLeft);
     return Semantics(
       button: true,
       selected: selected,

@@ -34,18 +34,14 @@ class AppTextStyles {
         letterSpacing: -0.03 * scale.display.fontSize,
         fontFeatures: const [FontFeature.tabularFigures()],
       ),
-      largeTitle: s(
-        scale.largeTitle,
-      ).copyWith(letterSpacing: -0.025 * scale.largeTitle.fontSize),
-      title1: s(
-        scale.title1,
-      ).copyWith(letterSpacing: -0.02 * scale.title1.fontSize),
-      title2: s(
-        scale.title2,
-      ).copyWith(letterSpacing: -0.02 * scale.title2.fontSize),
-      headline: s(
-        scale.headline,
-      ).copyWith(letterSpacing: -0.01 * scale.headline.fontSize),
+      largeTitle: s(scale.largeTitle)
+          .copyWith(letterSpacing: -0.025 * scale.largeTitle.fontSize),
+      title1: s(scale.title1)
+          .copyWith(letterSpacing: -0.02 * scale.title1.fontSize),
+      title2: s(scale.title2)
+          .copyWith(letterSpacing: -0.02 * scale.title2.fontSize),
+      headline: s(scale.headline)
+          .copyWith(letterSpacing: -0.01 * scale.headline.fontSize),
       body: s(scale.body),
       callout: s(scale.callout),
       subhead: s(scale.subhead),

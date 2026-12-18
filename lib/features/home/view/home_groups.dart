@@ -83,9 +83,7 @@ class _HomeGroupsState extends ConsumerState<HomeGroups> {
       ),
       _ => (
         categoryFiltered,
-        widget.category != UiCategoryFilter.all
-            ? '当前分类暂无订阅'
-            : '没有匹配的订阅',
+        widget.category != UiCategoryFilter.all ? '当前分类暂无订阅' : '没有匹配的订阅',
         widget.category != UiCategoryFilter.all && widget.query.trim().isEmpty,
       ),
     };
@@ -123,7 +121,8 @@ class _HomeGroupsState extends ConsumerState<HomeGroups> {
                 registry: _registry,
                 child: PlatformRollupRow(
                   rollup: rollups[i],
-                  onTap: () => widget.actions.openPlatform(rollups[i].platform.id),
+                  onTap: () =>
+                      widget.actions.openPlatform(rollups[i].platform.id),
                 ),
               ),
             ],

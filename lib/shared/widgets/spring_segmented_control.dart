@@ -112,8 +112,7 @@ class _SpringSegmentedControlState<T> extends State<SpringSegmentedControl<T>>
     if (!mounted || widget.items.isEmpty) return;
     final idx = _selectedIndex;
     if (idx >= _itemKeys.length) return;
-    final trackBox =
-        _trackKey.currentContext?.findRenderObject() as RenderBox?;
+    final trackBox = _trackKey.currentContext?.findRenderObject() as RenderBox?;
     final itemBox =
         _itemKeys[idx].currentContext?.findRenderObject() as RenderBox?;
     if (trackBox == null ||
@@ -185,16 +184,16 @@ class _SpringSegmentedControlState<T> extends State<SpringSegmentedControl<T>>
           }
 
           final expandItems =
-              !widget.dense && !widget.scrollable && constraints.hasBoundedWidth;
+              !widget.dense &&
+              !widget.scrollable &&
+              constraints.hasBoundedWidth;
 
           Widget buildSegment(int index) {
             final item = widget.items[index];
             final active = item.value == widget.selected;
             final showCount = item.count != null && item.count! > 0;
             final baseStyle =
-                (widget.dense || t.isDesktop
-                        ? t.text.footnote
-                        : t.text.subhead)
+                (widget.dense || t.isDesktop ? t.text.footnote : t.text.subhead)
                     .copyWith(
                       fontSize: widget.dense
                           ? 11.5
@@ -223,47 +222,50 @@ class _SpringSegmentedControlState<T> extends State<SpringSegmentedControl<T>>
                   cursor: SystemMouseCursors.click,
                   child: Container(
                     constraints: BoxConstraints(
-                      minHeight: widget.dense
-                          ? 22
-                          : (t.isDesktop ? 28 : 32),
+                      minHeight: widget.dense ? 22 : (t.isDesktop ? 28 : 32),
                     ),
                     padding: EdgeInsets.symmetric(
-                      horizontal: widget.dense ? 9 : 11,
+                      horizontal: widget.dense
+                          ? 9
+                          : (widget.scrollable ? 11 : 6),
                       vertical: widget.dense ? 2 : 4,
                     ),
                     alignment: Alignment.center,
-                    child: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      mainAxisAlignment: MainAxisAlignment.center,
-                      children: [
-                        AnimatedDefaultTextStyle(
-                          duration: reduced
-                              ? AppMotionV2.reduced
-                              : const Duration(milliseconds: 160),
-                          curve: AppMotionV2.standard,
-                          style: baseStyle,
-                          child: Text(
-                            item.label,
-                            maxLines: 1,
-                            softWrap: false,
-                          ),
-                        ),
-                        if (showCount) ...[
-                          const SizedBox(width: 4),
+                    child: FittedBox(
+                      fit: BoxFit.scaleDown,
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        children: [
                           AnimatedDefaultTextStyle(
                             duration: reduced
                                 ? AppMotionV2.reduced
                                 : const Duration(milliseconds: 160),
                             curve: AppMotionV2.standard,
-                            style: countStyle,
+                            style: baseStyle,
                             child: Text(
-                              '${item.count}',
+                              item.label,
                               maxLines: 1,
                               softWrap: false,
                             ),
                           ),
+                          if (showCount) ...[
+                            const SizedBox(width: 4),
+                            AnimatedDefaultTextStyle(
+                              duration: reduced
+                                  ? AppMotionV2.reduced
+                                  : const Duration(milliseconds: 160),
+                              curve: AppMotionV2.standard,
+                              style: countStyle,
+                              child: Text(
+                                '${item.count}',
+                                maxLines: 1,
+                                softWrap: false,
+                              ),
+                            ),
+                          ],
                         ],
-                      ],
+                      ),
                     ),
                   ),
                 ),

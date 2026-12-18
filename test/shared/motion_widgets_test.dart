@@ -93,66 +93,70 @@ void main() {
   });
 
   group('RollingMoneyText', () {
-    testWidgets('rolls digits vertically on increase and decrease, then settles', (
-      tester,
-    ) async {
-      var amount = '240.00';
-      var value = 24000.0;
-      late StateSetter update;
+    testWidgets(
+      'rolls digits vertically on increase and decrease, then settles',
+      (tester) async {
+        var amount = '240.00';
+        var value = 24000.0;
+        late StateSetter update;
 
-      await tester.pumpWidget(
-        StatefulBuilder(
-          builder: (context, setState) {
-            update = setState;
-            return _harness(
-              RollingMoneyText(
-                symbol: r'$',
-                symbolGap: true,
-                amountText: amount,
-                numericValue: value,
-                style: const TextStyle(fontSize: 34, fontWeight: FontWeight.w600),
-              ),
-            );
-          },
-        ),
-      );
-      await tester.pumpAndSettle();
-      expect(find.text(r'$ 240.00'), findsOneWidget);
+        await tester.pumpWidget(
+          StatefulBuilder(
+            builder: (context, setState) {
+              update = setState;
+              return _harness(
+                RollingMoneyText(
+                  symbol: r'$',
+                  symbolGap: true,
+                  amountText: amount,
+                  numericValue: value,
+                  style: const TextStyle(
+                    fontSize: 34,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+              );
+            },
+          ),
+        );
+        await tester.pumpAndSettle();
+        expect(find.text(r'$ 240.00'), findsOneWidget);
 
-      // Increase: 240.00 -> 2,880.00 should mount ClipRect odometer slots mid-flight.
-      update(() {
-        amount = '2,880.00';
-        value = 288000.0;
-      });
-      await tester.pump(const Duration(milliseconds: 120));
-      expect(
-        find.descendant(
-          of: find.byType(RollingMoneyText),
-          matching: find.byType(ClipRect),
-        ),
-        findsWidgets,
-      );
+        // Increase: 240.00 -> 2,880.00 should mount ClipRect odometer slots mid-flight.
+        update(() {
+          amount = '2,880.00';
+          value = 288000.0;
+        });
+        await tester.pump(const Duration(milliseconds: 120));
+        expect(
+          find.descendant(
+            of: find.byType(RollingMoneyText),
+            matching: find.byType(ClipRect),
+          ),
+          findsWidgets,
+        );
 
-      await tester.pumpAndSettle();
-      expect(find.text(r'$ 2,880.00'), findsOneWidget);
+        await tester.pumpAndSettle();
+        expect(find.text(r'$ 2,880.00'), findsOneWidget);
 
-      // Decrease: 2,880.00 -> 240.00 rolls downward and settles.
-      update(() {
-        amount = '240.00';
-        value = 24000.0;
-      });
-      await tester.pump(const Duration(milliseconds: 120));
-      expect(
-        find.descendant(
-          of: find.byType(RollingMoneyText),
-          matching: find.byType(ClipRect),
-        ),
-        findsWidgets,
-      );
+        // Decrease: 2,880.00 -> 240.00 rolls downward and settles.
+        update(() {
+          amount = '240.00';
+          value = 24000.0;
+        });
+        await tester.pump(const Duration(milliseconds: 120));
+        expect(
+          find.descendant(
+            of: find.byType(RollingMoneyText),
+            matching: find.byType(ClipRect),
+          ),
+          findsWidgets,
+        );
 
-      await tester.pumpAndSettle();
-      expect(find.text(r'$ 240.00'), findsOneWidget);
-    });
+        await tester.pumpAndSettle();
+        expect(find.text(r'$ 240.00'), findsOneWidget);
+      },
+    );
 
     testWidgets('skips vertical odometer roll under Reduced Motion', (
       tester,
@@ -172,7 +176,10 @@ void main() {
                 symbolGap: true,
                 amountText: amount,
                 numericValue: value,
-                style: const TextStyle(fontSize: 34, fontWeight: FontWeight.w600),
+                style: const TextStyle(
+                  fontSize: 34,
+                  fontWeight: FontWeight.w600,
+                ),
               ),
             );
           },
@@ -198,54 +205,55 @@ void main() {
   });
 
   group('StaggeredEntrance', () {
-    testWidgets('plays once per generationId and replays when generationId increments', (
-      tester,
-    ) async {
-      final registry = StaggeredRegistry();
-      var generation = 0;
-      late StateSetter update;
+    testWidgets(
+      'plays once per generationId and replays when generationId increments',
+      (tester) async {
+        final registry = StaggeredRegistry();
+        var generation = 0;
+        late StateSetter update;
 
-      await tester.pumpWidget(
-        StatefulBuilder(
-          builder: (context, setState) {
-            update = setState;
-            return _harness(
-              StaggeredEntrance(
-                index: 2,
-                generationId: generation,
-                itemKey: 'row-a',
-                registry: registry,
-                child: const Text('Item A'),
-              ),
-            );
-          },
-        ),
-      );
+        await tester.pumpWidget(
+          StatefulBuilder(
+            builder: (context, setState) {
+              update = setState;
+              return _harness(
+                StaggeredEntrance(
+                  index: 2,
+                  generationId: generation,
+                  itemKey: 'row-a',
+                  registry: registry,
+                  child: const Text('Item A'),
+                ),
+              );
+            },
+          ),
+        );
 
-      final opacityFinder = find.descendant(
-        of: find.byType(StaggeredEntrance),
-        matching: find.byType(Opacity),
-      );
-      // Early in generation 0: opacity is still ramping up from 0.
-      await tester.pump(const Duration(milliseconds: 40));
-      final earlyOpacity = tester.widget<Opacity>(opacityFinder);
-      expect(earlyOpacity.opacity, lessThan(1.0));
+        final opacityFinder = find.descendant(
+          of: find.byType(StaggeredEntrance),
+          matching: find.byType(Opacity),
+        );
+        // Early in generation 0: opacity is still ramping up from 0.
+        await tester.pump(const Duration(milliseconds: 40));
+        final earlyOpacity = tester.widget<Opacity>(opacityFinder);
+        expect(earlyOpacity.opacity, lessThan(1.0));
 
-      await tester.pumpAndSettle();
-      expect(opacityFinder, findsNothing);
+        await tester.pumpAndSettle();
+        expect(opacityFinder, findsNothing);
 
-      // Rebuilding with same generationId does NOT replay.
-      update(() {});
-      await tester.pump(const Duration(milliseconds: 20));
-      expect(opacityFinder, findsNothing);
+        // Rebuilding with same generationId does NOT replay.
+        update(() {});
+        await tester.pump(const Duration(milliseconds: 20));
+        expect(opacityFinder, findsNothing);
 
-      // Incrementing generationId replays cleanly.
-      update(() => generation = 1);
-      await tester.pump(const Duration(milliseconds: 40));
-      expect(opacityFinder, findsOneWidget);
-      await tester.pumpAndSettle();
-      expect(opacityFinder, findsNothing);
-    });
+        // Incrementing generationId replays cleanly.
+        update(() => generation = 1);
+        await tester.pump(const Duration(milliseconds: 40));
+        expect(opacityFinder, findsOneWidget);
+        await tester.pumpAndSettle();
+        expect(opacityFinder, findsNothing);
+      },
+    );
 
     testWidgets('uses zero translateY under Reduced Motion', (tester) async {
       await tester.pumpWidget(
@@ -286,6 +294,7 @@ void main() {
 
       final center = tester.getCenter(find.text('Press Me'));
       final gesture = await tester.startGesture(center);
+      await tester.pump();
       await tester.pump(const Duration(milliseconds: 100));
 
       final pressedTransform = tester.widget<Transform>(
@@ -336,57 +345,59 @@ void main() {
   });
 
   group('DaysBadge & SwipeRenewContainer', () {
-    testWidgets('DaysBadge renders quiet text for >3d and 6px dot + semantics for <=3d', (
-      tester,
-    ) async {
-      await tester.pumpWidget(
-        _harness(
-          const Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              DaysBadge(level: AlertLevel.ok, label: '14 天后', daysLeft: 14),
-              DaysBadge(level: AlertLevel.danger, label: '明天', daysLeft: 1),
-            ],
+    testWidgets(
+      'DaysBadge renders quiet text for >3d and 6px dot + semantics for <=3d',
+      (tester) async {
+        await tester.pumpWidget(
+          _harness(
+            const Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                DaysBadge(level: AlertLevel.ok, label: '14 天后', daysLeft: 14),
+                DaysBadge(level: AlertLevel.danger, label: '明天', daysLeft: 1),
+              ],
+            ),
           ),
-        ),
-      );
-      await tester.pumpAndSettle();
+        );
+        await tester.pumpAndSettle();
 
-      expect(find.text('14 天后'), findsOneWidget);
-      expect(find.text('明天'), findsOneWidget);
-      final handle = tester.ensureSemantics();
-      expect(find.bySemanticsLabel('即将到期，明天'), findsOneWidget);
-      handle.dispose();
-    });
+        expect(find.text('14 天后'), findsOneWidget);
+        expect(find.text('明天'), findsOneWidget);
+        final handle = tester.ensureSemantics();
+        expect(find.bySemanticsLabel('即将到期，明天'), findsOneWidget);
+        handle.dispose();
+      },
+    );
 
-    testWidgets('SwipeRenewContainer invokes onRenew only past 70px threshold', (
-      tester,
-    ) async {
-      var renewCount = 0;
-      await tester.pumpWidget(
-        _harness(
-          SizedBox(
-            width: 360,
-            height: 68,
-            child: SwipeRenewContainer(
-              onRenew: () => renewCount++,
-              child: const ColoredBox(
-                color: Color(0xFF111114),
-                child: Center(child: Text('Row Body')),
+    testWidgets(
+      'SwipeRenewContainer invokes onRenew only past 70px threshold',
+      (tester) async {
+        var renewCount = 0;
+        await tester.pumpWidget(
+          _harness(
+            SizedBox(
+              width: 360,
+              height: 68,
+              child: SwipeRenewContainer(
+                onRenew: () => renewCount++,
+                child: const ColoredBox(
+                  color: Color(0xFF111114),
+                  child: Center(child: Text('Row Body')),
+                ),
               ),
             ),
           ),
-        ),
-      );
-      await tester.pumpAndSettle();
+        );
+        await tester.pumpAndSettle();
 
-      await tester.drag(find.text('Row Body'), const Offset(-45, 0));
-      await tester.pumpAndSettle();
-      expect(renewCount, 0);
+        await tester.drag(find.text('Row Body'), const Offset(-45, 0));
+        await tester.pumpAndSettle();
+        expect(renewCount, 0);
 
-      await tester.drag(find.text('Row Body'), const Offset(-100, 0));
-      await tester.pumpAndSettle();
-      expect(renewCount, 1);
-    });
+        await tester.drag(find.text('Row Body'), const Offset(-100, 0));
+        await tester.pumpAndSettle();
+        expect(renewCount, 1);
+      },
+    );
   });
 }

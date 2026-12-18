@@ -124,10 +124,9 @@ class HomeListSliver extends ConsumerWidget {
         : summarizeMonthly(summaryViews.map((v) => v.subscription));
     final summary = buildSpendSummary(summaryTotals, summaryViews);
 
-    int countFor(UiCategoryFilter cat) =>
-        cat == UiCategoryFilter.all
-            ? views.length
-            : views.where(cat.matchesView).length;
+    int countFor(UiCategoryFilter cat) => cat == UiCategoryFilter.all
+        ? views.length
+        : views.where(cat.matchesView).length;
 
     return [
       HomeBanners(views: all, onOpenPlatform: actions.openPlatform),

@@ -74,8 +74,7 @@ class _StaggeredEntranceState extends State<StaggeredEntrance>
 
   void _maybePlay({required bool initial}) {
     final key = widget.itemKey ?? widget.index;
-    final shouldPlay =
-        widget.registry?.claim(widget.generationId, key) ?? true;
+    final shouldPlay = widget.registry?.claim(widget.generationId, key) ?? true;
     if (!shouldPlay && initial) {
       _startFraction = 0.0;
       _controller.value = 1.0;
@@ -120,9 +119,7 @@ class _StaggeredEntranceState extends State<StaggeredEntrance>
           final local = _startFraction >= 1.0
               ? 1.0
               : ((v - _startFraction) / (1.0 - _startFraction)).clamp(0.0, 1.0);
-          final eased = reduced
-              ? local
-              : AppMotionV2.decel.transform(local);
+          final eased = reduced ? local : AppMotionV2.decel.transform(local);
           final dy = reduced ? 0.0 : (1.0 - eased) * 12.0;
           return Opacity(
             opacity: eased.clamp(0.0, 1.0),

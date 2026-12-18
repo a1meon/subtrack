@@ -241,8 +241,7 @@ class SpendSummaryCard extends ConsumerWidget {
                     : '${summary.activeCount} 项有效 · 按币种汇总',
                 style: t.text.footnote.tabular.copyWith(color: c.textTertiary),
               ),
-              if (next != null)
-                NextPaymentStrip(view: next, onTap: onOpenNext),
+              if (next != null) NextPaymentStrip(view: next, onTap: onOpenNext),
             ],
           ),
         ),

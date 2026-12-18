@@ -21,7 +21,8 @@ class DaysBadge extends StatefulWidget {
     required this.level,
     required this.label,
     this.daysLeft,
-    this.pulseCycles = 3,
+    this.pulseCycles = 1,
+    this.pulseDuration = const Duration(milliseconds: 2000),
   });
 
   final AlertLevel level;
@@ -32,9 +33,12 @@ class DaysBadge extends StatefulWidget {
   /// Optional days-left integer used to decide breathing halo (`<= 1` day).
   final int? daysLeft;
 
-  /// Number of gentle `2.4s` breathing cycles on mount (finite so widget tests
+  /// Number of gentle breathing cycles on mount (finite so widget tests
   /// using `pumpAndSettle` settle deterministically without leaking frames).
   final int pulseCycles;
+
+  /// Duration of one breathing halo cycle.
+  final Duration pulseDuration;
 
   @override
   State<DaysBadge> createState() => _DaysBadgeState();
@@ -82,17 +86,15 @@ class _DaysBadgeState extends State<DaysBadge>
       return;
     }
     _pulseCtrl ??=
-        AnimationController(
-          vsync: this,
-          duration: const Duration(milliseconds: 2400),
-        )..addStatusListener((status) {
-          if (status == AnimationStatus.completed) {
-            _completedCycles++;
-            if (_completedCycles < widget.pulseCycles && mounted) {
-              _pulseCtrl?.forward(from: 0.0);
+        AnimationController(vsync: this, duration: widget.pulseDuration)
+          ..addStatusListener((status) {
+            if (status == AnimationStatus.completed) {
+              _completedCycles++;
+              if (_completedCycles < widget.pulseCycles && mounted) {
+                _pulseCtrl?.forward(from: 0.0);
+              }
             }
-          }
-        });
+          });
     if (!_pulseCtrl!.isAnimating && _completedCycles < widget.pulseCycles) {
       _pulseCtrl!.forward(from: 0.0);
     }

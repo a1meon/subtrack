@@ -96,10 +96,7 @@ Future<Object?> _openDesktopModal(
                       borderRadius: radius,
                       border: Border.all(color: c.borderDefault),
                     ),
-                    child: Material(
-                      color: Colors.transparent,
-                      child: editor,
-                    ),
+                    child: Material(color: Colors.transparent, child: editor),
                   ),
                 ),
               ),
@@ -132,9 +129,7 @@ Future<Object?> _openDesktopModal(
           ? AppMotionV2.exit.transform(animation.value)
           : springCurve.transform(animation.value);
 
-      final scale = isReversing
-          ? 0.97 + 0.03 * motionT
-          : 0.96 + 0.04 * motionT;
+      final scale = isReversing ? 0.97 + 0.03 * motionT : 0.96 + 0.04 * motionT;
       final dy = isReversing ? 0.0 : (1.0 - motionT) * 20.0;
 
       return Stack(
@@ -299,8 +294,10 @@ class _SpringBottomDrawerState extends State<_SpringBottomDrawer>
       alignment: Alignment.bottomCenter,
       child: AnimatedBuilder(
         animation: _dragCtrl,
-        builder: (context, child) =>
-            Transform.translate(offset: Offset(0, _dragCtrl.value), child: child),
+        builder: (context, child) => Transform.translate(
+          offset: Offset(0, _dragCtrl.value),
+          child: child,
+        ),
         child: Material(
           color: c.bgCanvas,
           shape: RoundedRectangleBorder(

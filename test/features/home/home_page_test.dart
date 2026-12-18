@@ -35,42 +35,43 @@ class _FailingRepo implements SubscriptionRepository {
 }
 
 void main() {
-  testWidgets('phone: title, summary per currency without ShareBar, groups sorted by due', (
-    tester,
-  ) async {
-    await pumpApp(tester, brightness: Brightness.dark);
-    expect(find.byType(HomeCompact), findsOneWidget);
-    expect(find.byType(SpendSummaryCard), findsOneWidget);
-    expect(find.text('订阅'), findsWidgets);
-    expect(find.text('本月预计支出'), findsOneWidget);
-    // V2: zero ShareBar percentage legends inside summary card.
-    expect(
-      find.descendant(
-        of: find.byType(SpendSummaryCard),
-        matching: find.textContaining('%'),
-      ),
-      findsNothing,
-    );
-    // Sample data: 3 USD subscriptions → USD is primary; CNY on its own line.
-    expect(find.text('+ ¥33.25'), findsOneWidget);
-    expect(find.text('7 天内'), findsOneWidget);
-    expect(find.text('之后'), findsOneWidget);
-    final plus = tester.getTopLeft(find.textContaining('· 个人号').first).dy;
-    final pro = tester.getTopLeft(find.textContaining('· 个人').last).dy;
-    expect(
-      plus,
-      lessThan(pro),
-      reason: 'due in 2 days is listed before 5 days',
-    );
-    expect(find.text('明天'), findsNothing);
-    expect(
-      find.descendant(
-        of: find.byKey(const ValueKey('sub-2')),
-        matching: find.text('2 天后'),
-      ),
-      findsOneWidget,
-    );
-  });
+  testWidgets(
+    'phone: title, summary per currency without ShareBar, groups sorted by due',
+    (tester) async {
+      await pumpApp(tester, brightness: Brightness.dark);
+      expect(find.byType(HomeCompact), findsOneWidget);
+      expect(find.byType(SpendSummaryCard), findsOneWidget);
+      expect(find.text('订阅'), findsWidgets);
+      expect(find.text('本月预计支出'), findsOneWidget);
+      // V2: zero ShareBar percentage legends inside summary card.
+      expect(
+        find.descendant(
+          of: find.byType(SpendSummaryCard),
+          matching: find.textContaining('%'),
+        ),
+        findsNothing,
+      );
+      // Sample data: 3 USD subscriptions → USD is primary; CNY on its own line.
+      expect(find.text('+ ¥33.25'), findsOneWidget);
+      expect(find.text('7 天内'), findsOneWidget);
+      expect(find.text('之后'), findsOneWidget);
+      final plus = tester.getTopLeft(find.textContaining('· 个人号').first).dy;
+      final pro = tester.getTopLeft(find.textContaining('· 个人').last).dy;
+      expect(
+        plus,
+        lessThan(pro),
+        reason: 'due in 2 days is listed before 5 days',
+      );
+      expect(find.text('明天'), findsNothing);
+      expect(
+        find.descendant(
+          of: find.byKey(const ValueKey('sub-2')),
+          matching: find.text('2 天后'),
+        ),
+        findsOneWidget,
+      );
+    },
+  );
 
   testWidgets('rows expose a spoken label with level and actions', (
     tester,
@@ -86,70 +87,71 @@ void main() {
     handle.dispose();
   });
 
-  testWidgets('5-category rail filters list, updates summary card and shows VPN empty state', (
-    tester,
-  ) async {
-    final c = await pumpApp(tester);
-    final store = c.read(inMemoryStoreProvider);
-    // Add a video subscription (Netflix ¥68/mo) so we can verify dynamic summary switching.
-    store.platforms.add(
-      const Platform(
-        id: 'netflix',
-        name: 'Netflix',
-        monogram: 'N',
-        colorLight: '#E50914',
-        colorDark: '#E50914',
-        category: PlatformCategory.video,
-      ),
-    );
-    store.accounts.add(
-      Account(
-        id: 'acc-netflix',
-        platformId: 'netflix',
-        label: '家庭',
-        sessionKey: 'sess-netflix',
-        localUpdatedAt: testNow,
-      ),
-    );
-    store.subscriptions.add(
-      Subscription(
-        id: 'sub-video',
-        accountId: 'acc-netflix',
-        planName: '标准',
-        priceMinor: 6800,
-        currency: 'CNY',
-        cycle: BillingCycle.monthly,
-        anchorDate: LocalDate(2026, 12, 28),
-        nextDueDate: LocalDate(2026, 12, 28),
-        localUpdatedAt: testNow,
-      ),
-    );
-    store.notify();
-    await tester.pumpAndSettle();
+  testWidgets(
+    '5-category rail filters list, updates summary card and shows VPN empty state',
+    (tester) async {
+      final c = await pumpApp(tester);
+      final store = c.read(inMemoryStoreProvider);
+      // Add a video subscription (Netflix ¥68/mo) so we can verify dynamic summary switching.
+      store.platforms.add(
+        const Platform(
+          id: 'netflix',
+          name: 'Netflix',
+          monogram: 'N',
+          colorLight: '#E50914',
+          colorDark: '#E50914',
+          category: PlatformCategory.video,
+        ),
+      );
+      store.accounts.add(
+        Account(
+          id: 'acc-netflix',
+          platformId: 'netflix',
+          label: '家庭',
+          sessionKey: 'sess-netflix',
+          localUpdatedAt: testNow,
+        ),
+      );
+      store.subscriptions.add(
+        Subscription(
+          id: 'sub-video',
+          accountId: 'acc-netflix',
+          planName: '标准',
+          priceMinor: 6800,
+          currency: 'CNY',
+          cycle: BillingCycle.monthly,
+          anchorDate: LocalDate(2026, 12, 28),
+          nextDueDate: LocalDate(2026, 12, 28),
+          localUpdatedAt: testNow,
+        ),
+      );
+      store.notify();
+      await tester.pumpAndSettle();
 
-    // Switch to 视频: summary dynamically updates to Netflix only (¥ 68.00).
-    await tester.tap(find.text('视频'));
-    await tester.pumpAndSettle();
-    expect(find.text('本月预计支出 · 视频'), findsOneWidget);
-    expect(find.textContaining('68.00'), findsWidgets);
-    expect(find.textContaining('1 项有效'), findsOneWidget);
-    expect(find.textContaining('· 个人号'), findsNothing);
+      // Switch to 视频: summary dynamically updates to Netflix only (¥ 68.00).
+      await tester.tap(find.text('视频'));
+      await tester.pumpAndSettle();
+      expect(find.text('本月预计支出 · 视频'), findsOneWidget);
+      expect(find.textContaining('68.00'), findsWidgets);
+      expect(find.textContaining('1 项有效'), findsOneWidget);
+      expect(find.textContaining('· 个人号'), findsNothing);
 
-    // Switch to VPN 节点 (empty in W4 Step 1): shows minimal empty state + add button.
-    await tester.ensureVisible(find.text('VPN 节点'));
-    await tester.tap(find.text('VPN 节点'));
-    await tester.pumpAndSettle();
-    expect(find.text('本月预计支出 · VPN 节点'), findsOneWidget);
-    expect(find.text('当前分类暂无订阅'), findsOneWidget);
-    expect(find.text('添加订阅'), findsOneWidget);
-    expect(find.text('—'), findsOneWidget);
+      // Switch to VPN 节点 (empty in W4 Step 1): shows minimal empty state + add button.
+      await tester.ensureVisible(find.text('VPN 节点'));
+      await tester.tap(find.text('VPN 节点'));
+      await tester.pumpAndSettle();
+      expect(find.text('本月预计支出 · VPN 节点'), findsOneWidget);
+      expect(find.text('当前分类暂无订阅'), findsOneWidget);
+      expect(find.text('添加订阅'), findsOneWidget);
+      expect(find.text('—'), findsOneWidget);
 
-    // Switch back to 全部: restores all subscriptions.
-    await tester.tap(find.text('全部'));
-    await tester.pumpAndSettle();
-    expect(find.text('本月预计支出'), findsOneWidget);
-    expect(find.textContaining('· 个人号'), findsWidgets);
-  });
+      // Switch back to 全部: restores all subscriptions.
+      await tester.tap(find.text('全部'));
+      await tester.pumpAndSettle();
+      expect(find.text('本月预计支出'), findsOneWidget);
+      expect(find.textContaining('· 个人号'), findsWidgets);
+    },
+  );
 
   testWidgets('tapping the amount or 年度 switch toggles yearly', (tester) async {
     await pumpApp(tester);
@@ -170,50 +172,52 @@ void main() {
     expect(find.text('本月预计支出'), findsOneWidget);
   });
 
-  testWidgets('phone: tapping row expands single-row inline accordion; tapping another collapses first', (
-    tester,
-  ) async {
-    await pumpApp(tester);
-    expect(find.text('管理平台'), findsNothing);
+  testWidgets(
+    'phone: tapping row expands single-row inline accordion; tapping another collapses first',
+    (tester) async {
+      await pumpApp(tester);
+      expect(find.text('管理平台'), findsNothing);
 
-    // Tap first row (ChatGPT · 个人号) -> expands inline drawer.
-    await tester.tap(find.byKey(const ValueKey('sub-2')));
-    await tester.pumpAndSettle();
-    expect(find.text('续费一期'), findsOneWidget);
-    expect(find.text('编辑'), findsOneWidget);
-    expect(find.text('管理平台'), findsOneWidget);
+      // Tap first row (ChatGPT · 个人号) -> expands inline drawer.
+      await tester.tap(find.byKey(const ValueKey('sub-2')));
+      await tester.pumpAndSettle();
+      expect(find.text('续费一期'), findsOneWidget);
+      expect(find.text('编辑'), findsOneWidget);
+      expect(find.text('管理平台'), findsOneWidget);
 
-    // Tap second row (Claude · 个人) -> collapses first and keeps only 1 expanded.
-    await tester.tap(find.byKey(const ValueKey('sub-3')));
-    await tester.pumpAndSettle();
-    expect(find.text('管理平台'), findsOneWidget);
-  });
+      // Tap second row (Claude · 个人) -> collapses first and keeps only 1 expanded.
+      await tester.tap(find.byKey(const ValueKey('sub-3')));
+      await tester.pumpAndSettle();
+      expect(find.text('管理平台'), findsOneWidget);
+    },
+  );
 
-  testWidgets('phone: swipe left beyond threshold renews one period with undo toast', (
-    tester,
-  ) async {
-    final c = await pumpApp(tester);
-    final rowFinder = find.byKey(const ValueKey('sub-2'));
+  testWidgets(
+    'phone: swipe left beyond threshold renews one period with undo toast',
+    (tester) async {
+      final c = await pumpApp(tester);
+      final rowFinder = find.byKey(const ValueKey('sub-2'));
 
-    // Short swipe (< 70px) snaps back without renewing.
-    await tester.drag(rowFinder, const Offset(-40, 0));
-    await tester.pumpAndSettle();
-    var sub = c
-        .read(inMemoryStoreProvider)
-        .subscriptions
-        .firstWhere((s) => s.id == 'sub-2');
-    expect(sub.nextDueDate, LocalDate(2026, 12, 19));
+      // Short swipe (< 70px) snaps back without renewing.
+      await tester.drag(rowFinder, const Offset(-40, 0));
+      await tester.pumpAndSettle();
+      var sub = c
+          .read(inMemoryStoreProvider)
+          .subscriptions
+          .firstWhere((s) => s.id == 'sub-2');
+      expect(sub.nextDueDate, LocalDate(2026, 12, 19));
 
-    // Left swipe beyond threshold (> 70px) renews one period.
-    await tester.drag(rowFinder, const Offset(-110, 0));
-    await tester.pumpAndSettle();
-    sub = c
-        .read(inMemoryStoreProvider)
-        .subscriptions
-        .firstWhere((s) => s.id == 'sub-2');
-    expect(sub.nextDueDate, LocalDate(2027, 1, 19));
-    expect(find.text('撤销'), findsOneWidget);
-  });
+      // Left swipe beyond threshold (> 70px) renews one period.
+      await tester.drag(rowFinder, const Offset(-110, 0));
+      await tester.pumpAndSettle();
+      sub = c
+          .read(inMemoryStoreProvider)
+          .subscriptions
+          .firstWhere((s) => s.id == 'sub-2');
+      expect(sub.nextDueDate, LocalDate(2027, 1, 19));
+      expect(find.text('撤销'), findsOneWidget);
+    },
+  );
 
   testWidgets('empty state', (tester) async {
     await pumpApp(tester, seed: false);

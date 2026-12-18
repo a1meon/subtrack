@@ -380,8 +380,9 @@ class _ExpandedDrawer extends StatelessWidget {
       DataSource.email => '邮件解析',
       DataSource.manual => '手动记录',
     };
-    final dueDetail = monthly != null
-        ? '${formatFullDate(s.nextDueDate)} · 约 ${formatMoney(monthly, wholeUnits: true)}/月'
+    final monthlyMoney = monthly;
+    final dueDetail = monthlyMoney != null
+        ? '${formatFullDate(s.nextDueDate)} · 约 ${formatMoney(monthlyMoney, wholeUnits: true)}/月'
         : formatFullDate(s.nextDueDate);
 
     Widget kv(String label, String value) => Column(
@@ -424,7 +425,10 @@ class _ExpandedDrawer extends StatelessWidget {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Expanded(
-                      child: kv('分类', uiCategoryLabelOf(view.platform.category)),
+                      child: kv(
+                        '分类',
+                        uiCategoryLabelOf(view.platform.category),
+                      ),
                     ),
                     const SizedBox(width: 12),
                     Expanded(child: kv('来源', sourceLabel)),
@@ -434,9 +438,7 @@ class _ExpandedDrawer extends StatelessWidget {
                 Row(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Expanded(
-                      child: kv('续费方式', s.autoRenew ? '自动续费' : '手动续费'),
-                    ),
+                    Expanded(child: kv('续费方式', s.autoRenew ? '自动续费' : '手动续费')),
                     const SizedBox(width: 12),
                     Expanded(child: kv('到期详情', dueDetail)),
                   ],

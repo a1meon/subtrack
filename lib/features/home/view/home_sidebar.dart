@@ -74,7 +74,8 @@ class HomeSidebar extends ConsumerWidget {
                     label: '全部订阅',
                     count: views.length,
                     selected: isAllScope && category == UiCategoryFilter.all,
-                    onTap: () => goScope(const HomeScope.filter(HomeFilter.all)),
+                    onTap: () =>
+                        goScope(const HomeScope.filter(HomeFilter.all)),
                   ),
                   SidebarItem(
                     icon: Icons.schedule_rounded,
@@ -95,7 +96,7 @@ class HomeSidebar extends ConsumerWidget {
                     selected: scope is HomeScopePaused,
                     onTap: () => goScope(const HomeScope.paused()),
                   ),
-                  _SidebarGroupHeader(label: '分类'),
+                  const _SidebarGroupHeader(label: '分类'),
                   for (final cat in const [
                     UiCategoryFilter.ai,
                     UiCategoryFilter.video,
@@ -112,7 +113,7 @@ class HomeSidebar extends ConsumerWidget {
                         cat: cat,
                       ),
                     ),
-                  _SidebarGroupHeader(label: '平台'),
+                  const _SidebarGroupHeader(label: '平台'),
                   for (final r in rollups)
                     SidebarItem(
                       leading: PlatformAvatar(platform: r.platform, size: 20),
