@@ -17,9 +17,21 @@ class UrlGuardResult {
 ///
 /// Rejects non-HTTPS schemes, embedded userinfo, loopback/private/link-local/
 /// multicast/CGNAT literal IP addresses, and local hostnames (`localhost`,
-/// `*.local`, `*.internal`). Never echoes URL paths or query tokens in error
-/// strings.
+/// `*.local`, `*.internal`). Also rejects IPv4 in any notation other than plain
+/// dotted decimal (`127.1`, `0x7f.0x1`, `0177.0.0.1`, `2130706433`), because
+/// browsers and resolvers still open those as addresses. Never echoes URL paths
+/// or query tokens in error strings.
 abstract final class SsrfUrlGuard {
+  /// A host whose last label is a number is an IPv4 address to browsers and
+  /// `inet_aton`, never a domain (WHATWG URL "ends in a number").
+  static final _numericHost = RegExp(r'(?:^|\.)(?:[0-9]+|0x[0-9a-f]*)$');
+
+  /// Plain dotted decimal without leading zeros (which mean octal to some
+  /// parsers). Octet range is checked by [InternetAddress.tryParse].
+  static final _dottedDecimal = RegExp(
+    r'^(?:0|[1-9][0-9]{0,2})(?:\.(?:0|[1-9][0-9]{0,2})){3}$',
+  );
+
   /// Validates [rawUrl]. Set [allowInsecureLoopback] ONLY in offline unit
   /// tests talking to a local mock `HttpServer`.
   static UrlGuardResult validateUrl(
@@ -70,7 +82,8 @@ abstract final class SsrfUrlGuard {
   }
 
   /// Returns `true` when [host] is a loopback, private, link-local, multicast,
-  /// CGNAT, or local-network hostname/IP literal.
+  /// CGNAT, or local-network hostname/IP literal, or an IPv4 address in
+  /// non-standard notation.
   static bool isForbiddenHost(String rawHost) {
     final host = _normalizeHost(rawHost);
     if (host.isEmpty) return true;
@@ -83,6 +96,12 @@ abstract final class SsrfUrlGuard {
       return true;
     }
 
+    if (_numericHost.hasMatch(host) && !host.contains(':')) {
+      if (!_dottedDecimal.hasMatch(host)) return true;
+      final ip = InternetAddress.tryParse(host);
+      return ip == null || _isForbiddenIp(ip);
+    }
+
     final ip = InternetAddress.tryParse(host);
     if (ip != null) {
       return _isForbiddenIp(ip);
@@ -90,8 +109,7 @@ abstract final class SsrfUrlGuard {
 
     // Require at least two DNS labels (rejects single-label intranet hosts).
     final labels = host.split('.');
-    if (labels.length < 2) return true;
-    return false;
+    return labels.length < 2 || labels.contains('');
   }
 
   /// Returns a log-safe representation containing only scheme and host
@@ -128,20 +146,14 @@ abstract final class SsrfUrlGuard {
 
     // IPv6
     if (ip.isLoopback || ip.isLinkLocal || ip.isMulticast) return true;
-    // Unspecified `::`
-    if (bytes.every((b) => b == 0)) return true;
+    // `::/64` is never public: unspecified `::`, loopback `::1`,
+    // IPv4-compatible `::a.b.c.d` and IPv4-mapped `::ffff:a.b.c.d`. The
+    // embedded address does not matter, a real server is reached without it.
+    if (bytes.take(8).every((b) => b == 0)) return true;
     // Unique local addresses `fc00::/7` (fc00..fdff)
     if ((bytes[0] & 0xFE) == 0xFC) return true;
     // Link-local `fe80::/10`
     if (bytes[0] == 0xFE && (bytes[1] & 0xC0) == 0x80) return true;
-    // IPv4-mapped IPv6 `::ffff:a.b.c.d`
-    final isV4Mapped =
-        bytes.sublist(0, 10).every((b) => b == 0) &&
-        bytes[10] == 0xFF &&
-        bytes[11] == 0xFF;
-    if (isV4Mapped) {
-      return _isForbiddenIpv4Bytes(bytes[12], bytes[13], bytes[14], bytes[15]);
-    }
     return false;
   }
 

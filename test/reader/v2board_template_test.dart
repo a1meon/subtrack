@@ -71,6 +71,21 @@ void main() {
           'https://10.0.0.2',
           'https://panel.example.com:8443',
           'https://user:pass@panel.example.com',
+          // IP addresses in any notation, public ones included.
+          'https://8.8.8.8',
+          '8.8.8.8',
+          'https://127.1',
+          'https://0x7f.0x1',
+          'https://0177.0.0.1',
+          'https://2130706433',
+          'https://0x7f000001',
+          'https://127.0.0.1.',
+          'https://127%2e1',
+          'https://１２７.１',
+          'https://[::1]',
+          'https://[::127.0.0.1]',
+          'https://[::ffff:8.8.8.8]',
+          'https://[2606:4700::1111]',
         ]) {
           expect(
             () => V2BoardTemplate.normalizePanelHost(bad),

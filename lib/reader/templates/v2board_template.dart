@@ -12,10 +12,18 @@ import '../rule_engine/reader_rule.dart';
 abstract final class V2BoardTemplate {
   static const String templateId = 'tpl_v2board';
 
+  /// A real domain ends in a letter-led label; this rules out IPv4 in any
+  /// notation (`8.8.8.8`, `0x7f.0x1`) and IPv6, which browsers would still open.
+  static final _domain = RegExp(
+    r'^(?:[a-z0-9](?:[a-z0-9-]*[a-z0-9])?\.)+[a-z](?:[a-z0-9-]*[a-z0-9])$',
+  );
+
   /// Normalizes and strictly validates a user-configured V2Board panel domain
   /// or HTTPS URL, returning the exact lowercase hostname (e.g.
   /// `panel.example.com`). Throws [RuleFormatException] if invalid, non-HTTPS,
-  /// wildcarded, or pointing to a local/private address.
+  /// wildcarded, an IP address in any notation, or a local/private host. The
+  /// address may come from another device through sync, so the form's checks
+  /// cannot be relied on.
   static String normalizePanelHost(String rawPanelUrlOrHost) {
     final trimmed = rawPanelUrlOrHost.trim();
     if (trimmed.isEmpty) {
@@ -34,6 +42,9 @@ abstract final class V2BoardTemplate {
       throw RuleFormatException(
         'V2Board panel URL must use default HTTPS port 443',
       );
+    }
+    if (!_domain.hasMatch(host)) {
+      throw RuleFormatException('V2Board panel host must be a public domain');
     }
     return host;
   }

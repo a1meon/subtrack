@@ -88,6 +88,78 @@ void main() {
         );
       },
     );
+
+    test('rejects IPv4 written in non-standard notation', () {
+      for (final host in const [
+        '127.1',
+        '127.0.1',
+        '10.1',
+        '8.8',
+        '0x7f.0x1',
+        '0x7f.0.0.1',
+        '0X7F.0.0.0X1',
+        '127.0.0.0x1',
+        '0177.0.0.1',
+        '127.0.0.01',
+        '010.8.8.8',
+        '2130706433',
+        '134744072',
+        '0x7f000001',
+        '017700000001',
+        '127.1.',
+        '127.0.0.1.',
+        '127.0.0.1..',
+        '127%2e1',
+        '256.1.1.1',
+        '1.2.3.4.5',
+      ]) {
+        expect(
+          SsrfUrlGuard.validateUrl('https://$host/sub').isValid,
+          isFalse,
+          reason: host,
+        );
+      }
+    });
+
+    test('rejects IPv4-compatible and IPv4-mapped IPv6', () {
+      for (final host in const [
+        '::',
+        '::127.0.0.1',
+        '::7f00:1',
+        '::8.8.8.8',
+        '::ffff:127.0.0.1',
+        '::ffff:7f00:1',
+        '::ffff:8.8.8.8',
+        '0:0:0:0:0:ffff:0808:0808',
+        '::ffff:0:127.0.0.1',
+      ]) {
+        expect(
+          SsrfUrlGuard.validateUrl('https://[$host]/sub').isValid,
+          isFalse,
+          reason: host,
+        );
+      }
+    });
+
+    test('still allows public IPs and domains that merely contain digits', () {
+      for (final host in const [
+        '8.8.8.8',
+        '203.0.113.10',
+        '[2606:4700:4700::1111]',
+        '[2001:4860:4860::8.8.8.8]',
+        '1.example.com',
+        '0x7f.example.com',
+        '127.0.0.1.example.com',
+        'sub.163.com',
+        'sub.example.com.',
+      ]) {
+        expect(
+          SsrfUrlGuard.validateUrl('https://$host/sub').isValid,
+          isTrue,
+          reason: host,
+        );
+      }
+    });
   });
 
   group('SubscriptionUserinfo parser', () {
