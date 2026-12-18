@@ -231,4 +231,69 @@ void main() {
     expect(attempts, 2);
     lifecycle.dispose();
   });
+
+  testWidgets(
+    'checkAppUpdate runs non-blocking on launch & resume without re-entrancy',
+    (tester) async {
+      var appChecks = 0;
+      var gate = Completer<void>();
+      lifecycle = BackendLifecycle(
+        rollOverdue: () async => calls.add('roll'),
+        purgeDeleted: () async => calls.add('purge'),
+        startReminders: () async => calls.add('startReminders'),
+        rescheduleAll: () async => calls.add('reschedule'),
+        checkAppUpdate: () {
+          appChecks++;
+          return gate.future;
+        },
+      );
+
+      await lifecycle.start();
+      expect(calls, ['roll', 'purge', 'startReminders']);
+      expect(appChecks, 1);
+
+      lifecycle.onResumed();
+      await tester.pump();
+      await tester.pump();
+      expect(appChecks, 1);
+
+      gate.complete();
+      await tester.pump();
+      gate = Completer<void>();
+      lifecycle.onResumed();
+      await tester.pump();
+      await tester.pump();
+      expect(appChecks, 2);
+
+      gate.complete();
+      await tester.pump();
+      lifecycle.dispose();
+    },
+  );
+
+  testWidgets('offline error in checkAppUpdate does not crash lifecycle', (
+    tester,
+  ) async {
+    var attempts = 0;
+    lifecycle = BackendLifecycle(
+      rollOverdue: () async {},
+      purgeDeleted: () async {},
+      startReminders: () async {},
+      rescheduleAll: () async {},
+      checkAppUpdate: () async {
+        attempts++;
+        throw StateError('offline token=secret456');
+      },
+    );
+
+    await lifecycle.start();
+    await tester.pump();
+    expect(attempts, 1);
+
+    lifecycle.onResumed();
+    await tester.pump();
+    await tester.pump();
+    expect(attempts, 2);
+    lifecycle.dispose();
+  });
 }

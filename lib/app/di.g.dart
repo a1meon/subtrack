@@ -595,6 +595,54 @@ final class RuleVerifierProvider
 
 String _$ruleVerifierHash() => r'257a02ca60ba108f8a4450b8d1320e5acb0ff619';
 
+@ProviderFor(multiSourceReleaseClient)
+final multiSourceReleaseClientProvider = MultiSourceReleaseClientProvider._();
+
+final class MultiSourceReleaseClientProvider
+    extends
+        $FunctionalProvider<
+          MultiSourceReleaseClient,
+          MultiSourceReleaseClient,
+          MultiSourceReleaseClient
+        >
+    with $Provider<MultiSourceReleaseClient> {
+  MultiSourceReleaseClientProvider._()
+    : super(
+        from: null,
+        argument: null,
+        retry: null,
+        name: r'multiSourceReleaseClientProvider',
+        isAutoDispose: false,
+        dependencies: null,
+        $allTransitiveDependencies: null,
+      );
+
+  @override
+  String debugGetCreateSourceHash() => _$multiSourceReleaseClientHash();
+
+  @$internal
+  @override
+  $ProviderElement<MultiSourceReleaseClient> $createElement(
+    $ProviderPointer pointer,
+  ) => $ProviderElement(pointer);
+
+  @override
+  MultiSourceReleaseClient create(Ref ref) {
+    return multiSourceReleaseClient(ref);
+  }
+
+  /// {@macro riverpod.override_with_value}
+  Override overrideWithValue(MultiSourceReleaseClient value) {
+    return $ProviderOverride(
+      origin: this,
+      providerOverride: $SyncValueProvider<MultiSourceReleaseClient>(value),
+    );
+  }
+}
+
+String _$multiSourceReleaseClientHash() =>
+    r'69c7e1f47999d1eceddb2c5400a2612686b463f3';
+
 @ProviderFor(ruleStore)
 final ruleStoreProvider = RuleStoreProvider._();
 
@@ -634,7 +682,107 @@ final class RuleStoreProvider
   }
 }
 
-String _$ruleStoreHash() => r'd16de77834ad3fbe6bfe9ebfbc7d2b2515c9c9f2';
+String _$ruleStoreHash() => r'10b62ad1b9fc446410abea78e65076d36a86c523';
+
+/// Three-source (`cnb.cool -> Gitee -> GitHub`) app and rule update service
+/// (docs/architecture.md §11.2, §13.2).
+
+@ProviderFor(multiSourceUpdater)
+final multiSourceUpdaterProvider = MultiSourceUpdaterProvider._();
+
+/// Three-source (`cnb.cool -> Gitee -> GitHub`) app and rule update service
+/// (docs/architecture.md §11.2, §13.2).
+
+final class MultiSourceUpdaterProvider
+    extends
+        $FunctionalProvider<
+          MultiSourceUpdater,
+          MultiSourceUpdater,
+          MultiSourceUpdater
+        >
+    with $Provider<MultiSourceUpdater> {
+  /// Three-source (`cnb.cool -> Gitee -> GitHub`) app and rule update service
+  /// (docs/architecture.md §11.2, §13.2).
+  MultiSourceUpdaterProvider._()
+    : super(
+        from: null,
+        argument: null,
+        retry: null,
+        name: r'multiSourceUpdaterProvider',
+        isAutoDispose: false,
+        dependencies: null,
+        $allTransitiveDependencies: null,
+      );
+
+  @override
+  String debugGetCreateSourceHash() => _$multiSourceUpdaterHash();
+
+  @$internal
+  @override
+  $ProviderElement<MultiSourceUpdater> $createElement(
+    $ProviderPointer pointer,
+  ) => $ProviderElement(pointer);
+
+  @override
+  MultiSourceUpdater create(Ref ref) {
+    return multiSourceUpdater(ref);
+  }
+
+  /// {@macro riverpod.override_with_value}
+  Override overrideWithValue(MultiSourceUpdater value) {
+    return $ProviderOverride(
+      origin: this,
+      providerOverride: $SyncValueProvider<MultiSourceUpdater>(value),
+    );
+  }
+}
+
+String _$multiSourceUpdaterHash() =>
+    r'e76ecb12c114b881ac16e984d83e99e8d07c1c16';
+
+/// Stream of [AppUpdateState] transitions for Settings › About and update UI.
+
+@ProviderFor(appUpdateState)
+final appUpdateStateProvider = AppUpdateStateProvider._();
+
+/// Stream of [AppUpdateState] transitions for Settings › About and update UI.
+
+final class AppUpdateStateProvider
+    extends
+        $FunctionalProvider<
+          AsyncValue<AppUpdateState>,
+          AppUpdateState,
+          Stream<AppUpdateState>
+        >
+    with $FutureModifier<AppUpdateState>, $StreamProvider<AppUpdateState> {
+  /// Stream of [AppUpdateState] transitions for Settings › About and update UI.
+  AppUpdateStateProvider._()
+    : super(
+        from: null,
+        argument: null,
+        retry: null,
+        name: r'appUpdateStateProvider',
+        isAutoDispose: false,
+        dependencies: null,
+        $allTransitiveDependencies: null,
+      );
+
+  @override
+  String debugGetCreateSourceHash() => _$appUpdateStateHash();
+
+  @$internal
+  @override
+  $StreamProviderElement<AppUpdateState> $createElement(
+    $ProviderPointer pointer,
+  ) => $StreamProviderElement(pointer);
+
+  @override
+  Stream<AppUpdateState> create(Ref ref) {
+    return appUpdateState(ref);
+  }
+}
+
+String _$appUpdateStateHash() => r'9fe36a01a71f1357f0149ce320e75dd5de56291f';
 
 /// Active reader rule versions and last OTA update check timestamp for the
 /// Settings › About section.
@@ -685,7 +833,7 @@ String _$ruleStoreStatusHash() => r'71c12b067b2c3eadcb512317577fb1ec908921da';
 
 /// Manual rule update check action for Settings › About.
 ///
-/// Checks [useFakeDataProvider] before reading [ruleStoreProvider] so
+/// Checks [useFakeDataProvider] before reading [multiSourceUpdaterProvider] so
 /// fake-data mode and widget tests never open Drift ([AppDatabase]).
 
 @ProviderFor(checkRuleUpdates)
@@ -693,7 +841,7 @@ final checkRuleUpdatesProvider = CheckRuleUpdatesProvider._();
 
 /// Manual rule update check action for Settings › About.
 ///
-/// Checks [useFakeDataProvider] before reading [ruleStoreProvider] so
+/// Checks [useFakeDataProvider] before reading [multiSourceUpdaterProvider] so
 /// fake-data mode and widget tests never open Drift ([AppDatabase]).
 
 final class CheckRuleUpdatesProvider
@@ -706,7 +854,7 @@ final class CheckRuleUpdatesProvider
     with $Provider<CheckRuleUpdatesAction> {
   /// Manual rule update check action for Settings › About.
   ///
-  /// Checks [useFakeDataProvider] before reading [ruleStoreProvider] so
+  /// Checks [useFakeDataProvider] before reading [multiSourceUpdaterProvider] so
   /// fake-data mode and widget tests never open Drift ([AppDatabase]).
   CheckRuleUpdatesProvider._()
     : super(
@@ -742,7 +890,7 @@ final class CheckRuleUpdatesProvider
   }
 }
 
-String _$checkRuleUpdatesHash() => r'8e275ec2792263defc5c59bc0ce9d81ad325ba5e';
+String _$checkRuleUpdatesHash() => r'54346c2c204059e4e219df70f8f7a3c203a31916';
 
 @ProviderFor(readerService)
 final readerServiceProvider = ReaderServiceProvider._();
@@ -1214,4 +1362,4 @@ final class BackendLifecycleProvider
   }
 }
 
-String _$backendLifecycleHash() => r'123925c42312ad3bb140ce7668cb4f05c0b1ccb9';
+String _$backendLifecycleHash() => r'a3b9e2778edaaa419fd47a6b0ec7d0038420b716';

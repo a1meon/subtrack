@@ -29,6 +29,7 @@ class BackendLifecycle {
     Future<void> Function()? onSyncResume,
     Future<void> Function()? refreshSystemProxy,
     Future<void> Function()? checkRuleUpdates,
+    Future<void> Function()? checkAppUpdate,
     Stream<Object?>? systemTimeChanges,
     TimeChangeWatcher Function(void Function() onChange)? watcher,
     this._debounce = const Duration(milliseconds: 300),
@@ -37,6 +38,7 @@ class BackendLifecycle {
        _onSyncResume = onSyncResume ?? (() async {}),
        _refreshSystemProxy = refreshSystemProxy ?? (() async {}),
        _checkRuleUpdates = checkRuleUpdates ?? (() async {}),
+       _checkAppUpdate = checkAppUpdate ?? (() async {}),
        _systemTimeChanges = systemTimeChanges ?? const Stream.empty(),
        _makeWatcher =
            watcher ?? ((onChange) => TimeChangeWatcher(onChange: onChange));
@@ -50,6 +52,7 @@ class BackendLifecycle {
   final Future<void> Function() _onSyncResume;
   final Future<void> Function() _refreshSystemProxy;
   final Future<void> Function() _checkRuleUpdates;
+  final Future<void> Function() _checkAppUpdate;
   final Stream<Object?> _systemTimeChanges;
   final TimeChangeWatcher Function(void Function() onChange) _makeWatcher;
   final Duration _debounce;
@@ -58,6 +61,7 @@ class BackendLifecycle {
   TimeChangeWatcher? _watcher;
   ReminderRefreshTriggers? _triggers;
   bool _ruleCheckInFlight = false;
+  bool _appUpdateCheckInFlight = false;
   bool _disposed = false;
 
   Future<void> start() async {
@@ -82,10 +86,11 @@ class BackendLifecycle {
       await _startSync();
     });
     _triggerRuleUpdates();
+    _triggerAppUpdate();
   }
 
   /// Back in the foreground: refresh reminders (debounced), refresh the OS
-  /// proxy cache, trigger sync, and check for OTA rule updates.
+  /// proxy cache, trigger sync, and check for OTA rule and app updates.
   @visibleForTesting
   void onResumed() {
     if (_disposed) return;
@@ -98,6 +103,7 @@ class BackendLifecycle {
     if (_disposed) return;
     unawaited(_guard(_onSyncResume));
     _triggerRuleUpdates();
+    _triggerAppUpdate();
   }
 
   void _triggerRuleUpdates() {
@@ -110,6 +116,20 @@ class BackendLifecycle {
         appLogger.w('Rule update check failed: ${LogRedactor.redact('$e')}');
       } finally {
         _ruleCheckInFlight = false;
+      }
+    }());
+  }
+
+  void _triggerAppUpdate() {
+    if (_disposed || _appUpdateCheckInFlight) return;
+    _appUpdateCheckInFlight = true;
+    unawaited(() async {
+      try {
+        await _checkAppUpdate();
+      } on Object catch (e) {
+        appLogger.w('App update check failed: ${LogRedactor.redact('$e')}');
+      } finally {
+        _appUpdateCheckInFlight = false;
       }
     }());
   }

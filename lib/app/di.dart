@@ -18,6 +18,7 @@ import '../data/remote/local_only_sync_service.dart';
 import '../data/remote/supabase_client.dart';
 import '../data/remote/supabase_sync_gateway.dart';
 import '../data/repositories/account_repository.dart';
+import '../data/repositories/app_update_state.dart';
 import '../data/repositories/cost_summary_service.dart';
 import '../data/repositories/credential_vault.dart';
 import '../data/repositories/device_settings_store.dart';
@@ -27,18 +28,23 @@ import '../data/repositories/in_memory/in_memory_cost_summary_service.dart';
 import '../data/repositories/in_memory/in_memory_credential_vault.dart';
 import '../data/repositories/in_memory/in_memory_device_settings_store.dart';
 import '../data/repositories/in_memory/in_memory_direct_secret_vault.dart';
+import '../data/repositories/in_memory/in_memory_multi_source_updater.dart';
 import '../data/repositories/in_memory/in_memory_platform_repository.dart';
 import '../data/repositories/in_memory/in_memory_reader_service.dart';
 import '../data/repositories/in_memory/in_memory_reminder_service.dart';
 import '../data/repositories/in_memory/in_memory_store.dart';
 import '../data/repositories/in_memory/in_memory_subscription_repository.dart';
 import '../data/repositories/in_memory/in_memory_sync_service.dart';
+import '../data/repositories/multi_source_updater.dart';
 import '../data/repositories/platform_repository.dart';
 import '../data/repositories/reader_service.dart';
 import '../data/repositories/reminder_service.dart';
 import '../data/repositories/subscription_repository.dart';
 import '../data/repositories/sync_service.dart';
 import '../data/sync/sync_engine.dart';
+import '../data/updater/multi_source_release_client.dart';
+import '../data/updater/multi_source_rule_bundle_fetcher.dart';
+import '../data/updater/multi_source_updater_service.dart';
 import '../domain/services/clock.dart';
 import '../reader/rule_engine/step_executor.dart';
 import '../reader/rule_reader_service.dart';
@@ -166,8 +172,19 @@ SyncService syncService(Ref ref) {
 /// noSubscription, timeout), so every read-flow state can be shown.
 const _readDemo = String.fromEnvironment('READ_DEMO', defaultValue: 'ok');
 
+/// `--dart-define=UPDATE_DEMO=<FakeUpdateOutcome name>` picks what the fake
+/// updater returns (upToDate, available, forceUpdate, error) in fake-data mode.
+const _updateDemo = String.fromEnvironment(
+  'UPDATE_DEMO',
+  defaultValue: 'upToDate',
+);
+
 @Riverpod(keepAlive: true)
 RuleVerifier ruleVerifier(Ref ref) => RuleVerifier();
+
+@Riverpod(keepAlive: true)
+MultiSourceReleaseClient multiSourceReleaseClient(Ref ref) =>
+    MultiSourceReleaseClient();
 
 @Riverpod(keepAlive: true)
 RuleStore ruleStore(Ref ref) {
@@ -175,15 +192,55 @@ RuleStore ruleStore(Ref ref) {
     verifier: ref.watch(ruleVerifierProvider),
     bundleLoader: AssetRuleBundleLoader(rootBundle),
     cache: DeviceSettingsRuleCache(ref.watch(driftDeviceSettingsStoreProvider)),
+    bundleFetcher: AppEnv.hasAnyUpdateSource
+        ? MultiSourceRuleBundleFetcher(
+            ref.watch(multiSourceReleaseClientProvider),
+          )
+        : null,
     remoteFetcher: AppEnv.hasSupabase
         ? HttpRemoteRuleFetcher.supabaseBucket(AppEnv.supabaseUrl)
         : null,
     clock: ref.watch(clockProvider),
-    appVersion: '0.1.0',
+    appVersion: AppEnv.appVersion,
   );
   ref.onDispose(store.dispose);
   return store;
 }
+
+/// Three-source (`cnb.cool -> Gitee -> GitHub`) app and rule update service
+/// (docs/architecture.md §11.2, §13.2).
+@Riverpod(keepAlive: true)
+MultiSourceUpdater multiSourceUpdater(Ref ref) {
+  final clock = ref.watch(clockProvider);
+  if (ref.watch(useFakeDataProvider)) {
+    final fake = InMemoryMultiSourceUpdater(
+      clock: clock,
+      outcome:
+          FakeUpdateOutcome.values.asNameMap()[_updateDemo] ??
+          FakeUpdateOutcome.upToDate,
+      currentVersion: AppEnv.appVersion,
+    );
+    ref.onDispose(fake.dispose);
+    return fake;
+  }
+  final rules = ref.watch(ruleStoreProvider);
+  final service = MultiSourceUpdaterService(
+    releaseClient: ref.watch(multiSourceReleaseClientProvider),
+    manifestVerifier: RuleVerifier(publicKeyBase64: AppEnv.appUpdatePublicKey),
+    settingsStore: ref.watch(driftDeviceSettingsStoreProvider),
+    clock: clock,
+    checkRules: ({bool force = false}) => rules.checkForUpdates(force: force),
+    currentVersion: AppEnv.appVersion,
+    currentBuildNumber: AppEnv.appBuildNumber,
+  );
+  ref.onDispose(service.dispose);
+  return service;
+}
+
+/// Stream of [AppUpdateState] transitions for Settings › About and update UI.
+@Riverpod(keepAlive: true)
+Stream<AppUpdateState> appUpdateState(Ref ref) =>
+    ref.watch(multiSourceUpdaterProvider).watchState();
 
 /// Active reader rule versions and last OTA update check timestamp for the
 /// Settings › About section.
@@ -204,15 +261,15 @@ typedef CheckRuleUpdatesAction = Future<RuleRefreshReport> Function();
 
 /// Manual rule update check action for Settings › About.
 ///
-/// Checks [useFakeDataProvider] before reading [ruleStoreProvider] so
+/// Checks [useFakeDataProvider] before reading [multiSourceUpdaterProvider] so
 /// fake-data mode and widget tests never open Drift ([AppDatabase]).
 @riverpod
 CheckRuleUpdatesAction checkRuleUpdates(Ref ref) {
   if (ref.watch(useFakeDataProvider)) {
     return () async => const RuleRefreshReport(skippedReason: 'fake_data');
   }
-  final store = ref.watch(ruleStoreProvider);
-  return () => store.checkForUpdates(force: true);
+  final updater = ref.watch(multiSourceUpdaterProvider);
+  return () => updater.checkRuleUpdates(force: true);
 }
 
 @Riverpod(keepAlive: true)
@@ -321,7 +378,7 @@ BackendLifecycle? backendLifecycle(Ref ref) {
   final reminders = ref.watch(reminderSchedulerProvider);
   final timeZone = ref.watch(deviceTimeZoneProvider);
   final sync = ref.watch(syncEngineProvider);
-  final rules = ref.watch(ruleStoreProvider);
+  final updater = ref.watch(multiSourceUpdaterProvider);
   final lifecycle = BackendLifecycle(
     rollOverdue: () async {
       await subscriptions.rollOverdue();
@@ -336,7 +393,10 @@ BackendLifecycle? backendLifecycle(Ref ref) {
     onSyncResume: sync?.onResumed,
     refreshSystemProxy: SystemProxyHttpOverrides.refreshInstalled,
     checkRuleUpdates: () async {
-      await rules.checkForUpdates();
+      await updater.checkRuleUpdates();
+    },
+    checkAppUpdate: () async {
+      await updater.checkAppUpdate();
     },
     systemTimeChanges: const SystemTimeEvents().changes,
   );

@@ -28,6 +28,67 @@ abstract interface class RemoteRuleFetcher {
   Future<RuleHttpResponse> fetch(String relativePath, {String? etag});
 }
 
+/// Validation verdict returned by [RuleStore] to a [RemoteRuleBundleFetcher]
+/// before accepting a `rules-latest.json` payload from a mirror.
+class RuleBundleValidation {
+  const RuleBundleValidation.ok()
+    : isValid = true,
+      isVerificationFailure = false,
+      rejectionReason = null;
+
+  const RuleBundleValidation.rejected(
+    this.rejectionReason, {
+    this.isVerificationFailure = false,
+  }) : isValid = false;
+
+  final bool isValid;
+  final bool isVerificationFailure;
+  final String? rejectionReason;
+}
+
+/// Outcome of fetching a V2 `rules-latest.json` bundle across mirrors.
+sealed class RuleBundleFetchOutcome {
+  const RuleBundleFetchOutcome();
+}
+
+final class RuleBundleFetched extends RuleBundleFetchOutcome {
+  const RuleBundleFetched({
+    required this.body,
+    required this.sourceName,
+    this.etag,
+  });
+
+  final String body;
+  final String sourceName;
+  final String? etag;
+}
+
+final class RuleBundleNotModified extends RuleBundleFetchOutcome {
+  const RuleBundleNotModified({required this.sourceName, this.etag});
+
+  final String sourceName;
+  final String? etag;
+}
+
+final class RuleBundleFetchFailed extends RuleBundleFetchOutcome {
+  const RuleBundleFetchFailed({
+    required this.allFailedVerification,
+    required this.detail,
+  });
+
+  final bool allFailedVerification;
+  final String detail;
+}
+
+/// Fetches a signed V2 `rules-latest.json` bundle (CNB -> Gitee -> GitHub
+/// release attachment, docs/architecture.md §11.2).
+abstract interface class RemoteRuleBundleFetcher {
+  Future<RuleBundleFetchOutcome> fetchVerifiedBundle({
+    required RuleBundleValidation Function(String rawBody) validateOuterBundle,
+    Map<String, String> etagsBySource = const {},
+  });
+}
+
 /// Default [RemoteRuleFetcher] talking to `${baseUrl}/<relativePath>` via
 /// `dart:io` [HttpClient].
 class HttpRemoteRuleFetcher implements RemoteRuleFetcher {
@@ -207,6 +268,7 @@ class RuleStore {
     required this.clock,
     RuleCacheStore? cache,
     this.remoteFetcher,
+    this.bundleFetcher,
     this.appVersion = '1.0.0',
     this.checkInterval = const Duration(hours: 24),
     this.verifyBundled = false,
@@ -235,6 +297,7 @@ class RuleStore {
   final Clock clock;
   final RuleCacheStore _cache;
   final RemoteRuleFetcher? remoteFetcher;
+  final RemoteRuleBundleFetcher? bundleFetcher;
   final String appVersion;
   final Duration checkInterval;
   final List<String> _knownPlatformIds;
@@ -373,7 +436,7 @@ class RuleStore {
       if (list == null) return null;
       return [
         for (final item in list)
-          PlatformCatalogEntry.fromJson(item as Map<String, Object?>),
+          _parseCatalogEntry(item as Map<String, Object?>),
       ];
     } on Object catch (e) {
       appLogger.w(
@@ -401,8 +464,9 @@ class RuleStore {
   }
 
   Future<RuleRefreshReport> _runCheckForUpdates({required bool force}) async {
+    final v2Fetcher = bundleFetcher;
     final fetcher = remoteFetcher;
-    if (fetcher == null) {
+    if (v2Fetcher == null && fetcher == null) {
       return const RuleRefreshReport(skippedReason: 'no_remote_fetcher');
     }
     if (!verifier.hasValidPublicKey) {
@@ -423,6 +487,21 @@ class RuleStore {
           );
         }
       }
+    }
+
+    if (v2Fetcher != null) {
+      final v2Report = await _runV2BundleCheck(
+        fetcher: v2Fetcher,
+        now: now,
+        allowLegacyFallback: fetcher != null,
+      );
+      if (v2Report != null) {
+        return v2Report;
+      }
+    }
+
+    if (fetcher == null) {
+      return const RuleRefreshReport(skippedReason: 'network_error');
     }
 
     final storedIndex = await _cache.read(_indexKey);
@@ -512,7 +591,7 @@ class RuleStore {
       final list = decoded['platforms'] as List<Object?>? ?? const [];
       return [
         for (final item in list)
-          PlatformCatalogEntry.fromJson(item as Map<String, Object?>),
+          _parseCatalogEntry(item as Map<String, Object?>),
       ];
     } on Object catch (e) {
       appLogger.w(
@@ -671,6 +750,222 @@ class RuleStore {
       return null;
     }
     return rule;
+  }
+
+  Future<RuleRefreshReport?> _runV2BundleCheck({
+    required RemoteRuleBundleFetcher fetcher,
+    required DateTime now,
+    required bool allowLegacyFallback,
+  }) async {
+    final storedIndex = await _cache.read(_indexKey);
+    final cachedCatalogVersion = storedIndex?['catalogVersion'] is int
+        ? storedIndex!['catalogVersion']! as int
+        : 0;
+    final storedEtags = <String, String>{};
+    final rawEtags = storedIndex?['etagsBySource'];
+    if (rawEtags is Map<Object?, Object?>) {
+      for (final entry in rawEtags.entries) {
+        if (entry.key is String && entry.value is String) {
+          storedEtags[entry.key! as String] = entry.value! as String;
+        }
+      }
+    }
+
+    final outcome = await fetcher.fetchVerifiedBundle(
+      etagsBySource: storedEtags,
+      validateOuterBundle: (rawBody) {
+        final sigCheck = verifier.verifyJsonString(
+          rawBody,
+          label: 'rules-latest.json',
+        );
+        if (!sigCheck.isValid) {
+          return RuleBundleValidation.rejected(
+            sigCheck.detail ?? 'Outer rules-latest.json signature invalid',
+            isVerificationFailure: true,
+          );
+        }
+        final Object? decoded;
+        try {
+          decoded = jsonDecode(rawBody);
+        } on Object {
+          return const RuleBundleValidation.rejected(
+            'rules-latest.json is not valid JSON',
+          );
+        }
+        if (decoded is! Map<String, Object?>) {
+          return const RuleBundleValidation.rejected(
+            'rules-latest.json root must be a JSON object',
+          );
+        }
+        final schema = decoded['schema'];
+        if (schema is! int || schema != 2) {
+          return RuleBundleValidation.rejected(
+            'Unsupported rules-latest.json schema: $schema',
+          );
+        }
+        final catalogVersion = decoded['catalogVersion'];
+        if (catalogVersion is! int || catalogVersion < 1) {
+          return const RuleBundleValidation.rejected(
+            'rules-latest.json missing positive integer catalogVersion',
+          );
+        }
+        if (catalogVersion < cachedCatalogVersion) {
+          return RuleBundleValidation.rejected(
+            'rules-latest.json catalogVersion rollback: '
+            'got v$catalogVersion < cached v$cachedCatalogVersion',
+            isVerificationFailure: true,
+          );
+        }
+        final platforms = decoded['platforms'];
+        if (platforms is! List<Object?>) {
+          return const RuleBundleValidation.rejected(
+            'rules-latest.json missing platforms array',
+          );
+        }
+        final rules = decoded['rules'];
+        if (rules is! Map<String, Object?>) {
+          return const RuleBundleValidation.rejected(
+            'rules-latest.json missing rules map',
+          );
+        }
+        try {
+          for (final item in platforms) {
+            _parseCatalogEntry(item as Map<String, Object?>);
+          }
+        } on Object catch (e) {
+          return RuleBundleValidation.rejected(
+            'rules-latest.json platforms schema invalid: '
+            '${LogRedactor.redact('$e')}',
+          );
+        }
+        return const RuleBundleValidation.ok();
+      },
+    );
+
+    switch (outcome) {
+      case RuleBundleNotModified():
+        await _saveLastChecked(now);
+        return const RuleRefreshReport(notModified: true);
+
+      case RuleBundleFetchFailed(:final allFailedVerification, :final detail):
+        appLogger.w(
+          'Three-source rules-latest.json fetch failed: '
+          '${LogRedactor.redact(detail)}',
+        );
+        if (allFailedVerification) {
+          return const RuleRefreshReport(indexRejected: true);
+        }
+        if (allowLegacyFallback) {
+          return null;
+        }
+        return const RuleRefreshReport(skippedReason: 'network_error');
+
+      case RuleBundleFetched(:final body, :final sourceName, :final etag):
+        final decoded = jsonDecode(body) as Map<String, Object?>;
+        final catalogVersion = decoded['catalogVersion']! as int;
+        final rawPlatforms = decoded['platforms']! as List<Object?>;
+        final rawRules = decoded['rules']! as Map<String, Object?>;
+
+        final advertisedVersions = <String, int>{};
+        for (final item in rawPlatforms) {
+          final entry = _parseCatalogEntry(item as Map<String, Object?>);
+          if (entry.ruleVersion != null) {
+            advertisedVersions[entry.platformId] = entry.ruleVersion!;
+          }
+        }
+
+        final updated = <String>[];
+        final rejected = <String>[];
+
+        for (final entry in rawRules.entries) {
+          final platformId = entry.key;
+          final rawRuleObj = entry.value;
+          if (rawRuleObj is! Map<String, Object?>) {
+            rejected.add(platformId);
+            continue;
+          }
+          final encodedRule = jsonEncode(rawRuleObj);
+          final parsed = loadVerifiedRule(
+            encodedRule,
+            expectedPlatformId: platformId,
+          );
+          if (parsed == null) {
+            rejected.add(platformId);
+            continue;
+          }
+
+          final current = await getRule(platformId);
+          final advertised = advertisedVersions[platformId];
+          final minAllowed = current == null
+              ? (advertised ?? 1)
+              : (advertised != null && advertised > current.version
+                    ? advertised
+                    : current.version);
+
+          if (parsed.version < minAllowed) {
+            appLogger.w(
+              'Rule [$platformId] downgrade rejected in rules-latest.json: '
+              'got v${parsed.version}, expected >= v$minAllowed',
+            );
+            rejected.add(platformId);
+            continue;
+          }
+
+          if (current != null && parsed.version == current.version) {
+            continue;
+          }
+
+          await _cache.write(_ruleKey(platformId), <String, Object?>{
+            'raw': encodedRule,
+          });
+          _memory[platformId] = parsed;
+          _emitStatus();
+          updated.add(platformId);
+        }
+
+        final nextEtags = <String, String>{...storedEtags};
+        if (rejected.isEmpty && etag != null && etag.isNotEmpty) {
+          nextEtags[sourceName] = etag;
+        }
+
+        await _cache.write(_indexKey, <String, Object?>{
+          'raw': body,
+          'catalogVersion': catalogVersion,
+          if (nextEtags.isNotEmpty) 'etagsBySource': nextEtags,
+        });
+        if (rejected.isEmpty) {
+          await _saveLastChecked(now);
+        }
+
+        return RuleRefreshReport(
+          updatedPlatforms: List.unmodifiable(updated),
+          rejectedPlatforms: List.unmodifiable(rejected),
+        );
+    }
+  }
+
+  static PlatformCatalogEntry _parseCatalogEntry(Map<String, Object?> item) {
+    try {
+      return PlatformCatalogEntry.fromJson(item);
+    } on Object {
+      final rawCategory = item['category'];
+      if (rawCategory is String) {
+        final mapped = switch (rawCategory) {
+          'ai_tools' => 'ai',
+          'vpn' => 'other',
+          'ai' => 'ai_tools',
+          'storage' => 'other',
+          _ => rawCategory,
+        };
+        if (mapped != rawCategory) {
+          return PlatformCatalogEntry.fromJson(<String, Object?>{
+            ...item,
+            'category': mapped,
+          });
+        }
+      }
+      rethrow;
+    }
   }
 
   static ReaderRule? _pickNewer(ReaderRule? remote, ReaderRule? bundled) {
