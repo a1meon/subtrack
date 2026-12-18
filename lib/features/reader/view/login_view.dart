@@ -13,6 +13,7 @@ import '../../../domain/entities/platform.dart';
 import '../../../reader/login_autofill_bridge.dart';
 import '../../../shared/widgets/app_button.dart';
 import '../../../shared/widgets/tactile_scale.dart';
+import '../../../shared/widgets/toast.dart';
 import '../login_web_view.dart';
 
 /// Sign-in hosts of third-party providers; inside an embedded web view
@@ -86,6 +87,9 @@ class _LoginViewState extends ConsumerState<LoginView> {
   bool _savedConfirmed = false;
   bool _dismissedAutofillBar = false;
 
+  /// The save bar is on screen and the user has not chosen yet.
+  bool get _awaitingDraftDecision => _pendingDraft != null && !_savedConfirmed;
+
   @override
   void initState() {
     super.initState();
@@ -140,6 +144,7 @@ class _LoginViewState extends ConsumerState<LoginView> {
           _savingDraft = false;
           _dismissedAutofillBar = false;
         });
+        _scheduleContinue();
       case CredentialSavedEvent(:final credential):
         setState(() {
           _savingDraft = false;
@@ -154,7 +159,17 @@ class _LoginViewState extends ConsumerState<LoginView> {
             _savedConfirmed = false;
           });
         });
+        _scheduleContinue();
     }
+  }
+
+  /// Starts reading [LoginView.detectDelay] after login was detected, but
+  /// never while the save bar waits for an answer: leaving the page discards
+  /// the draft, so continuing on its own would take the choice away.
+  void _scheduleContinue() {
+    _timer?.cancel();
+    if (!_loggedIn || _awaitingDraftDecision) return;
+    _timer = Timer(widget.detectDelay, widget.onLoggedIn);
   }
 
   void _onUrl(Uri url) {
@@ -163,8 +178,32 @@ class _LoginViewState extends ConsumerState<LoginView> {
     setState(() => _url = url);
     if (widget.spec.isLoggedIn(url)) {
       setState(() => _loggedIn = true);
-      _timer = Timer(widget.detectDelay, widget.onLoggedIn);
+      _scheduleContinue();
     }
+  }
+
+  /// Stages a submitted login for the save bar, unless it is exactly the
+  /// saved login that was just filled in (nothing new to save).
+  Future<void> _onCredentialSubmitted(
+    String origin,
+    String username,
+    String password,
+  ) async {
+    final filled = _autoFilled;
+    final canonical = normalizeCanonicalOrigin(origin);
+    if (filled != null &&
+        canonical != null &&
+        filled.username == username.trim()) {
+      try {
+        final saved = await ref
+            .read(credentialVaultProvider)
+            .readById(filled.id, expectedOrigin: canonical);
+        if (saved?.password == password) return;
+      } on Object {
+        // Keychain unreadable: ask as usual.
+      }
+    }
+    await _bridge.handleCredentialSubmitted(origin, username, password);
   }
 
   Future<void> _saveDraft() async {
@@ -177,6 +216,8 @@ class _LoginViewState extends ConsumerState<LoginView> {
         _savingDraft = false;
         _pendingDraft = null;
       });
+      showToast(context, '没有保存：本机钥匙串暂时不可用');
+      _scheduleContinue();
     }
   }
 
@@ -186,6 +227,7 @@ class _LoginViewState extends ConsumerState<LoginView> {
       _pendingDraft = null;
       _savedConfirmed = false;
     });
+    _scheduleContinue();
   }
 
   Future<void> _fillCredential(SavedCredentialMeta cred) async {
@@ -204,6 +246,8 @@ class _LoginViewState extends ConsumerState<LoginView> {
 
     final barColor = offSite ? c.warningBg : c.bgSurface;
     final label = t.text.body;
+    // While the save bar waits after login,「完成」continues without saving.
+    final canFinish = !_loggedIn || _awaitingDraftDecision;
 
     final showDraftBar = _pendingDraft != null || _savedConfirmed;
     final showAutofillBar =
@@ -254,12 +298,12 @@ class _LoginViewState extends ConsumerState<LoginView> {
                 ),
               ),
               TextButton(
-                onPressed: _loggedIn ? null : widget.onLoggedIn,
+                onPressed: canFinish ? widget.onLoggedIn : null,
                 child: Text(
                   '完成',
                   style: label.copyWith(
                     fontWeight: FontWeight.w600,
-                    color: _loggedIn ? c.textTertiary : c.accent,
+                    color: canFinish ? c.accent : c.textTertiary,
                   ),
                 ),
               ),
@@ -271,7 +315,7 @@ class _LoginViewState extends ConsumerState<LoginView> {
             color: c.okBg,
             fg: c.okFg,
             icon: Icons.check_circle_rounded,
-            text: '已登录，正在读取…',
+            text: _awaitingDraftDecision ? '已登录，选择是否保存密码后继续读取' : '已登录，正在读取…',
           )
         else if (thirdParty)
           _Strip(
@@ -311,9 +355,8 @@ class _LoginViewState extends ConsumerState<LoginView> {
                   onLoginFormDetected: (origin, hasPwd) => unawaited(
                     _bridge.handleLoginFormDetected(origin, hasPwd),
                   ),
-                  onCredentialSubmitted: (origin, user, pwd) => unawaited(
-                    _bridge.handleCredentialSubmitted(origin, user, pwd),
-                  ),
+                  onCredentialSubmitted: (origin, user, pwd) =>
+                      unawaited(_onCredentialSubmitted(origin, user, pwd)),
                 ),
               ),
               if (_blockedProviderHost != null)

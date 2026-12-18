@@ -27,6 +27,60 @@ class _FakeWebViewClient extends SessionWebViewClient {
   }
 }
 
+/// Pumps a [LoginView] and hands its web view callbacks to [onReady].
+Future<void> _pumpLogin(
+  WidgetTester tester, {
+  required InMemoryCredentialVault vault,
+  required Platform platform,
+  required LoginSpec spec,
+  required VoidCallback onLoggedIn,
+  required void Function(
+    ValueChanged<Uri> url,
+    void Function(String, String, String) submit,
+    ValueChanged<int> created,
+    void Function(String, bool) form,
+  )
+  onReady,
+  LoginAutofillBridge? bridge,
+}) async {
+  late ValueChanged<Uri> url;
+  late void Function(String, String, String) submit;
+  late ValueChanged<int> created;
+  late void Function(String, bool) form;
+  await pumpWidgetInApp(
+    tester,
+    overrides: [credentialVaultProvider.overrideWithValue(vault)],
+    loginWebViewBuilder:
+        (
+          context,
+          s,
+          onUrl, {
+          onViewCreated,
+          onBlockedThirdPartyAuth,
+          onLoginFormDetected,
+          onCredentialSubmitted,
+        }) {
+          url = onUrl;
+          submit = onCredentialSubmitted!;
+          created = onViewCreated!;
+          form = onLoginFormDetected!;
+          return const SizedBox();
+        },
+    child: Scaffold(
+      body: LoginView(
+        platform: platform,
+        spec: spec,
+        autofillBridge: bridge,
+        onCancel: () {},
+        onLoggedIn: onLoggedIn,
+        onRelogin: () {},
+        onManual: () {},
+      ),
+    ),
+  );
+  onReady(url, submit, created, form);
+}
+
 void main() {
   const platform = Platform(
     id: 'chatgpt',
@@ -284,5 +338,146 @@ void main() {
         expect(find.text('已自动填入 personal@example.com'), findsOneWidget);
       },
     );
+
+    testWidgets(
+      'detected login waits for the save bar; 暂不 continues without saving',
+      (tester) async {
+        final vault = InMemoryCredentialVault(clock: FixedClock(testNow));
+        var continued = 0;
+        late void Function(String, String, String) emitSubmit;
+        late ValueChanged<Uri> emitUrl;
+        await _pumpLogin(
+          tester,
+          vault: vault,
+          platform: platform,
+          spec: spec,
+          onLoggedIn: () => continued++,
+          onReady: (url, submit, _, _) {
+            emitUrl = url;
+            emitSubmit = submit;
+          },
+        );
+
+        emitSubmit('https://chatgpt.com', 'a@example.com', 'Secret#1');
+        emitUrl(Uri.parse('https://chatgpt.com/?logged_in=1'));
+        await tester.pumpAndSettle();
+        await tester.pump(const Duration(seconds: 30));
+
+        // Still on the page with the question open, nothing written.
+        expect(continued, 0);
+        expect(find.byKey(const ValueKey('credential_save_bar')), findsOne);
+        expect(find.textContaining('选择是否保存密码'), findsOneWidget);
+        expect(await vault.listAll(), isEmpty);
+
+        await tester.tap(find.text('暂不'));
+        await tester.pump(const Duration(seconds: 1));
+        expect(continued, 1);
+        expect(await vault.listAll(), isEmpty);
+        await tester.pumpAndSettle();
+      },
+    );
+
+    testWidgets('a draft captured just after login detection also waits; '
+        '保存 stores it, then continues once', (tester) async {
+      final vault = InMemoryCredentialVault(clock: FixedClock(testNow));
+      var continued = 0;
+      late void Function(String, String, String) emitSubmit;
+      late ValueChanged<Uri> emitUrl;
+      await _pumpLogin(
+        tester,
+        vault: vault,
+        platform: platform,
+        spec: spec,
+        onLoggedIn: () => continued++,
+        onReady: (url, submit, _, _) {
+          emitUrl = url;
+          emitSubmit = submit;
+        },
+      );
+
+      emitUrl(Uri.parse('https://chatgpt.com/?logged_in=1'));
+      await tester.pump(const Duration(milliseconds: 300));
+      emitSubmit('https://chatgpt.com', 'a@example.com', 'Secret#1');
+      await tester.pumpAndSettle();
+      await tester.pump(const Duration(seconds: 5));
+      expect(continued, 0);
+
+      await tester.tap(find.text('保存'));
+      await tester.pump();
+      await tester.pump(const Duration(seconds: 2));
+      expect(await vault.listAll(), hasLength(1));
+      expect(continued, 1);
+      await tester.pumpAndSettle();
+    });
+
+    testWidgets('resubmitting the filled login does not ask again; a changed '
+        'password does', (tester) async {
+      final vault = InMemoryCredentialVault(clock: FixedClock(testNow));
+      await vault.saveOrUpdate(
+        origin: 'https://chatgpt.com',
+        username: 'a@example.com',
+        password: 'Secret#1',
+      );
+      final bridge = LoginAutofillBridge(
+        vault: vault,
+        client: _FakeWebViewClient(),
+        autoSaveOnSubmit: false,
+      );
+      addTearDown(bridge.dispose);
+      late void Function(String, String, String) emitSubmit;
+      await _pumpLogin(
+        tester,
+        vault: vault,
+        platform: platform,
+        spec: spec,
+        bridge: bridge,
+        onLoggedIn: () {},
+        onReady: (_, submit, created, form) {
+          emitSubmit = submit;
+          created(1);
+          form('https://chatgpt.com', true);
+        },
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('已自动填入 a@example.com'), findsOneWidget);
+
+      emitSubmit('https://chatgpt.com', 'a@example.com', 'Secret#1');
+      await tester.pumpAndSettle();
+      expect(find.byKey(const ValueKey('credential_save_bar')), findsNothing);
+
+      emitSubmit('https://chatgpt.com', 'a@example.com', 'Changed#2');
+      await tester.pumpAndSettle();
+      expect(find.byKey(const ValueKey('credential_save_bar')), findsOneWidget);
+    });
+
+    testWidgets('a failed Keychain save says so and continues', (tester) async {
+      final vault = InMemoryCredentialVault(
+        clock: FixedClock(testNow),
+        available: false,
+      );
+      var continued = 0;
+      late void Function(String, String, String) emitSubmit;
+      late ValueChanged<Uri> emitUrl;
+      await _pumpLogin(
+        tester,
+        vault: vault,
+        platform: platform,
+        spec: spec,
+        onLoggedIn: () => continued++,
+        onReady: (url, submit, _, _) {
+          emitUrl = url;
+          emitSubmit = submit;
+        },
+      );
+      emitSubmit('https://chatgpt.com', 'a@example.com', 'Secret#1');
+      emitUrl(Uri.parse('https://chatgpt.com/?logged_in=1'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('保存'));
+      await tester.pump();
+      await tester.pump(const Duration(seconds: 1));
+      expect(find.textContaining('没有保存'), findsOneWidget);
+      expect(continued, 1);
+      await tester.pumpAndSettle();
+    });
   });
 }
