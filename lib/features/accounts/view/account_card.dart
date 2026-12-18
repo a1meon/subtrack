@@ -8,9 +8,11 @@ import '../../../app/theme/app_tokens.dart';
 import '../../../domain/entities/account.dart';
 import '../../../domain/entities/field_conflict.dart';
 import '../../../domain/entities/platform.dart';
+import '../../../domain/entities/read_channel.dart';
 import '../../../domain/entities/read_status.dart';
 import '../../../domain/entities/subscription_view.dart';
 import '../../../shared/format.dart';
+import '../../../shared/quota_format.dart';
 import '../../../shared/widgets/app_button.dart';
 import '../../../shared/widgets/app_card.dart';
 import '../../../shared/widgets/connection_chip.dart';
@@ -21,6 +23,7 @@ import '../account_reading.dart';
 import 'account_menu.dart';
 import 'account_subscription_line.dart';
 import 'conflict_row.dart';
+import 'direct_secret_sheet.dart';
 
 /// Account card on the platform detail page (docs/design/02 §5): label,
 /// connection chip, ⋯ menu, its subscriptions, privacy footer, actions.
@@ -107,7 +110,12 @@ class _AccountCardState extends ConsumerState<AccountCard> {
     final today = ref.watch(clockProvider).today();
     final state = connectionStateFor(a.readStatus, reading: _reading);
     final first = widget.subscriptions.firstOrNull;
-    final supports = widget.platform.supportsWebReader;
+    final supportsWeb = widget.platform.supportsWebReader;
+    final directChannel = directSecretChannelFor(widget.platform);
+    final supportsDirect = directChannel != null;
+    final directConfigLabel = directChannel == ReadChannel.subUrl
+        ? '配置订阅链接'
+        : '配置 API Key';
     final highlighted =
         widget.highlighted && (!widget.flashHighlight || _flash);
 
@@ -119,9 +127,17 @@ class _AccountCardState extends ConsumerState<AccountCard> {
         onPressed: null,
       ),
       AccountConnection.connected => AppButton(
-        label: '立即读取',
+        label: supportsDirect ? '刷新余量' : '立即读取',
         variant: AppButtonVariant.tinted,
         onPressed: () => _run(readAccount),
+      ),
+      AccountConnection.needsLogin when supportsDirect => AppButton.primary(
+        label: directConfigLabel,
+        onPressed: () => openDirectSecretDialog(
+          context,
+          platform: widget.platform,
+          account: a,
+        ),
       ),
       AccountConnection.needsLogin => AppButton.primary(
         label: '重新登录',
@@ -132,7 +148,16 @@ class _AccountCardState extends ConsumerState<AccountCard> {
         variant: AppButtonVariant.destructive,
         onPressed: () => _run(readAccount),
       ),
-      AccountConnection.manual when supports => AppButton(
+      AccountConnection.manual when supportsDirect => AppButton(
+        label: directConfigLabel,
+        variant: AppButtonVariant.tinted,
+        onPressed: () => openDirectSecretDialog(
+          context,
+          platform: widget.platform,
+          account: a,
+        ),
+      ),
+      AccountConnection.manual when supportsWeb => AppButton(
         label: '连接账号',
         variant: AppButtonVariant.tinted,
         onPressed: () => _run(connectAccount),
@@ -250,10 +275,11 @@ class _AccountCardState extends ConsumerState<AccountCard> {
                         subscriptionId: first.subscription.id,
                       ),
                     ),
-                    AppButton(
-                      label: '续费一期',
-                      onPressed: () => renewOnePeriod(context, ref, first),
-                    ),
+                    if (!first.subscription.noExpiry)
+                      AppButton(
+                        label: '续费一期',
+                        onPressed: () => renewOnePeriod(context, ref, first),
+                      ),
                   ],
                 ],
               ),

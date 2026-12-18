@@ -1,3 +1,5 @@
+import '../../domain/entities/plan_preset.dart';
+import '../../domain/entities/quota_unit.dart';
 import '../../domain/entities/subscription.dart';
 import '../../domain/entities/subscription_draft.dart';
 import '../../domain/entities/subscription_status.dart';
@@ -7,6 +9,7 @@ import '../../domain/value_objects/billing_cycle.dart';
 import '../../domain/value_objects/cycle_unit.dart';
 import '../../domain/value_objects/local_date.dart';
 import '../../shared/format.dart';
+import '../../shared/quota_format.dart';
 
 // Pure state of the add/edit form (docs/design/04 §3): no Flutter, so the
 // due-date preview, validation and draft building are unit-tested.
@@ -18,13 +21,22 @@ enum CyclePreset { week, month, quarter, year, custom }
 enum DateMode { start, due }
 
 /// Form fields that can carry a validation error.
-enum FormFieldId { accountLabel, price, customCount, draft }
+enum FormFieldId {
+  accountLabel,
+  price,
+  customCount,
+  bundledWith,
+  quotaUsed,
+  quotaTotal,
+  draft,
+}
 
 /// Mutable form state; the editor widget owns one and calls setState.
 class SubscriptionFormModel {
   SubscriptionFormModel({required LocalDate today, this.currency = 'USD'})
     : startDate = today,
-      dueDate = today.addDays(30);
+      dueDate = today.addDays(30),
+      quotaCurrency = currency;
 
   /// Prefills from an existing subscription (edit mode).
   factory SubscriptionFormModel.fromSubscription(
@@ -32,37 +44,35 @@ class SubscriptionFormModel {
     required LocalDate today,
   }) {
     final price = s.price;
-    final m =
-        SubscriptionFormModel(today: today, currency: price?.currency ?? 'USD')
-          ..original = s
-          ..accountId = s.accountId
-          ..planName = s.planName
-          ..priceText = price == null
-              ? ''
-              : minorToInput(price.priceMinor, price.currency)
-          ..startDate = s.anchorDate
-          ..dueDate = s.nextDueDate
-          ..dateMode = DateMode.due
-          ..autoRenew = s.autoRenew
-          ..paused = s.status == SubscriptionStatus.paused
-          ..useGlobalReminders = s.reminderOffsets == null
-          ..offsets = {...?s.reminderOffsets}
-          ..note = s.note ?? '';
-    final c = s.cycle;
-    if (c.count == 1 && c.unit == CycleUnit.week) {
-      m.preset = CyclePreset.week;
-    } else if (c.count == 1 && c.unit == CycleUnit.month) {
-      m.preset = CyclePreset.month;
-    } else if (c.count == 3 && c.unit == CycleUnit.month) {
-      m.preset = CyclePreset.quarter;
-    } else if (c.count == 1 && c.unit == CycleUnit.year) {
-      m.preset = CyclePreset.year;
-    } else {
-      m
-        ..preset = CyclePreset.custom
-        ..customCount = c.count
-        ..customUnit = c.unit;
-    }
+    final baseCurrency = price?.currency ?? 'USD';
+    final quotaCur = s.quotaCurrency ?? baseCurrency;
+    final m = SubscriptionFormModel(today: today, currency: baseCurrency)
+      ..original = s
+      ..accountId = s.accountId
+      ..planName = s.planName
+      ..priceText = price == null
+          ? ''
+          : minorToInput(price.priceMinor, price.currency)
+      ..startDate = s.anchorDate
+      ..dueDate = s.nextDueDate
+      ..dateMode = DateMode.due
+      ..autoRenew = s.autoRenew
+      ..noExpiry = s.noExpiry
+      ..isBundled = s.isBundled
+      ..bundledWith = s.bundledWith ?? ''
+      ..quotaUnit = s.quotaUnit
+      ..quotaCurrency = quotaCur
+      ..quotaUsedText = _formatQuotaForInput(s.quotaUsed, s.quotaUnit, quotaCur)
+      ..quotaTotalText = _formatQuotaForInput(
+        s.quotaTotal,
+        s.quotaUnit,
+        quotaCur,
+      )
+      ..paused = s.status == SubscriptionStatus.paused
+      ..useGlobalReminders = s.reminderOffsets == null
+      ..offsets = {...?s.reminderOffsets}
+      ..note = s.note ?? '';
+    m._applyCycle(s.cycle);
     return m;
   }
 
@@ -88,6 +98,20 @@ class SubscriptionFormModel {
   LocalDate startDate;
   LocalDate dueDate;
   bool autoRenew = true;
+
+  /// V2: no fixed expiration date (e.g. one-time traffic pack or prepaid API).
+  bool noExpiry = false;
+
+  /// V2: bundled / 0-cost included benefit (e.g. via 88VIP).
+  bool isBundled = false;
+  String bundledWith = '';
+
+  /// V2: optional manual quota / traffic / balance tracking.
+  QuotaUnit? quotaUnit;
+  String quotaUsedText = '';
+  String quotaTotalText = '';
+  String quotaCurrency;
+
   bool paused = false;
   bool useGlobalReminders = true;
 
@@ -108,11 +132,55 @@ class SubscriptionFormModel {
     ),
   };
 
+  void _applyCycle(BillingCycle c) {
+    if (c.count == 1 && c.unit == CycleUnit.week) {
+      preset = CyclePreset.week;
+    } else if (c.count == 1 && c.unit == CycleUnit.month) {
+      preset = CyclePreset.month;
+    } else if (c.count == 3 && c.unit == CycleUnit.month) {
+      preset = CyclePreset.quarter;
+    } else if (c.count == 1 && c.unit == CycleUnit.year) {
+      preset = CyclePreset.year;
+    } else {
+      preset = CyclePreset.custom;
+      customCount = c.count;
+      customUnit = c.unit;
+    }
+  }
+
+  /// Applies an L3 [PlanPreset] chip in one tap.
+  void applyPlanPreset(PlanPreset p) {
+    planName = p.planName;
+    final minor = p.priceMinor;
+    final cur = p.currency;
+    if (minor != null && cur != null) {
+      currency = cur;
+      priceText = minorToInput(minor, cur);
+      if (minor == 0) {
+        isBundled = true;
+      }
+    }
+    _applyCycle(p.cycle);
+  }
+
   int? get priceMinor => parseAmountToMinor(priceText, currency);
+
+  /// Price minor sent to [SubscriptionDraft]; defaults to `0` when [isBundled]
+  /// or [noExpiry] and the user left the price blank.
+  int? get effectivePriceMinor {
+    if (priceText.trim().isEmpty && (isBundled || noExpiry)) return 0;
+    return priceMinor;
+  }
+
+  int? get parsedQuotaUsed =>
+      _parseQuotaInput(quotaUsedText, quotaUnit, quotaCurrency);
+
+  int? get parsedQuotaTotal =>
+      _parseQuotaInput(quotaTotalText, quotaUnit, quotaCurrency);
 
   /// Required fields filled in: enables「保存」.
   bool get canSave =>
-      priceText.trim().isNotEmpty &&
+      (priceText.trim().isNotEmpty || isBundled || noExpiry) &&
       (accountId != null || newAccount) &&
       (!newAccount || newAccountLabel.trim().isNotEmpty);
 
@@ -177,7 +245,9 @@ class SubscriptionFormModel {
       }
     }
     if (priceText.trim().isEmpty) {
-      errors[FormFieldId.price] = '请填写价格';
+      if (!isBundled && !noExpiry) {
+        errors[FormFieldId.price] = '请填写价格';
+      }
     } else if (priceMinor == null) {
       errors[FormFieldId.price] = currencyDecimals(currency) == 0
           ? '请输入整数金额'
@@ -186,6 +256,22 @@ class SubscriptionFormModel {
     if (preset == CyclePreset.custom &&
         (customCount < 1 || customCount > 120)) {
       errors[FormFieldId.customCount] = '周期需在 1–120 之间';
+    }
+    if (isBundled && bundledWith.trim().runes.length > 100) {
+      errors[FormFieldId.bundledWith] = '归属权益包最多 100 个字';
+    }
+    final unit = quotaUnit;
+    if (unit != null) {
+      if (unit != QuotaUnit.balanceMinor &&
+          quotaUsedText.trim().isNotEmpty &&
+          parsedQuotaUsed == null) {
+        errors[FormFieldId.quotaUsed] = '请输入有效的非负数值';
+      }
+      if (quotaTotalText.trim().isNotEmpty && parsedQuotaTotal == null) {
+        errors[FormFieldId.quotaTotal] = unit == QuotaUnit.balanceMinor
+            ? '请输入有效余额'
+            : '请输入有效的非负数值';
+      }
     }
     return errors;
   }
@@ -199,17 +285,31 @@ class SubscriptionFormModel {
   }) {
     final next = preview(today).next;
     final o = original;
-    final price = priceMinor!;
+    final price = effectivePriceMinor!;
     final reminder = useGlobalReminders
         ? null
         : (offsets.toList()..sort((a, b) => b - a));
+    final effectiveAutoRenew = noExpiry ? false : autoRenew;
+    final used = quotaUnit == QuotaUnit.balanceMinor ? null : parsedQuotaUsed;
+    final total = parsedQuotaTotal;
+    final effectiveQuotaUnit =
+        (quotaUnit != null && (used != null || total != null))
+        ? quotaUnit
+        : null;
+    final effectiveQuotaCurrency = effectiveQuotaUnit == QuotaUnit.balanceMinor
+        ? quotaCurrency
+        : null;
+    final effectiveBundledWith = isBundled && bundledWith.trim().isNotEmpty
+        ? bundledWith.trim()
+        : null;
+
     final edited = <String>{
       if (o == null || o.planName != planName.trim()) 'planName',
       if (o == null || o.priceMinor != price) 'priceMinor',
       if (o == null || o.currency != currency) 'currency',
       if (o == null || o.cycle != cycle) 'cycle',
       if (o == null || o.nextDueDate != next) 'nextDueDate',
-      if (o == null || o.autoRenew != autoRenew) 'autoRenew',
+      if (o == null || o.autoRenew != effectiveAutoRenew) 'autoRenew',
     };
     return SubscriptionDraft(
       id: o?.id,
@@ -220,7 +320,14 @@ class SubscriptionFormModel {
       cycle: cycle,
       anchorDate: anchor,
       nextDueDate: next,
-      autoRenew: autoRenew,
+      autoRenew: effectiveAutoRenew,
+      noExpiry: noExpiry,
+      isBundled: isBundled,
+      bundledWith: effectiveBundledWith,
+      quotaUnit: effectiveQuotaUnit,
+      quotaUsed: effectiveQuotaUnit == null ? null : used,
+      quotaTotal: effectiveQuotaUnit == null ? null : total,
+      quotaCurrency: effectiveQuotaCurrency,
       status: paused
           ? SubscriptionStatus.paused
           : (o != null && o.status != SubscriptionStatus.paused
@@ -230,6 +337,41 @@ class SubscriptionFormModel {
       note: note.trim().isEmpty ? null : note.trim(),
       editedFields: edited,
     );
+  }
+}
+
+String _formatQuotaForInput(int? raw, QuotaUnit? unit, String currency) {
+  if (raw == null || unit == null) return '';
+  switch (unit) {
+    case QuotaUnit.bytes:
+      final gb = raw / bytesPerGb;
+      final fixed = gb.toStringAsFixed(2);
+      return fixed
+          .replaceFirst(RegExp(r'0+$'), '')
+          .replaceFirst(RegExp(r'\.$'), '');
+    case QuotaUnit.balanceMinor:
+      return minorToInput(raw, currency);
+    case QuotaUnit.credits:
+      return '$raw';
+  }
+}
+
+int? _parseQuotaInput(String text, QuotaUnit? unit, String currency) {
+  final trimmed = text.trim();
+  if (trimmed.isEmpty || unit == null) return null;
+  switch (unit) {
+    case QuotaUnit.bytes:
+      final cleaned = trimmed.replaceAll(',', '');
+      final gb = double.tryParse(cleaned);
+      if (gb == null || gb.isNaN || gb.isInfinite || gb < 0) return null;
+      return (gb * bytesPerGb).round();
+    case QuotaUnit.balanceMinor:
+      return parseAmountToMinor(trimmed, currency);
+    case QuotaUnit.credits:
+      final cleaned = trimmed.replaceAll(',', '');
+      final v = int.tryParse(cleaned);
+      if (v == null || v < 0) return null;
+      return v;
   }
 }
 

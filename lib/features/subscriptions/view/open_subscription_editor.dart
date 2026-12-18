@@ -5,6 +5,8 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../../app/theme/app_motion.dart';
 import '../../../app/theme/app_tokens.dart';
+import '../../../domain/entities/platform.dart';
+import '../../accounts/view/direct_secret_sheet.dart';
 import '../../reader/open_read_flow.dart';
 import 'subscription_editor.dart';
 
@@ -12,6 +14,12 @@ import 'subscription_editor.dart';
 class ReadFlowRequest {
   const ReadFlowRequest(this.platformId);
   final String platformId;
+}
+
+/// Popped by the form when the user picks「配置订阅链接 / API Key 并自动读取」.
+class DirectSecretRequest {
+  const DirectSecretRequest(this.platform);
+  final Platform platform;
 }
 
 /// Opens the add/edit subscription panel:
@@ -48,9 +56,11 @@ Future<void> openSubscriptionEditor(
           reduced: reduced,
         );
 
-  // 「登录并自动读取」 in step 2 closed the form: continue with the read flow.
+  // 「登录并自动读取」 or 「配置直连凭据」 in step 2 closed the form: continue.
   if (result is ReadFlowRequest && context.mounted) {
     await openReadFlow(context, platformId: result.platformId);
+  } else if (result is DirectSecretRequest && context.mounted) {
+    await openDirectSecretDialog(context, platform: result.platform);
   }
 }
 

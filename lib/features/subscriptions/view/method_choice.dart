@@ -2,35 +2,51 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../../app/theme/app_tokens.dart';
 import '../../../domain/entities/platform.dart';
+import '../../../domain/entities/read_channel.dart';
+import '../../../shared/quota_format.dart';
 import '../../../shared/widgets/app_card.dart';
 import '../../../shared/widgets/platform_avatar.dart';
 
 /// How the user wants to add an account.
 enum AddMethod {
-  /// 「登录并自动读取」: the read flow (F5).
+  /// 「登录并自动读取」: the WebView read flow (F5).
   read,
+
+  /// 「配置订阅链接 / API Key 并自动读取」: L1 direct secret read (V2).
+  directSecret,
 
   /// 「手动填写」: the form.
   manual,
 }
 
-/// Step 2 of adding (docs/design/04 §3): "登录并自动读取" or "手动填写".
-/// Email import is phase two.
+/// Step 2 of adding (docs/design/04 §3 + V2): automatic read (WebView or
+/// L1 direct secret) or manual entry.
 class MethodChoice extends StatelessWidget {
   const MethodChoice({
     super.key,
     required this.platform,
     required this.onRead,
     required this.onManual,
+    this.onDirectSecret,
   });
 
   final Platform platform;
   final VoidCallback onRead;
   final VoidCallback onManual;
+  final VoidCallback? onDirectSecret;
 
   @override
   Widget build(BuildContext context) {
     final t = context.tokens;
+    final directChannel = directSecretChannelFor(platform);
+    final hasDirect = directChannel != null && onDirectSecret != null;
+    final directTitle = directChannel == ReadChannel.subUrl
+        ? '配置订阅链接并自动读取'
+        : '配置 API Key 并自动读取';
+    final directBody = directChannel == ReadChannel.subUrl
+        ? '自动拉取剩余流量与到期日。链接仅存本机钥匙串，绝不上云。'
+        : '自动查询当前 API 余额。Key 仅存本机钥匙串，绝不上云。';
+
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -42,14 +58,26 @@ class MethodChoice extends StatelessWidget {
           style: t.text.title2,
         ),
         SizedBox(height: t.space.s5),
-        _Option(
-          icon: Icons.lock_rounded,
-          title: '登录并自动读取',
-          tag: '推荐',
-          body: '登录后自动获取套餐、价格和到期日。登录信息仅存本机。',
-          onTap: onRead,
-        ),
-        SizedBox(height: t.space.s3),
+        if (hasDirect) ...[
+          _Option(
+            icon: Icons.vpn_key_outlined,
+            title: directTitle,
+            tag: '推荐',
+            body: directBody,
+            onTap: onDirectSecret,
+          ),
+          SizedBox(height: t.space.s3),
+        ],
+        if (platform.supportsWebReader || !hasDirect) ...[
+          _Option(
+            icon: Icons.lock_rounded,
+            title: '登录并自动读取',
+            tag: hasDirect ? null : '推荐',
+            body: '登录后自动获取套餐、价格和到期日。登录信息仅存本机。',
+            onTap: onRead,
+          ),
+          SizedBox(height: t.space.s3),
+        ],
         _Option(
           icon: Icons.edit_outlined,
           title: '手动填写',
@@ -169,6 +197,9 @@ Future<AddMethod?> showMethodChoiceSheet(
     child: MethodChoice(
       platform: platform,
       onRead: () => Navigator.of(ctx).pop(AddMethod.read),
+      onDirectSecret: supportsDirectSecret(platform)
+          ? () => Navigator.of(ctx).pop(AddMethod.directSecret)
+          : null,
       onManual: () => Navigator.of(ctx).pop(AddMethod.manual),
     ),
   );

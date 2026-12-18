@@ -3,11 +3,9 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../domain/entities/platform_category.dart';
 import '../../domain/entities/subscription_view.dart';
 
-/// View-layer 5-tab category filter for Home and PlatformPicker.
-///
-/// Isolates W4 Step 1 from `lib/domain/entities/platform_category.dart` while
-/// W2 adds `PlatformCategory.vpn` in parallel. Step 2 will bind [vpn] directly
-/// to `PlatformCategory.vpn` after rebasing W2.
+/// 5-tab category filter rail for Home and PlatformPicker, bound directly to
+/// the canonical V2 domain [PlatformCategory] enum (`aiTools`, `video`,
+/// `music`, `vpn`, plus `other` included under [all]).
 enum UiCategoryFilter {
   all('全部'),
   ai('AI 工具'),
@@ -22,11 +20,10 @@ enum UiCategoryFilter {
   /// Matches a domain [PlatformCategory].
   bool matchesPlatformCategory(PlatformCategory category) => switch (this) {
     UiCategoryFilter.all => true,
-    UiCategoryFilter.ai => category == PlatformCategory.ai,
+    UiCategoryFilter.ai => category == PlatformCategory.aiTools,
     UiCategoryFilter.video => category == PlatformCategory.video,
     UiCategoryFilter.music => category == PlatformCategory.music,
-    // Bound to empty set until W2 lands `PlatformCategory.vpn`.
-    UiCategoryFilter.vpn => false,
+    UiCategoryFilter.vpn => category == PlatformCategory.vpn,
   };
 
   /// Matches a home [SubscriptionView].
@@ -36,10 +33,10 @@ enum UiCategoryFilter {
 
 /// Human-readable Chinese label for a domain [PlatformCategory].
 String uiCategoryLabelOf(PlatformCategory category) => switch (category) {
-  PlatformCategory.ai => 'AI 工具',
+  PlatformCategory.aiTools => 'AI 工具',
   PlatformCategory.video => '视频',
   PlatformCategory.music => '音乐',
-  PlatformCategory.storage => '云存储',
+  PlatformCategory.vpn => 'VPN 节点',
   PlatformCategory.other => '其他',
 };
 

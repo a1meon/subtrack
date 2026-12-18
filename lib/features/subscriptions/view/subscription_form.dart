@@ -3,15 +3,21 @@ import 'package:material_ui/material_ui.dart';
 import '../../../app/theme/app_tokens.dart';
 import '../../../domain/entities/account.dart';
 import '../../../domain/entities/platform.dart';
+import '../../../domain/entities/quota_unit.dart';
+import '../../../shared/format.dart';
+import '../../../shared/widgets/app_segmented.dart';
 import '../../../shared/widgets/grouped_section.dart';
 import '../../../shared/widgets/platform_avatar.dart';
+import '../../../shared/widgets/spring_expander.dart';
 import '../subscription_form_model.dart';
 import 'field_row.dart';
 import 'form_date_section.dart';
 import 'form_plan_section.dart';
 import 'form_reminder_section.dart';
 
-/// Step 3 (docs/design/04 §3): 账号 / 套餐 / 日期 / 提醒 / 其他 groups.
+enum _QuotaChoice { none, bytes, balance, credits }
+
+/// Step 3 (docs/design/04 §3 + V2): 账号 / 套餐 / 日期 / 余量 / 提醒 / 其他.
 /// Edits [model] in place and calls [onChanged] after each change.
 class SubscriptionForm extends StatefulWidget {
   const SubscriptionForm({
@@ -40,11 +46,19 @@ class SubscriptionForm extends StatefulWidget {
 class _SubscriptionFormState extends State<SubscriptionForm> {
   late final _label = TextEditingController(text: widget.model.newAccountLabel);
   late final _note = TextEditingController(text: widget.model.note);
+  late final _quotaUsed = TextEditingController(
+    text: widget.model.quotaUsedText,
+  );
+  late final _quotaTotal = TextEditingController(
+    text: widget.model.quotaTotalText,
+  );
 
   @override
   void dispose() {
     _label.dispose();
     _note.dispose();
+    _quotaUsed.dispose();
+    _quotaTotal.dispose();
     super.dispose();
   }
 
@@ -52,6 +66,20 @@ class _SubscriptionFormState extends State<SubscriptionForm> {
     change(widget.model);
     widget.onChanged();
   }
+
+  _QuotaChoice _quotaChoiceOf(QuotaUnit? u) => switch (u) {
+    null => _QuotaChoice.none,
+    QuotaUnit.bytes => _QuotaChoice.bytes,
+    QuotaUnit.balanceMinor => _QuotaChoice.balance,
+    QuotaUnit.credits => _QuotaChoice.credits,
+  };
+
+  QuotaUnit? _unitOf(_QuotaChoice c) => switch (c) {
+    _QuotaChoice.none => null,
+    _QuotaChoice.bytes => QuotaUnit.bytes,
+    _QuotaChoice.balance => QuotaUnit.balanceMinor,
+    _QuotaChoice.credits => QuotaUnit.credits,
+  };
 
   @override
   Widget build(BuildContext context) {
@@ -104,6 +132,119 @@ class _SubscriptionFormState extends State<SubscriptionForm> {
           onChanged: widget.onChanged,
         ),
         FormDateSection(model: m, onChanged: widget.onChanged),
+        GroupedSection(
+          title: '余量与余额（选填）',
+          footer: m.quotaUnit == null
+              ? '适合 VPN 流量包、DeepSeek API 余额或算力点数追踪。'
+              : null,
+          children: [
+            Padding(
+              padding: EdgeInsets.symmetric(
+                horizontal: t.space.s4,
+                vertical: t.space.s2,
+              ),
+              child: AppSegmented<_QuotaChoice>(
+                semanticLabel: '余量类型',
+                dense: true,
+                segments: const [
+                  (_QuotaChoice.none, '不追踪'),
+                  (_QuotaChoice.bytes, '流量 GB'),
+                  (_QuotaChoice.balance, '余额'),
+                  (_QuotaChoice.credits, '点数'),
+                ],
+                selected: _quotaChoiceOf(m.quotaUnit),
+                onChanged: (choice) => _update((m) {
+                  m.quotaUnit = _unitOf(choice);
+                  if (choice == _QuotaChoice.none) {
+                    m.quotaUsedText = '';
+                    m.quotaTotalText = '';
+                    _quotaUsed.text = '';
+                    _quotaTotal.text = '';
+                  }
+                }),
+              ),
+            ),
+            SpringExpander(
+              expanded: m.quotaUnit != null,
+              child: Column(
+                children: [
+                  if (m.quotaUnit == QuotaUnit.bytes) ...[
+                    FieldRow(
+                      label: '已用流量 (GB)',
+                      controller: _quotaUsed,
+                      hint: '如 35.5',
+                      keyboardType: const TextInputType.numberWithOptions(
+                        decimal: true,
+                      ),
+                      error: widget.errors[FormFieldId.quotaUsed],
+                      onChanged: (v) => _update((m) => m.quotaUsedText = v),
+                    ),
+                    FieldRow(
+                      label: '总流量 (GB)',
+                      controller: _quotaTotal,
+                      hint: '如 200',
+                      keyboardType: const TextInputType.numberWithOptions(
+                        decimal: true,
+                      ),
+                      error: widget.errors[FormFieldId.quotaTotal],
+                      onChanged: (v) => _update((m) => m.quotaTotalText = v),
+                    ),
+                  ] else if (m.quotaUnit == QuotaUnit.balanceMinor)
+                    FieldRow(
+                      label: '当前余额',
+                      controller: _quotaTotal,
+                      hint: '如 42.50',
+                      keyboardType: const TextInputType.numberWithOptions(
+                        decimal: true,
+                      ),
+                      error: widget.errors[FormFieldId.quotaTotal],
+                      onChanged: (v) => _update((m) => m.quotaTotalText = v),
+                      prefix: PopupMenuButton<String>(
+                        tooltip: '余额币种',
+                        initialValue: m.quotaCurrency,
+                        onSelected: (cur) =>
+                            _update((m) => m.quotaCurrency = cur),
+                        itemBuilder: (_) => [
+                          for (final cur in supportedCurrencies)
+                            PopupMenuItem(
+                              value: cur,
+                              child: Text(
+                                '${currencySymbol(cur)}  $cur · ${currencyName(cur)}',
+                              ),
+                            ),
+                        ],
+                        child: Padding(
+                          padding: EdgeInsets.symmetric(vertical: t.space.s2),
+                          child: Text(
+                            '${currencySymbol(m.quotaCurrency)} ${m.quotaCurrency} ▾',
+                            style: t.text.body.copyWith(color: t.colors.accent),
+                          ),
+                        ),
+                      ),
+                    )
+                  else if (m.quotaUnit == QuotaUnit.credits) ...[
+                    FieldRow(
+                      label: '已用点数',
+                      controller: _quotaUsed,
+                      hint: '选填',
+                      keyboardType: TextInputType.number,
+                      error: widget.errors[FormFieldId.quotaUsed],
+                      onChanged: (v) => _update((m) => m.quotaUsedText = v),
+                    ),
+                    FieldRow(
+                      label: '总点数',
+                      controller: _quotaTotal,
+                      hint: '如 1000',
+                      keyboardType: TextInputType.number,
+                      error: widget.errors[FormFieldId.quotaTotal],
+                      onChanged: (v) => _update((m) => m.quotaTotalText = v),
+                    ),
+                  ],
+                ],
+              ),
+            ),
+          ],
+        ),
         FormReminderSection(model: m, onChanged: widget.onChanged),
         GroupedSection(
           title: '其他',

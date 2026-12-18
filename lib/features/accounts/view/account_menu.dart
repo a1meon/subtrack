@@ -5,15 +5,17 @@ import '../../../app/di.dart';
 import '../../../app/theme/app_tokens.dart';
 import '../../../domain/entities/account.dart';
 import '../../../domain/entities/platform.dart';
+import '../../../domain/entities/read_channel.dart';
+import '../../../shared/quota_format.dart';
 import '../../../shared/widgets/confirm_dialog.dart';
 import '../../../shared/widgets/toast.dart';
 import '../accounts_controller.dart';
+import 'direct_secret_sheet.dart';
 
-enum _AccountAction { rename, clearLogin, delete }
+enum _AccountAction { rename, configureSecret, clearLogin, delete }
 
-/// "⋯" on an account card (docs/design/02 §5): edit label, clear local
-/// web login (readable platforms only), or delete account (also deletes its
-/// subscriptions and the local login, red, confirmed).
+/// "⋯" on an account card (docs/design/02 §5 + V2): edit label, configure
+/// direct secret, clear local login / direct credential, or delete account.
 class AccountMenuButton extends ConsumerWidget {
   const AccountMenuButton({
     super.key,
@@ -29,11 +31,17 @@ class AccountMenuButton extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final t = context.tokens;
+    final directChannel = directSecretChannelFor(platform);
     return PopupMenuButton<_AccountAction>(
       tooltip: '更多操作',
       icon: Icon(Icons.more_horiz_rounded, color: t.colors.textSecondary),
       onSelected: (a) => switch (a) {
         _AccountAction.rename => _rename(context, ref),
+        _AccountAction.configureSecret => openDirectSecretDialog(
+          context,
+          platform: platform,
+          account: account,
+        ),
         _AccountAction.clearLogin => _clearLogin(context, ref),
         _AccountAction.delete => _delete(context, ref),
       },
@@ -42,10 +50,17 @@ class AccountMenuButton extends ConsumerWidget {
           value: _AccountAction.rename,
           child: Text('编辑账号备注'),
         ),
-        if (platform.supportsWebReader)
-          const PopupMenuItem(
+        if (directChannel != null)
+          PopupMenuItem(
+            value: _AccountAction.configureSecret,
+            child: Text(
+              directChannel == ReadChannel.subUrl ? '配置订阅链接' : '配置 API Key',
+            ),
+          ),
+        if (platform.supportsWebReader || directChannel != null)
+          PopupMenuItem(
             value: _AccountAction.clearLogin,
-            child: Text('清除本机登录'),
+            child: Text(directChannel != null ? '清除本机凭据' : '清除本机登录'),
           ),
         PopupMenuItem(
           value: _AccountAction.delete,
@@ -72,17 +87,33 @@ class AccountMenuButton extends ConsumerWidget {
   }
 
   Future<void> _clearLogin(BuildContext context, WidgetRef ref) async {
+    final directChannel = directSecretChannelFor(platform);
+    final isDirect = directChannel != null;
     final ok = await showConfirmDialog(
       context,
-      title: '清除 ${platform.name} · ${account.label} 的本机登录？',
-      message: '这只会清除这台设备上保存的登录状态和网页 Cookie，不会删除订阅记录。下次自动读取时需要重新登录。',
-      confirmLabel: '清除登录',
+      title: isDirect
+          ? '清除 ${platform.name} · ${account.label} 的本机凭据？'
+          : '清除 ${platform.name} · ${account.label} 的本机登录？',
+      message: isDirect
+          ? '这只会清除本机钥匙串中保存的${readChannelLabel(directChannel)}，不会删除订阅记录。'
+          : '这只会清除这台设备上保存的登录状态和网页 Cookie，不会删除订阅记录。下次自动读取时需要重新登录。',
+      confirmLabel: isDirect ? '清除凭据' : '清除登录',
       destructive: true,
     );
     if (!ok || !context.mounted) return;
     try {
+      if (directChannel != null) {
+        await ref
+            .read(directSecretVaultProvider)
+            .deleteSecret(
+              accountId: account.id,
+              channel: directChannel.wireValue,
+            );
+      }
       await ref.read(readerServiceProvider).logout(account.id);
-      if (context.mounted) showToast(context, '已清除本机登录');
+      if (context.mounted) {
+        showToast(context, isDirect ? '已清除本机凭据' : '已清除本机登录');
+      }
     } on Object catch (_) {
       if (context.mounted) showToast(context, '清除失败，请重试');
     }

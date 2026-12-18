@@ -7,12 +7,15 @@ import '../../../app/theme/app_motion.dart';
 import '../../../app/theme/app_text_styles.dart';
 import '../../../app/theme/app_tokens.dart';
 import '../../../domain/entities/data_source.dart';
+import '../../../domain/entities/quota_unit.dart';
+import '../../../domain/entities/subscription_status.dart';
 import '../../../domain/entities/subscription_view.dart';
 import '../../../domain/value_objects/alert_level.dart';
 import '../../../domain/value_objects/cycle_unit.dart';
 import '../../../domain/value_objects/local_date.dart';
 import '../../../domain/value_objects/money.dart';
 import '../../../shared/format.dart';
+import '../../../shared/quota_format.dart';
 import '../../../shared/subscription_price.dart';
 import '../../../shared/widgets/alert_style.dart';
 import '../../../shared/widgets/days_badge.dart';
@@ -20,6 +23,7 @@ import '../../../shared/widgets/platform_avatar.dart';
 import '../../../shared/widgets/spring_expander.dart';
 import '../../../shared/widgets/swipe_renew_container.dart';
 import '../../../shared/widgets/tactile_scale.dart';
+import '../../../shared/widgets/vpn_quota_meter.dart';
 import '../../subscriptions/subscription_actions.dart';
 import '../home_category_filter.dart';
 import 'subscription_row_menu.dart';
@@ -29,12 +33,10 @@ import 'subscription_row_menu.dart';
 /// - No `3px` left alert bar and no coloured badge capsules.
 /// - Monochrome [PlatformAvatar] (`32px` desktop / `36px` mobile).
 /// - Quiet [DaysBadge]: `> 3 天` plain `text.tertiary`, `<= 3 天` / overdue
-///   `6px` `dangerDot` + `dangerFg`, `已暂停` dims row content to `0.55`.
-/// - Mobile: tap toggles single-row inline [SpringExpander] accordion with
-///   details + quick actions (`续费一期`, `编辑`, `管理平台`); horizontal left
-///   swipe triggers progressive-tension [SwipeRenewContainer].
-/// - macOS desktop: hover highlights (`140ms`) and reveals subtle inline
-///   quick-action buttons (`160ms decel`); click selects for right detail pane.
+///   `6px` `dangerDot` + `dangerFg`, `已暂停` dims row content to `0.55`,
+///   `noExpiry` shows quiet `不限时`.
+/// - Supports V2 `2px` VPN traffic meter, DeepSeek/API balance & credits,
+///   and `isBundled` / `bundledWith` subtle monochrome perk marker.
 class SubscriptionRow extends ConsumerStatefulWidget {
   const SubscriptionRow({
     super.key,
@@ -70,43 +72,98 @@ class _SubscriptionRowState extends ConsumerState<SubscriptionRow> {
     final today = ref.watch(clockProvider).today();
     final s = view.subscription;
     final alert = AlertStyle.of(view.alertLevel, c);
-    final muted = view.alertLevel == AlertLevel.muted;
-    final badgeText = muted ? '已暂停' : formatDaysLeftShort(view.daysLeft);
+    final isNoExpiry = s.noExpiry;
+    final muted =
+        s.status == SubscriptionStatus.paused ||
+        (!isNoExpiry && view.alertLevel == AlertLevel.muted);
+    final badgeText = muted
+        ? '已暂停'
+        : isNoExpiry
+        ? '不限时'
+        : formatDaysLeftShort(view.daysLeft);
+    final badgeLevel = isNoExpiry && !muted ? AlertLevel.ok : view.alertLevel;
+    final badgeDaysLeft = isNoExpiry ? null : view.daysLeft;
+
     final monthly = monthlyCost(view);
     final showMonthly =
         monthly != null &&
+        !s.isBundled &&
+        !isNoExpiry &&
         !(s.cycle.unit == CycleUnit.month && s.cycle.count == 1);
     final large = MediaQuery.textScalerOf(context).scale(10) >= 13;
     final reduced = AppMotionV2.isReduced(context);
     final canInlineExpand = !t.isDesktop && widget.onToggleExpand != null;
 
-    final title = Text.rich(
-      TextSpan(
-        children: [
-          TextSpan(text: view.platformName),
-          TextSpan(
-            text: ' · ${_label(view.accountLabel)}',
-            style: TextStyle(
-              color: c.textTertiary,
-              fontWeight: FontWeight.w400,
+    final hasVpnMeter =
+        s.quotaUnit == QuotaUnit.bytes &&
+        s.quotaTotal != null &&
+        s.quotaTotal! > 0;
+    final quotaText = !hasVpnMeter ? formatQuotaSummary(s) : null;
+    final bundledNote = s.isBundled
+        ? (s.bundledWith != null && s.bundledWith!.trim().isNotEmpty
+              ? '随 ${s.bundledWith!.trim()} 附赠'
+              : '联合权益附赠')
+        : null;
+
+    final title = Row(
+      children: [
+        Flexible(
+          child: Text.rich(
+            TextSpan(
+              children: [
+                TextSpan(text: view.platformName),
+                TextSpan(
+                  text: ' · ${_label(view.accountLabel)}',
+                  style: TextStyle(
+                    color: c.textTertiary,
+                    fontWeight: FontWeight.w400,
+                  ),
+                ),
+              ],
+            ),
+            style: t.text.headline.copyWith(fontWeight: FontWeight.w500),
+            maxLines: large ? 2 : 1,
+            overflow: TextOverflow.ellipsis,
+          ),
+        ),
+        if (s.isBundled) ...[
+          const SizedBox(width: 6),
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 1),
+            decoration: BoxDecoration(
+              color: c.bgSubtle,
+              borderRadius: BorderRadius.circular(4),
+              border: Border.all(color: c.borderHairline),
+            ),
+            child: Text(
+              '附赠',
+              style: t.text.caption.copyWith(
+                fontSize: 10,
+                color: c.textSecondary,
+              ),
             ),
           ),
         ],
-      ),
-      style: t.text.headline.copyWith(fontWeight: FontWeight.w500),
-      maxLines: large ? 2 : 1,
-      overflow: TextOverflow.ellipsis,
+      ],
     );
+
+    final subtitleParts = <String>[
+      if (s.planName.isNotEmpty) s.planName,
+      if (bundledNote != null)
+        bundledNote
+      else if (isNoExpiry)
+        '不限时'
+      else ...[
+        formatCycle(s.cycle),
+        formatMonthDay(s.nextDueDate, today: today),
+      ],
+    ];
 
     final subtitle = Row(
       children: [
         Flexible(
           child: Text(
-            [
-              if (s.planName.isNotEmpty) s.planName,
-              formatCycle(s.cycle),
-              formatMonthDay(s.nextDueDate, today: today),
-            ].join(' · '),
+            subtitleParts.join(' · '),
             style: t.text.subhead.copyWith(color: c.textSecondary),
             maxLines: large ? 2 : 1,
             overflow: TextOverflow.ellipsis,
@@ -117,18 +174,22 @@ class _SubscriptionRowState extends ConsumerState<SubscriptionRow> {
       ],
     );
 
+    final priceDisplay =
+        s.isBundled && (s.priceMinor == null || s.priceMinor == 0)
+        ? '附赠'
+        : priceLabel(s);
     final priceText = Text(
-      priceLabel(s),
-      style: s.price == null
+      priceDisplay,
+      style: (s.price == null || s.isBundled)
           ? t.text.subhead.copyWith(color: c.textTertiary)
           : t.text.headline.tabular.copyWith(fontWeight: FontWeight.w500),
       maxLines: 1,
     );
 
     final badge = DaysBadge(
-      level: view.alertLevel,
+      level: badgeLevel,
       label: badgeText,
-      daysLeft: view.daysLeft,
+      daysLeft: badgeDaysLeft,
     );
 
     final trailingDesktopOrCompact = Column(
@@ -168,12 +229,14 @@ class _SubscriptionRowState extends ConsumerState<SubscriptionRow> {
                 child: Row(
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    _DesktopHoverChip(
-                      label: '续费',
-                      tooltip: '续费一期',
-                      onTap: () => renewOnePeriod(context, ref, view),
-                    ),
-                    const SizedBox(width: 4),
+                    if (!isNoExpiry) ...[
+                      _DesktopHoverChip(
+                        label: '续费',
+                        tooltip: '续费一期',
+                        onTap: () => renewOnePeriod(context, ref, view),
+                      ),
+                      const SizedBox(width: 4),
+                    ],
                     _DesktopHoverChip(
                       label: '编辑',
                       tooltip: '编辑订阅',
@@ -207,6 +270,24 @@ class _SubscriptionRowState extends ConsumerState<SubscriptionRow> {
                 title,
                 const SizedBox(height: 2),
                 subtitle,
+                if (hasVpnMeter) ...[
+                  const SizedBox(height: 6),
+                  VpnQuotaMeter(
+                    quotaUsed: s.quotaUsed,
+                    quotaTotal: s.quotaTotal!,
+                  ),
+                ] else if (quotaText != null) ...[
+                  const SizedBox(height: 4),
+                  Text(
+                    quotaText,
+                    style: t.text.caption.tabular.copyWith(
+                      fontSize: 11.5,
+                      color: c.textSecondary,
+                    ),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                ],
                 if (large) ...[
                   SizedBox(height: t.space.s2),
                   Wrap(
@@ -282,7 +363,7 @@ class _SubscriptionRowState extends ConsumerState<SubscriptionRow> {
       ),
     );
 
-    if (widget.swipeable && !t.isDesktop) {
+    if (widget.swipeable && !t.isDesktop && !isNoExpiry) {
       rowHeader = SwipeRenewContainer(
         onRenew: () => renewOnePeriod(context, ref, view),
         onDelete: () => confirmAndDeleteSubscription(context, ref, view),
@@ -297,8 +378,9 @@ class _SubscriptionRowState extends ConsumerState<SubscriptionRow> {
       button: true,
       excludeSemantics: true,
       customSemanticsActions: {
-        const CustomSemanticsAction(label: '续费一期'): () =>
-            renewOnePeriod(context, ref, view),
+        if (!isNoExpiry)
+          const CustomSemanticsAction(label: '续费一期'): () =>
+              renewOnePeriod(context, ref, view),
         const CustomSemanticsAction(label: '编辑'): widget.onEdit,
         const CustomSemanticsAction(label: '删除'): () =>
             confirmAndDeleteSubscription(context, ref, view),
@@ -319,7 +401,9 @@ class _SubscriptionRowState extends ConsumerState<SubscriptionRow> {
           child: _ExpandedDrawer(
             view: view,
             monthly: showMonthly ? monthly : null,
-            onRenew: () => renewOnePeriod(context, ref, view),
+            onRenew: isNoExpiry
+                ? null
+                : () => renewOnePeriod(context, ref, view),
             onEdit: widget.onEdit,
             onManagePlatform: widget.onOpen,
           ),
@@ -343,14 +427,23 @@ class _SubscriptionRowState extends ConsumerState<SubscriptionRow> {
     final s = v.subscription;
     final due = v.alertLevel == AlertLevel.muted
         ? '已暂停'
+        : s.noExpiry
+        ? '不限时'
         : formatDaysLeft(v.daysLeft);
+    final quota = formatQuotaSummary(s);
     return [
       v.platformName,
       '账号 ${v.accountLabel}',
       if (s.planName.isNotEmpty) '${s.planName} 套餐',
-      '${formatCycle(s.cycle)} ${spokenPrice(s)}',
+      if (s.isBundled)
+        (s.bundledWith != null && s.bundledWith!.trim().isNotEmpty
+            ? '随 ${s.bundledWith!.trim()} 附赠'
+            : '附赠')
+      else
+        '${formatCycle(s.cycle)} ${spokenPrice(s)}',
+      ?quota,
       due,
-      level,
+      if (!s.noExpiry) level,
     ].join('，');
   }
 }
@@ -366,7 +459,7 @@ class _ExpandedDrawer extends StatelessWidget {
 
   final SubscriptionView view;
   final Money? monthly;
-  final VoidCallback onRenew;
+  final VoidCallback? onRenew;
   final VoidCallback onEdit;
   final VoidCallback onManagePlatform;
 
@@ -377,13 +470,18 @@ class _ExpandedDrawer extends StatelessWidget {
     final s = view.subscription;
     final sourceLabel = switch (s.source) {
       DataSource.webReader => 'App 内读取',
+      DataSource.subUrl => '订阅链接直读',
+      DataSource.apiKey => 'API Key 直读',
       DataSource.email => '邮件解析',
       DataSource.manual => '手动记录',
     };
     final monthlyMoney = monthly;
-    final dueDetail = monthlyMoney != null
+    final dueDetail = s.noExpiry
+        ? '不限时（无固定到期日）'
+        : monthlyMoney != null
         ? '${formatFullDate(s.nextDueDate)} · 约 ${formatMoney(monthlyMoney, wholeUnits: true)}/月'
         : formatFullDate(s.nextDueDate);
+    final quotaSummary = formatQuotaSummary(s);
 
     Widget kv(String label, String value) => Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -438,11 +536,40 @@ class _ExpandedDrawer extends StatelessWidget {
                 Row(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Expanded(child: kv('续费方式', s.autoRenew ? '自动续费' : '手动续费')),
+                    Expanded(
+                      child: kv(
+                        '续费方式',
+                        s.noExpiry
+                            ? '按量 / 不限时'
+                            : (s.autoRenew ? '自动续费' : '手动续费'),
+                      ),
+                    ),
                     const SizedBox(width: 12),
                     Expanded(child: kv('到期详情', dueDetail)),
                   ],
                 ),
+                if (quotaSummary != null || s.isBundled) ...[
+                  const SizedBox(height: 8),
+                  Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      if (quotaSummary != null)
+                        Expanded(child: kv('余量 / 余额', quotaSummary)),
+                      if (quotaSummary != null && s.isBundled)
+                        const SizedBox(width: 12),
+                      if (s.isBundled)
+                        Expanded(
+                          child: kv(
+                            '权益归属',
+                            s.bundledWith != null &&
+                                    s.bundledWith!.trim().isNotEmpty
+                                ? '随 ${s.bundledWith!.trim()} 附赠'
+                                : '联合会员附赠',
+                          ),
+                        ),
+                    ],
+                  ),
+                ],
               ],
             ),
           ),
@@ -451,12 +578,13 @@ class _ExpandedDrawer extends StatelessWidget {
             spacing: 6,
             runSpacing: 6,
             children: [
-              _DrawerMiniButton(
-                label: '续费一期',
-                icon: Icons.refresh_rounded,
-                solid: true,
-                onTap: onRenew,
-              ),
+              if (onRenew != null)
+                _DrawerMiniButton(
+                  label: '续费一期',
+                  icon: Icons.refresh_rounded,
+                  solid: true,
+                  onTap: onRenew!,
+                ),
               _DrawerMiniButton(
                 label: '编辑',
                 icon: Icons.edit_outlined,
@@ -573,7 +701,7 @@ class _DesktopHoverChip extends StatelessWidget {
   }
 }
 
-/// Small data-source mark after the subtitle: link / mail / pencil.
+/// Small data-source mark after the subtitle.
 class _SourceMark extends ConsumerWidget {
   const _SourceMark({required this.view});
 
@@ -584,8 +712,8 @@ class _SourceMark extends ConsumerWidget {
     final t = context.tokens;
     final (icon, tip) = switch (view.subscription.source) {
       DataSource.webReader => (Icons.link_rounded, 'App 内读取'),
-      DataSource.subUrl => (Icons.vpn_lock_rounded, '订阅链接直读'),
-      DataSource.apiKey => (Icons.key_rounded, 'API 余额直读'),
+      DataSource.subUrl => (Icons.rss_feed_rounded, '订阅链接直读'),
+      DataSource.apiKey => (Icons.key_rounded, 'API Key 直读'),
       DataSource.email => (Icons.mail_outline_rounded, '邮件解析'),
       DataSource.manual => (Icons.edit_outlined, '手动记录'),
     };

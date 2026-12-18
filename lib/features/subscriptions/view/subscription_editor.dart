@@ -9,6 +9,7 @@ import '../../../app/theme/app_motion.dart';
 import '../../../app/theme/app_tokens.dart';
 import '../../../domain/entities/platform.dart';
 import '../../../domain/entities/subscription_view.dart';
+import '../../../shared/quota_format.dart';
 import '../../../shared/widgets/app_button.dart';
 import '../../../shared/widgets/confirm_dialog.dart';
 import '../../../shared/widgets/empty_state.dart';
@@ -110,14 +111,13 @@ class _SubscriptionEditorState extends ConsumerState<SubscriptionEditor> {
   }
 
   void _pickPlatform(Platform p, bool hasAccounts) {
+    final canAutoRead = p.supportsWebReader || supportsDirectSecret(p);
     setState(() {
       _platformId = p.id;
       _dirty = true;
       _model = null;
       _accountDefaulted = false;
-      _setStep(
-        p.supportsWebReader && !_methodShown ? _Step.method : _Step.form,
-      );
+      _setStep(canAutoRead && !_methodShown ? _Step.method : _Step.form);
     });
   }
 
@@ -190,6 +190,9 @@ class _SubscriptionEditorState extends ConsumerState<SubscriptionEditor> {
         platform: platform,
         // The editor closes; openSubscriptionEditor starts the read flow.
         onRead: () => _close(ReadFlowRequest(platform.id)),
+        onDirectSecret: supportsDirectSecret(platform)
+            ? () => _close(DirectSecretRequest(platform))
+            : null,
         onManual: () => setState(() {
           _methodShown = true;
           _setStep(_Step.form);

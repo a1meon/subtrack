@@ -7,6 +7,7 @@ import '../../../domain/entities/account.dart';
 import '../../../domain/entities/platform.dart';
 import '../../../domain/entities/subscription_view.dart';
 import '../../../shared/format.dart';
+import '../../../shared/quota_format.dart';
 import '../../../shared/widgets/adaptive.dart';
 import '../../../shared/widgets/app_button.dart';
 import '../../../shared/widgets/empty_state.dart';
@@ -168,6 +169,12 @@ class _PlatformDetailViewState extends ConsumerState<PlatformDetailView> {
             ),
             if (platform.supportsWebReader) ...[
               const LocalOnlyBadge(filled: true, suffix: '可登录后自动读取套餐和到期日'),
+              SizedBox(height: t.space.s4),
+            ] else if (supportsDirectSecret(platform)) ...[
+              const LocalOnlyBadge(
+                filled: true,
+                suffix: '可配置直连凭据自动读取余量，仅存本机钥匙串',
+              ),
               SizedBox(height: t.space.s4),
             ],
             for (final account in ordered) ...[

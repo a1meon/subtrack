@@ -2,23 +2,31 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../../app/theme/app_tokens.dart';
 import '../../../domain/entities/platform.dart';
+import '../../../shared/quota_format.dart';
 import '../../reader/open_read_flow.dart';
 import '../../subscriptions/view/method_choice.dart';
 import '../../subscriptions/view/open_subscription_editor.dart';
+import 'direct_secret_sheet.dart';
 
-/// "+ 添加账号" dashed card (docs/design/04 §2 point 4). Offers "登录并
-/// 自动读取" (supported platforms) or "手动填写".
+/// "+ 添加账号" dashed card (docs/design/04 §2 point 4 + V2). Offers
+/// direct-secret / web-read or manual entry depending on platform capabilities.
 class AddAccountCard extends StatelessWidget {
   const AddAccountCard({super.key, required this.platform});
 
   final Platform platform;
 
   Future<void> _add(BuildContext context) async {
-    if (platform.supportsWebReader) {
+    final hasAuto =
+        platform.supportsWebReader || supportsDirectSecret(platform);
+    if (hasAuto) {
       final method = await showMethodChoiceSheet(context, platform);
       if (method == null || !context.mounted) return;
       if (method == AddMethod.read) {
         await openReadFlow(context, platformId: platform.id);
+        return;
+      }
+      if (method == AddMethod.directSecret) {
+        await openDirectSecretDialog(context, platform: platform);
         return;
       }
     }

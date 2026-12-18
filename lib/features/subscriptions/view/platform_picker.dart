@@ -4,9 +4,13 @@ import 'package:material_ui/material_ui.dart';
 import '../../../app/di.dart';
 import '../../../app/theme/app_tokens.dart';
 import '../../../domain/entities/platform.dart';
+import '../../../domain/entities/platform_category.dart';
+import '../../../domain/entities/read_channel.dart';
+import '../../../shared/quota_format.dart';
 import '../../../shared/widgets/app_button.dart';
 import '../../../shared/widgets/app_card.dart';
 import '../../../shared/widgets/empty_state.dart';
+import '../../../shared/widgets/grouped_section.dart';
 import '../../../shared/widgets/platform_avatar.dart';
 import '../../../shared/widgets/spring_segmented_control.dart';
 import '../../../shared/widgets/tactile_scale.dart';
@@ -15,7 +19,8 @@ import '../../home/home_category_filter.dart';
 import 'field_row.dart';
 
 /// Step 1 of adding (V2): search, 5-category spring filter rail, monochrome
-/// preset platform grid with tactile press feedback, and custom platform entry.
+/// preset platform grid with tactile press feedback, and custom platform entry
+/// with V2 category + optional direct read channel selection.
 class PlatformPicker extends ConsumerStatefulWidget {
   const PlatformPicker({super.key, required this.onPicked});
 
@@ -29,6 +34,8 @@ class _PlatformPickerState extends ConsumerState<PlatformPicker> {
   final _search = TextEditingController();
   final _custom = TextEditingController();
   UiCategoryFilter _category = UiCategoryFilter.all;
+  PlatformCategory _customCategory = PlatformCategory.other;
+  ReadChannel? _customChannel;
   bool _adding = false;
   String? _customError;
 
@@ -59,10 +66,15 @@ class _PlatformPickerState extends ConsumerState<PlatformPicker> {
     try {
       final p = await ref
           .read(platformRepositoryProvider)
-          .addCustom(name: name);
+          .addCustom(
+            name: name,
+            category: _customCategory,
+            readChannel: _customChannel,
+          );
+      if (!mounted) return;
       widget.onPicked(p);
     } on Object catch (_) {
-      setState(() => _customError = '添加失败，请重试');
+      if (mounted) setState(() => _customError = '添加失败，请重试');
     } finally {
       if (mounted) setState(() => _adding = false);
     }
@@ -88,8 +100,10 @@ class _PlatformPickerState extends ConsumerState<PlatformPicker> {
           for (final p in searched)
             if (_category.matchesPlatformCategory(p.category)) p,
         ]..sort((a, b) {
-          if (a.supportsWebReader != b.supportsWebReader) {
-            return a.supportsWebReader ? -1 : 1;
+          final aAuto = a.supportsWebReader || supportsDirectSecret(a);
+          final bAuto = b.supportsWebReader || supportsDirectSecret(b);
+          if (aAuto != bAuto) {
+            return aAuto ? -1 : 1;
           }
           return a.name.compareTo(b.name);
         });
@@ -163,12 +177,79 @@ class _PlatformPickerState extends ConsumerState<PlatformPicker> {
         ),
         SizedBox(height: t.space.s2),
         AppCard(
-          child: FieldRow(
-            label: '名称',
-            controller: _custom,
-            hint: '如 Midjourney',
-            error: _customError,
-            onEditingComplete: () => _addCustom(all),
+          child: Column(
+            children: [
+              FieldRow(
+                label: '名称',
+                controller: _custom,
+                hint: '如 自建机场 / Midjourney',
+                error: _customError,
+                onEditingComplete: () => _addCustom(all),
+              ),
+              const Divider(),
+              PopupMenuButton<PlatformCategory>(
+                key: const ValueKey('custom_platform_category_picker'),
+                tooltip: '选择分类',
+                initialValue: _customCategory,
+                onSelected: (cat) => setState(() {
+                  _customCategory = cat;
+                  if (cat == PlatformCategory.vpn && _customChannel == null) {
+                    _customChannel = ReadChannel.subUrl;
+                  }
+                }),
+                itemBuilder: (_) => [
+                  for (final cat in PlatformCategory.values)
+                    PopupMenuItem(
+                      value: cat,
+                      child: Text(uiCategoryLabelOf(cat)),
+                    ),
+                ],
+                child: IgnorePointer(
+                  child: FormRow(
+                    label: '分类',
+                    value: uiCategoryLabelOf(_customCategory),
+                    showChevron: true,
+                    onTap: () {},
+                  ),
+                ),
+              ),
+              const Divider(),
+              PopupMenuButton<String>(
+                key: const ValueKey('custom_platform_channel_picker'),
+                tooltip: '读取方式',
+                initialValue: _customChannel?.wireValue ?? '__manual__',
+                onSelected: (val) => setState(() {
+                  _customChannel = val == '__manual__'
+                      ? null
+                      : ReadChannel.fromWire(val);
+                }),
+                itemBuilder: (_) => [
+                  const PopupMenuItem(
+                    value: '__manual__',
+                    child: Text('仅手动记录'),
+                  ),
+                  for (final ch in const [
+                    ReadChannel.subUrl,
+                    ReadChannel.tplV2board,
+                    ReadChannel.apiKey,
+                  ])
+                    PopupMenuItem(
+                      value: ch.wireValue,
+                      child: Text(readChannelLabel(ch)),
+                    ),
+                ],
+                child: IgnorePointer(
+                  child: FormRow(
+                    label: '读取方式',
+                    value: _customChannel == null
+                        ? '仅手动记录'
+                        : readChannelLabel(_customChannel!),
+                    showChevron: true,
+                    onTap: () {},
+                  ),
+                ),
+              ),
+            ],
           ),
         ),
         SizedBox(height: t.space.s3),
@@ -193,11 +274,14 @@ class _Tile extends StatelessWidget {
   Widget build(BuildContext context) {
     final t = context.tokens;
     final c = t.colors;
+    final isDirect = supportsDirectSecret(platform);
+    final isAuto = platform.supportsWebReader || isDirect;
+    final statusLabel = isDirect
+        ? '直连读取'
+        : (platform.supportsWebReader ? '自动读取' : '手动');
     return Semantics(
       button: true,
-      label: platform.supportsWebReader
-          ? '${platform.name}，可自动读取'
-          : platform.name,
+      label: isAuto ? '${platform.name}，可$statusLabel' : platform.name,
       excludeSemantics: true,
       child: TactileScale(
         child: AppCard(
@@ -221,7 +305,7 @@ class _Tile extends StatelessWidget {
                     Row(
                       mainAxisSize: MainAxisSize.min,
                       children: [
-                        if (platform.supportsWebReader) ...[
+                        if (isAuto) ...[
                           Container(
                             width: 5,
                             height: 5,
@@ -234,12 +318,10 @@ class _Tile extends StatelessWidget {
                         ],
                         Flexible(
                           child: Text(
-                            platform.supportsWebReader ? '自动读取' : '手动',
+                            statusLabel,
                             style: t.text.caption.copyWith(
                               fontSize: 11,
-                              color: platform.supportsWebReader
-                                  ? c.textSecondary
-                                  : c.textTertiary,
+                              color: isAuto ? c.textSecondary : c.textTertiary,
                             ),
                             overflow: TextOverflow.ellipsis,
                           ),
