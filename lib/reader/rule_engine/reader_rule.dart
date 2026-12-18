@@ -1,5 +1,6 @@
 import 'dart:convert';
 
+import '../../domain/entities/quota_unit.dart';
 import '../../domain/value_objects/local_date.dart';
 import '../../shared/log_redactor.dart';
 import 'host_allowlist.dart';
@@ -74,7 +75,7 @@ class ReaderRule {
   /// Parses and validates a decoded JSON map.
   factory ReaderRule.fromJson(Map<String, Object?> json) {
     final schema = json['schema'];
-    if (schema is! int || schema != 1) {
+    if (schema is! int || (schema != 1 && schema != 2)) {
       throw RuleFormatException('Unsupported rule schema: $schema');
     }
 
@@ -229,6 +230,11 @@ class RuleOutput {
     this.autoRenew,
     this.priceMinor,
     this.currency,
+    this.noExpiry,
+    this.quotaUnit,
+    this.quotaUsed,
+    this.quotaTotal,
+    this.quotaCurrency,
   });
 
   final RuleCondition? noSubscriptionWhen;
@@ -237,6 +243,11 @@ class RuleOutput {
   final RuleOutputField? autoRenew;
   final RuleOutputField? priceMinor;
   final RuleOutputField? currency;
+  final RuleOutputField? noExpiry;
+  final RuleOutputField? quotaUnit;
+  final RuleOutputField? quotaUsed;
+  final RuleOutputField? quotaTotal;
+  final RuleOutputField? quotaCurrency;
 
   factory RuleOutput.fromJson(
     Object? raw, {
@@ -274,6 +285,11 @@ class RuleOutput {
       autoRenew: parseField('autoRenew'),
       priceMinor: parseField('priceMinor'),
       currency: parseField('currency'),
+      noExpiry: parseField('noExpiry'),
+      quotaUnit: parseField('quotaUnit'),
+      quotaUsed: parseField('quotaUsed'),
+      quotaTotal: parseField('quotaTotal'),
+      quotaCurrency: parseField('quotaCurrency'),
     );
   }
 }
@@ -452,6 +468,7 @@ class RuleOutputField {
     this.constValue,
     this.from,
     this.fallbackFrom = const [],
+    this.sumFrom = const [],
     this.regex,
     this.map,
     this.parse,
@@ -462,6 +479,7 @@ class RuleOutputField {
   final Object? constValue;
   final StepFieldRef? from;
   final List<StepFieldRef> fallbackFrom;
+  final List<StepFieldRef> sumFrom;
   final RegExp? regex;
   final Map<String, Object?>? map;
   final String? parse;
@@ -523,8 +541,30 @@ class RuleOutputField {
       }
     }
 
-    if (!hasConst && from == null) {
-      throw RuleFormatException('$fieldPath must declare either const or from');
+    final sumFrom = <StepFieldRef>[];
+    final rawSum = raw['sumFrom'];
+    if (rawSum != null) {
+      if (rawSum is! List || rawSum.isEmpty) {
+        throw RuleFormatException(
+          '$fieldPath.sumFrom must be a non-empty list',
+        );
+      }
+      for (var i = 0; i < rawSum.length; i++) {
+        sumFrom.add(
+          _parseStepFieldRef(
+            _requireNonEmptyString(rawSum[i], '$fieldPath.sumFrom[$i]'),
+            fieldPath: '$fieldPath.sumFrom[$i]',
+            seenStepIds: seenStepIds,
+            sensitiveByStep: sensitiveByStep,
+          ),
+        );
+      }
+    }
+
+    if (!hasConst && from == null && sumFrom.isEmpty) {
+      throw RuleFormatException(
+        '$fieldPath must declare const, from, or sumFrom',
+      );
     }
 
     RegExp? regex;
@@ -563,6 +603,7 @@ class RuleOutputField {
       constValue: constValue,
       from: from,
       fallbackFrom: List.unmodifiable(fallbackFrom),
+      sumFrom: List.unmodifiable(sumFrom),
       regex: regex,
       map: map,
       parse: parse,
@@ -572,6 +613,19 @@ class RuleOutputField {
 
   Object? _resolveRaw(Map<String, Map<String, Object?>> stepResults) {
     if (hasConst) return constValue;
+    if (sumFrom.isNotEmpty) {
+      var total = 0;
+      var any = false;
+      for (final ref in sumFrom) {
+        final candidate = stepResults[ref.stepId]?[ref.field];
+        if (candidate == null) continue;
+        final n = _asNum(candidate);
+        if (n == null) continue;
+        total += n.round();
+        any = true;
+      }
+      return any ? total : defaultValue;
+    }
     Object? raw = stepResults[from!.stepId]?[from!.field];
     if (_isBlank(raw)) {
       for (final fb in fallbackFrom) {
@@ -628,13 +682,13 @@ class RuleOutputField {
     switch (parse) {
       case 'unixSeconds':
         final n = _asNum(value);
-        if (n == null) return null;
+        if (n == null || n <= 0) return null;
         return LocalDate.fromDateTime(
           DateTime.fromMillisecondsSinceEpoch((n * 1000).round(), isUtc: true),
         );
       case 'unixMillis':
         final n = _asNum(value);
-        if (n == null) return null;
+        if (n == null || n <= 0) return null;
         return LocalDate.fromDateTime(
           DateTime.fromMillisecondsSinceEpoch(n.round(), isUtc: true),
         );
@@ -670,6 +724,12 @@ class RuleOutputField {
     final value = _resolveRaw(stepResults);
     if (value == null) return null;
     return parseCurrencyCode(value);
+  }
+
+  QuotaUnit? evalQuotaUnit(Map<String, Map<String, Object?>> stepResults) {
+    final value = _resolveRaw(stepResults);
+    if (value == null) return null;
+    return QuotaUnit.tryFromWire(value.toString());
   }
 }
 
@@ -927,6 +987,9 @@ const Set<String> sensitiveFieldNames = <String>{
   'session',
   'sessionid',
   'apikey',
+  'suburl',
+  'subscribeurl',
+  'subscriptionurl',
   'credential',
   'credentials',
   'jwt',

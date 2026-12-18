@@ -4,9 +4,11 @@ import 'package:drift/drift.dart';
 import 'package:uuid/uuid.dart';
 
 import '../../domain/entities/account.dart';
+import '../../domain/entities/read_channel.dart';
 import '../../domain/services/clock.dart';
 import '../../shared/app_logger.dart';
 import '../repositories/account_repository.dart';
+import '../repositories/direct_secret_vault.dart';
 import 'app_database.dart';
 import 'row_mappers.dart';
 import 'session_cleaner.dart';
@@ -20,12 +22,14 @@ class DriftAccountRepository implements AccountRepository {
     required this._db,
     required this._sessionCleaner,
     required this._clock,
+    this._directSecretVault,
     this._uuid = const Uuid(),
   });
 
   final AppDatabase _db;
   final SessionCleaner _sessionCleaner;
   final Clock _clock;
+  final DirectSecretVault? _directSecretVault;
   final Uuid _uuid;
 
   @override
@@ -127,6 +131,21 @@ class DriftAccountRepository implements AccountRepository {
     } on Object catch (e) {
       // sessionKey is not a secret, but keep the log minimal anyway.
       appLogger.w('Clearing web session of a deleted account failed: $e');
+    }
+    final vault = _directSecretVault;
+    if (vault != null) {
+      for (final channel in const [ReadChannel.subUrl, ReadChannel.apiKey]) {
+        try {
+          await vault.deleteSecret(
+            accountId: account.id,
+            channel: channel.wireValue,
+          );
+        } on Object {
+          appLogger.w(
+            'Clearing direct secret (${channel.wireValue}) of a deleted account failed',
+          );
+        }
+      }
     }
   }
 

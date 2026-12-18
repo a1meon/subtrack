@@ -4,7 +4,9 @@ import 'package:flutter/services.dart';
 
 import '../../domain/entities/account.dart';
 import '../../domain/entities/login_spec.dart';
+import '../../domain/entities/quota_unit.dart';
 import '../../domain/entities/read_result.dart';
+import '../../domain/entities/subscription.dart';
 import '../../domain/entities/subscription_snapshot.dart';
 import '../../shared/app_logger.dart';
 import '../../shared/log_redactor.dart';
@@ -73,6 +75,32 @@ class RuleBasedReaderAdapter implements ReaderAdapter {
       currency = null;
     }
 
+    var quotaUnit = rule.output.quotaUnit?.evalQuotaUnit(stepResults);
+    var quotaUsed = rule.output.quotaUsed?.evalInt(stepResults);
+    var quotaTotal = rule.output.quotaTotal?.evalInt(stepResults);
+    var quotaCurrency = rule.output.quotaCurrency?.evalCurrency(stepResults);
+
+    // Maintain Subscription's V2 quota 4-tuple invariant (§3.2, 0002 SQL).
+    if (!Subscription.hasValidQuota(
+      quotaUnit,
+      quotaUsed,
+      quotaTotal,
+      quotaCurrency,
+    )) {
+      quotaUnit = null;
+      quotaUsed = null;
+      quotaTotal = null;
+      quotaCurrency = null;
+    }
+
+    var noExpiry = rule.output.noExpiry?.evalBool(stepResults);
+    if (noExpiry == null &&
+        quotaUnit == QuotaUnit.bytes &&
+        nextDueDate == null &&
+        quotaTotal != null) {
+      noExpiry = true;
+    }
+
     return ReadResult.ok(
       SubscriptionSnapshot(
         planName: planName,
@@ -80,6 +108,11 @@ class RuleBasedReaderAdapter implements ReaderAdapter {
         autoRenew: autoRenew,
         priceMinor: priceMinor,
         currency: currency,
+        noExpiry: noExpiry,
+        quotaUnit: quotaUnit,
+        quotaUsed: quotaUsed,
+        quotaTotal: quotaTotal,
+        quotaCurrency: quotaCurrency,
       ),
     );
   }

@@ -3,11 +3,16 @@ import 'package:uuid/uuid.dart';
 
 import '../data/local/app_database.dart';
 import '../data/local/row_mappers.dart';
+import '../data/repositories/direct_secret_vault.dart';
+import '../data/repositories/platform_repository.dart';
 import '../data/repositories/reader_service.dart';
 import '../domain/entities/account.dart';
 import '../domain/entities/data_source.dart';
 import '../domain/entities/field_conflict.dart';
 import '../domain/entities/login_spec.dart';
+import '../domain/entities/platform.dart';
+import '../domain/entities/quota_unit.dart';
+import '../domain/entities/read_channel.dart';
 import '../domain/entities/read_result.dart';
 import '../domain/entities/read_status.dart';
 import '../domain/entities/subscription.dart';
@@ -18,10 +23,14 @@ import '../domain/value_objects/billing_cycle.dart';
 import '../domain/value_objects/local_date.dart';
 import '../domain/value_objects/money.dart';
 import '../shared/app_logger.dart';
+import 'direct/deepseek_balance_reader_adapter.dart';
+import 'direct/vpn_sub_url_reader_adapter.dart';
 import 'reader_adapter.dart';
+import 'rule_engine/reader_rule.dart';
 import 'rule_engine/rule_based_reader_adapter.dart';
 import 'rule_engine/step_executor.dart';
 import 'rule_store.dart';
+import 'templates/v2board_template.dart';
 
 /// Production [ReaderService] (docs/architecture.md §6, §13).
 ///
@@ -35,6 +44,8 @@ class RuleReaderService implements ReaderService {
     required this._ruleStore,
     required this._stepExecutor,
     required this._clock,
+    this._directSecretVault,
+    this._platforms,
     Map<String, ReaderAdapter> customAdapters = const {},
     this._uuid = const Uuid(),
   }) : _customAdapters = Map.unmodifiable(customAdapters);
@@ -43,6 +54,8 @@ class RuleReaderService implements ReaderService {
   final RuleStore _ruleStore;
   final StepExecutor _stepExecutor;
   final Clock _clock;
+  final DirectSecretVault? _directSecretVault;
+  final PlatformRepository? _platforms;
   final Map<String, ReaderAdapter> _customAdapters;
   final Uuid _uuid;
 
@@ -121,11 +134,24 @@ class RuleReaderService implements ReaderService {
     final validPrice = _hasValidPricePair(s.priceMinor, s.currency);
     final readPrice = validPrice ? s.priceMinor : null;
     final readCurrency = validPrice ? s.currency : null;
+    final validQuota =
+        s.quotaUnit != null &&
+        Subscription.hasValidQuota(
+          s.quotaUnit,
+          s.quotaUsed,
+          s.quotaTotal,
+          s.quotaCurrency,
+        );
+    final QuotaUnit? readQuotaUnit = validQuota ? s.quotaUnit : null;
+    final int? readQuotaUsed = validQuota ? s.quotaUsed : null;
+    final int? readQuotaTotal = validQuota ? s.quotaTotal : null;
+    final String? readQuotaCurrency = validQuota ? s.quotaCurrency : null;
 
     return _db.transaction(() async {
       final existing = await _findPrimarySubscription(accountId);
       if (existing == null) {
-        final due = s.nextDueDate;
+        final isNoExpiry = s.noExpiry == true;
+        final due = s.nextDueDate ?? (isNoExpiry ? _clock.today() : null);
         if (due == null) {
           appLogger.i(
             'Skipping initial snapshot insert for account ${account.id}: '
@@ -143,9 +169,14 @@ class RuleReaderService implements ReaderService {
           cycle: BillingCycle.monthly,
           anchorDate: due,
           nextDueDate: due,
-          autoRenew: s.autoRenew ?? true,
+          autoRenew: s.autoRenew ?? !isNoExpiry,
           status: SubscriptionStatus.active,
-          source: DataSource.webReader,
+          source: s.source ?? DataSource.webReader,
+          noExpiry: isNoExpiry,
+          quotaUnit: readQuotaUnit,
+          quotaUsed: readQuotaUsed,
+          quotaTotal: readQuotaTotal,
+          quotaCurrency: readQuotaCurrency,
           localUpdatedAt: _clock.now().toUtc(),
         );
         await _db
@@ -264,6 +295,32 @@ class RuleReaderService implements ReaderService {
         }
       }
 
+      if (s.noExpiry != null && s.noExpiry != existing.noExpiry) {
+        updated = updated.copyWith(noExpiry: s.noExpiry!);
+        changed = true;
+      }
+
+      if (validQuota &&
+          (readQuotaUnit != existing.quotaUnit ||
+              readQuotaUsed != existing.quotaUsed ||
+              readQuotaTotal != existing.quotaTotal ||
+              readQuotaCurrency != existing.quotaCurrency)) {
+        updated = updated.copyWith(
+          quotaUnit: readQuotaUnit,
+          quotaUsed: readQuotaUsed,
+          quotaTotal: readQuotaTotal,
+          quotaCurrency: readQuotaCurrency,
+        );
+        changed = true;
+      }
+
+      if (s.source != null &&
+          existing.source == DataSource.manual &&
+          s.source != existing.source) {
+        updated = updated.copyWith(source: s.source!);
+        changed = true;
+      }
+
       if (changed) {
         await _db
             .into(_db.subscriptions)
@@ -356,9 +413,58 @@ class RuleReaderService implements ReaderService {
   Future<ReaderAdapter?> _adapterFor(String platformId) async {
     final custom = _customAdapters[platformId];
     if (custom != null) return custom;
+
+    final platform = await _findPlatformMeta(platformId);
+    final channel = platform?.readChannel;
+    if (channel == ReadChannel.subUrl) {
+      final vault = _directSecretVault;
+      if (vault == null) return null;
+      return VpnSubUrlReaderAdapter(platformId: platformId, secretVault: vault);
+    }
+    if (channel == ReadChannel.apiKey || platformId == 'deepseek') {
+      final vault = _directSecretVault;
+      if (vault == null) return null;
+      return DeepSeekBalanceReaderAdapter(
+        platformId: platformId,
+        secretVault: vault,
+      );
+    }
+    if (channel == ReadChannel.tplV2board) {
+      final panelUrl = platform?.homepageUrl;
+      if (panelUrl == null || panelUrl.trim().isEmpty) return null;
+      try {
+        final rule = V2BoardTemplate.buildRule(
+          platformId: platformId,
+          panelUrl: panelUrl,
+        );
+        return RuleBasedReaderAdapter(rule: rule, executor: _stepExecutor);
+      } on RuleFormatException catch (e) {
+        appLogger.w(
+          'V2Board template rejected for platform $platformId: ${e.message}',
+        );
+        return null;
+      }
+    }
+
     final rule = await _ruleStore.getRule(platformId);
     if (rule == null) return null;
     return RuleBasedReaderAdapter(rule: rule, executor: _stepExecutor);
+  }
+
+  Future<Platform?> _findPlatformMeta(String platformId) async {
+    final customRow =
+        await (_db.select(_db.customPlatforms)
+              ..where((t) => t.id.equals(platformId) & t.deletedAt.isNull()))
+            .getSingleOrNull();
+    if (customRow != null) return customRow.toEntity();
+
+    final repo = _platforms;
+    if (repo == null) return null;
+    final all = await repo.watchAll().first;
+    for (final p in all) {
+      if (p.id == platformId) return p;
+    }
+    return null;
   }
 
   Future<Account?> _findAccount(String accountId) async {
@@ -387,7 +493,11 @@ class RuleReaderService implements ReaderService {
             .get();
     if (rows.isEmpty) return null;
     for (final row in rows) {
-      if (row.source == DataSource.webReader) return row.toEntity();
+      if (row.source == DataSource.webReader ||
+          row.source == DataSource.subUrl ||
+          row.source == DataSource.apiKey) {
+        return row.toEntity();
+      }
     }
     return rows.first.toEntity();
   }

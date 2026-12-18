@@ -11,6 +11,7 @@ import '../data/local/drift_device_settings_store.dart';
 import '../data/local/drift_platform_repository.dart';
 import '../data/local/drift_subscription_repository.dart';
 import '../data/local/keychain_credential_vault.dart';
+import '../data/local/keychain_direct_secret_vault.dart';
 import '../data/local/platform_catalog_loader.dart';
 import '../data/local/session_webview_cleaner.dart';
 import '../data/remote/local_only_sync_service.dart';
@@ -20,10 +21,12 @@ import '../data/repositories/account_repository.dart';
 import '../data/repositories/cost_summary_service.dart';
 import '../data/repositories/credential_vault.dart';
 import '../data/repositories/device_settings_store.dart';
+import '../data/repositories/direct_secret_vault.dart';
 import '../data/repositories/in_memory/in_memory_account_repository.dart';
 import '../data/repositories/in_memory/in_memory_cost_summary_service.dart';
 import '../data/repositories/in_memory/in_memory_credential_vault.dart';
 import '../data/repositories/in_memory/in_memory_device_settings_store.dart';
+import '../data/repositories/in_memory/in_memory_direct_secret_vault.dart';
 import '../data/repositories/in_memory/in_memory_platform_repository.dart';
 import '../data/repositories/in_memory/in_memory_reader_service.dart';
 import '../data/repositories/in_memory/in_memory_reminder_service.dart';
@@ -104,6 +107,7 @@ DriftAccountRepository driftAccountRepository(Ref ref) =>
       db: ref.watch(appDatabaseProvider),
       sessionCleaner: const SessionWebViewCleaner(),
       clock: ref.watch(clockProvider),
+      directSecretVault: ref.watch(directSecretVaultProvider),
     );
 
 @Riverpod(keepAlive: true)
@@ -226,6 +230,8 @@ ReaderService readerService(Ref ref) {
     ruleStore: ref.watch(ruleStoreProvider),
     stepExecutor: const SessionWebViewStepExecutor(),
     clock: ref.watch(clockProvider),
+    directSecretVault: ref.watch(directSecretVaultProvider),
+    platforms: ref.watch(platformRepositoryProvider),
   );
 }
 
@@ -254,6 +260,16 @@ CredentialVault credentialVault(Ref ref) {
   final vault = KeychainCredentialVault(clock: clock);
   ref.onDispose(vault.dispose);
   return vault;
+}
+
+/// On-device Keychain store for L1 direct-read secrets (VPN subscription URLs
+/// and DeepSeek API keys, docs/architecture.md §13.2.4).
+@Riverpod(keepAlive: true)
+DirectSecretVault directSecretVault(Ref ref) {
+  if (ref.watch(useFakeDataProvider)) {
+    return InMemoryDirectSecretVault();
+  }
+  return KeychainDirectSecretVault();
 }
 
 /// The device time zone reminders are placed in (IANA id from the OS).

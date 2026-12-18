@@ -305,7 +305,14 @@ class KeychainCredentialVault implements CredentialVault {
   Future<void> deleteAll() async {
     if (!await isAvailable()) return;
     try {
-      await _backend.deleteAllSecrets();
+      // Delete only web autofill credential entries (`secret.v1.*` + `index.v1`)
+      // so sibling Keychain namespaces (e.g. `direct.v1.*` L1 secrets) are
+      // preserved intact.
+      final entries = await _readIndexSafe();
+      for (final entry in entries) {
+        await _backend.deleteSecret(_secretKey(entry.id));
+      }
+      await _backend.deleteSecret(_indexKey);
       _notifyChanged();
     } on PlatformException catch (e) {
       appLogger.w('Keychain deleteAll failed: ${e.code}');

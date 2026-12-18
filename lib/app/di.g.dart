@@ -278,7 +278,7 @@ final class DriftAccountRepositoryProvider
 }
 
 String _$driftAccountRepositoryHash() =>
-    r'be0a24976ae8dbc7a2158a6674c2919d89d8a008';
+    r'8dd94b563fd6b6442cc07a7cbb916f7c4c9baab1';
 
 @ProviderFor(accountRepository)
 final accountRepositoryProvider = AccountRepositoryProvider._();
@@ -783,7 +783,7 @@ final class ReaderServiceProvider
   }
 }
 
-String _$readerServiceHash() => r'f5558338d878b88d5a5c436d206f4ce4324bfd65';
+String _$readerServiceHash() => r'19de7690769aab515bcc765f43ca34bb4e0f7627';
 
 @ProviderFor(driftDeviceSettingsStore)
 final driftDeviceSettingsStoreProvider = DriftDeviceSettingsStoreProvider._();
@@ -922,6 +922,61 @@ final class CredentialVaultProvider
 }
 
 String _$credentialVaultHash() => r'609158cb3ecbd7d19c638843187d461362146d6a';
+
+/// On-device Keychain store for L1 direct-read secrets (VPN subscription URLs
+/// and DeepSeek API keys, docs/architecture.md §13.2.4).
+
+@ProviderFor(directSecretVault)
+final directSecretVaultProvider = DirectSecretVaultProvider._();
+
+/// On-device Keychain store for L1 direct-read secrets (VPN subscription URLs
+/// and DeepSeek API keys, docs/architecture.md §13.2.4).
+
+final class DirectSecretVaultProvider
+    extends
+        $FunctionalProvider<
+          DirectSecretVault,
+          DirectSecretVault,
+          DirectSecretVault
+        >
+    with $Provider<DirectSecretVault> {
+  /// On-device Keychain store for L1 direct-read secrets (VPN subscription URLs
+  /// and DeepSeek API keys, docs/architecture.md §13.2.4).
+  DirectSecretVaultProvider._()
+    : super(
+        from: null,
+        argument: null,
+        retry: null,
+        name: r'directSecretVaultProvider',
+        isAutoDispose: false,
+        dependencies: null,
+        $allTransitiveDependencies: null,
+      );
+
+  @override
+  String debugGetCreateSourceHash() => _$directSecretVaultHash();
+
+  @$internal
+  @override
+  $ProviderElement<DirectSecretVault> $createElement(
+    $ProviderPointer pointer,
+  ) => $ProviderElement(pointer);
+
+  @override
+  DirectSecretVault create(Ref ref) {
+    return directSecretVault(ref);
+  }
+
+  /// {@macro riverpod.override_with_value}
+  Override overrideWithValue(DirectSecretVault value) {
+    return $ProviderOverride(
+      origin: this,
+      providerOverride: $SyncValueProvider<DirectSecretVault>(value),
+    );
+  }
+}
+
+String _$directSecretVaultHash() => r'b7fb949c82b460311cb158c51bd5375d65fa7fd0';
 
 /// The device time zone reminders are placed in (IANA id from the OS).
 
