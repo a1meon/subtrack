@@ -681,7 +681,7 @@ final class RuleStoreStatusProvider
   }
 }
 
-String _$ruleStoreStatusHash() => r'4d1cf7601dc81f61f5c6678baae277574bef4f5f';
+String _$ruleStoreStatusHash() => r'71c12b067b2c3eadcb512317577fb1ec908921da';
 
 /// Manual rule update check action for Settings › About.
 ///

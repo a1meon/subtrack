@@ -149,8 +149,8 @@ abstract final class SsrfUrlGuard {
     if (b0 == 0) return true; // 0.0.0.0/8 (unspecified / current network)
     if (b0 == 10) return true; // 10.0.0.0/8 (RFC 1918 private)
     if (b0 == 127) return true; // 127.0.0.0/8 (loopback)
-    if (b0 == 169 && b1 == 254)
-      return true; // 169.254.0.0/16 (link-local / IMDS)
+    // 169.254.0.0/16 (link-local / IMDS)
+    if (b0 == 169 && b1 == 254) return true;
     if (b0 == 172 && b1 >= 16 && b1 <= 31) return true; // 172.16.0.0/12 private
     if (b0 == 192 && b1 == 168) return true; // 192.168.0.0/16 private
     if (b0 == 100 && b1 >= 64 && b1 <= 127) return true; // 100.64.0.0/10 CGNAT
