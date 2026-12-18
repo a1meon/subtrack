@@ -321,6 +321,19 @@ class _SubscriptionEditorState extends ConsumerState<SubscriptionEditor> {
             ..accountId = accounts.first.id
             ..newAccount = false;
         }
+      } else if (!model.isEdit &&
+          !model.newAccount &&
+          model.accountId != null &&
+          !accounts.any((a) => a.id == model.accountId)) {
+        // Heal if a previously selected account was deleted asynchronously
+        // (e.g. orphan read-flow account cleaned up after backing out).
+        if (!widget.newAccount && accounts.isNotEmpty) {
+          model.accountId = accounts.first.id;
+        } else {
+          model
+            ..accountId = null
+            ..newAccount = true;
+        }
       }
       body = Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,

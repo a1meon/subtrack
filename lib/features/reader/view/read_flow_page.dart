@@ -13,6 +13,7 @@ import '../../../domain/entities/subscription_snapshot.dart';
 import '../../../shared/widgets/app_button.dart';
 import '../../../shared/widgets/empty_state.dart';
 import '../../../shared/widgets/platform_avatar.dart';
+import '../../accounts/accounts_controller.dart';
 import '../../settings/reminder_controller.dart';
 import '../read_failure.dart';
 import '../read_flow_controller.dart';
@@ -123,13 +124,15 @@ class _ReadFlowPageState extends ConsumerState<ReadFlowPage> {
 
   void _exit(ReadFlowExit exit, {String? subscriptionId}) {
     final c = _controller;
+    final discardedNewAccount =
+        exit == ReadFlowExit.closed && (c?.createdAccount ?? false);
     if (c != null && exit != ReadFlowExit.closed) c.keepAccount();
     final nav = Navigator.of(context);
     if (nav.canPop()) {
       nav.pop(
         ReadFlowResult(
           exit,
-          accountId: c?.account?.id,
+          accountId: discardedNewAccount ? null : c?.account?.id,
           subscriptionId: subscriptionId,
         ),
       );
@@ -139,22 +142,20 @@ class _ReadFlowPageState extends ConsumerState<ReadFlowPage> {
   }
 
   /// Synchronously cancels active work and pops immediately (<16ms).
-  /// Any created orphan account / native session cleanup runs asynchronously
-  /// after the pop so the WebView unmounts first and slow channels never block.
+  /// Any created orphan account / native session cleanup starts immediately
+  /// after popping without awaiting, so navigation never freezes and the DB
+  /// soft-delete commits promptly while `SessionWebViewCleaner` retries any
+  /// transient `sessionInUse` while the native WebView finishes unmounting.
   void _closeImmediately() {
     if (_closing) return;
     _closing = true;
     final c = _controller;
     c?.cancel();
-    if (c != null && c.createdAccount) {
-      unawaited(
-        Future<void>.delayed(
-          Duration.zero,
-          c.discardCreatedAccount,
-        ).catchError((Object _) {}),
-      );
-    }
+    final shouldDiscard = c != null && c.createdAccount;
     _exit(ReadFlowExit.closed);
+    if (shouldDiscard) {
+      unawaited(c.discardCreatedAccount().catchError((Object _) {}));
+    }
   }
 
   Future<void> _hideIntro() async {
@@ -216,12 +217,7 @@ class _ReadFlowPageState extends ConsumerState<ReadFlowPage> {
           _closing = true;
           c?.cancel();
           if (c != null && c.createdAccount) {
-            unawaited(
-              Future<void>.delayed(
-                Duration.zero,
-                c.discardCreatedAccount,
-              ).catchError((Object _) {}),
-            );
+            unawaited(c.discardCreatedAccount().catchError((Object _) {}));
           }
         }
       },
@@ -267,51 +263,55 @@ class _ReadFlowPageState extends ConsumerState<ReadFlowPage> {
     );
   }
 
-  Widget _body(ReadFlowStep step, ReadFlowController c, Platform platform) =>
-      switch (step) {
-        IntroStep() => ReadIntroView(
-          platform: platform,
-          account: c.account,
-          siblings: _siblings,
-          busy: _busy,
-          onContinue: ({label, required hideIntro}) => _guard(() async {
-            if (hideIntro) await _hideIntro();
-            await c.continueFromIntro(label: label);
-          }),
+  Widget _body(ReadFlowStep step, ReadFlowController c, Platform platform) {
+    final liveSiblings =
+        ref.watch(platformAccountsProvider(widget.platformId)).value ??
+        _siblings;
+    return switch (step) {
+      IntroStep() => ReadIntroView(
+        platform: platform,
+        account: c.account,
+        siblings: liveSiblings,
+        busy: _busy,
+        onContinue: ({label, required hideIntro}) => _guard(() async {
+          if (hideIntro) await _hideIntro();
+          await c.continueFromIntro(label: label);
+        }),
+      ),
+      PreparingStep() => _PreparingView(
+        platform: platform,
+        onCancel: _closeImmediately,
+      ),
+      ReadingStep(:final stage) => ReadingView(
+        platform: platform,
+        stage: stage,
+        onCancel: _closeImmediately,
+      ),
+      ConfirmStep(:final snapshot, :final previous) => ReadConfirmView(
+        snapshot: snapshot,
+        previous: previous,
+        busy: _busy,
+        onSave: (s) => _save(s, edit: false),
+        onEditAfter: (s) => _save(s, edit: true),
+      ),
+      SavedStep(:final conflicts) => ReadSavedView(
+        conflicts: conflicts,
+        onDone: () => _exit(ReadFlowExit.saved),
+      ),
+      FailedStep(:final failure) => ReadFailureView(
+        failure: failure,
+        platformName: platform.name,
+        onRetry: () => unawaited(
+          failure == ReadFailure.loginUnavailable ? c.relogin() : c.read(),
         ),
-        PreparingStep() => _PreparingView(
-          platform: platform,
-          onCancel: _closeImmediately,
-        ),
-        ReadingStep(:final stage) => ReadingView(
-          platform: platform,
-          stage: stage,
-          onCancel: _closeImmediately,
-        ),
-        ConfirmStep(:final snapshot, :final previous) => ReadConfirmView(
-          snapshot: snapshot,
-          previous: previous,
-          busy: _busy,
-          onSave: (s) => _save(s, edit: false),
-          onEditAfter: (s) => _save(s, edit: true),
-        ),
-        SavedStep(:final conflicts) => ReadSavedView(
-          conflicts: conflicts,
-          onDone: () => _exit(ReadFlowExit.saved),
-        ),
-        FailedStep(:final failure) => ReadFailureView(
-          failure: failure,
-          platformName: platform.name,
-          onRetry: () => unawaited(
-            failure == ReadFailure.loginUnavailable ? c.relogin() : c.read(),
-          ),
-          onRelogin: () => unawaited(c.relogin()),
-          onManual: () => _exit(ReadFlowExit.manual),
-          onClose: _closeImmediately,
-          onKeepAccount: () => _exit(ReadFlowExit.keptAccount),
-        ),
-        LoginStep() => const SizedBox.shrink(),
-      };
+        onRelogin: () => unawaited(c.relogin()),
+        onManual: () => _exit(ReadFlowExit.manual),
+        onClose: _closeImmediately,
+        onKeepAccount: () => _exit(ReadFlowExit.keptAccount),
+      ),
+      LoginStep() => const SizedBox.shrink(),
+    };
+  }
 }
 
 class _PreparingView extends StatelessWidget {

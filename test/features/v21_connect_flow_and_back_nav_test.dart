@@ -78,6 +78,30 @@ class _HangingDeleteAccountRepo extends InMemoryAccountRepository {
   }
 }
 
+/// Account repository whose [delete] can be delayed manually to simulate an
+/// asynchronous DB delete racing against immediate re-entry / manual switch.
+class _DelayedDeleteAccountRepo extends InMemoryAccountRepository {
+  _DelayedDeleteAccountRepo(super.store);
+
+  final List<Completer<void>> pendingDeletes = [];
+  int deleteCalls = 0;
+
+  @override
+  Future<void> delete(String accountId) async {
+    deleteCalls++;
+    final gate = Completer<void>();
+    pendingDeletes.add(gate);
+    await gate.future;
+    await super.delete(accountId);
+  }
+
+  void completeAllDeletes() {
+    for (final c in pendingDeletes) {
+      if (!c.isCompleted) c.complete();
+    }
+  }
+}
+
 /// Reader service whose [refresh] never completes (simulating slow network).
 class _HangingRefreshReaderService extends InMemoryReaderService {
   _HangingRefreshReaderService(super.store);
@@ -464,5 +488,113 @@ void main() {
       expect(find.text(r'$20.00'), findsOneWidget);
       expect(find.text('不限时'), findsOneWidget);
     });
+
+    testWidgets(
+      '6. Rapid back from LoginView -> MethodChoice -> immediate re-enter auto-read & manual switch leaves zero orphan accounts or stale label errors',
+      (tester) async {
+        final slowWebView = _SlowWebViewController();
+        late _DelayedDeleteAccountRepo delayedAccounts;
+
+        final container = await pumpApp(
+          tester,
+          size: const Size(393, 844),
+          loginWebViewBuilder: (
+            context,
+            spec,
+            onUrlChanged, {
+            onViewCreated,
+            onBlockedThirdPartyAuth,
+            onLoginFormDetected,
+            onCredentialSubmitted,
+          }) => _SlowFakeWebView(controller: slowWebView),
+          overrides: [
+            accountRepositoryProvider.overrideWith((ref) {
+              delayedAccounts = _DelayedDeleteAccountRepo(
+                ref.watch(inMemoryStoreProvider),
+              );
+              return delayedAccounts;
+            }),
+          ],
+        );
+        final store = container.read(inMemoryStoreProvider);
+        // Remove existing ChatGPT accounts so we test a clean slate.
+        final chatgptAccountIds = store.accounts
+            .where((a) => a.platformId == 'chatgpt')
+            .map((a) => a.id)
+            .toSet();
+        store.subscriptions.removeWhere(
+          (s) => chatgptAccountIds.contains(s.accountId),
+        );
+        store.accounts.removeWhere((a) => a.platformId == 'chatgpt');
+        store.notify();
+        await tester.pumpAndSettle();
+
+        // Open add sheet -> ChatGPT -> MethodChoice -> 登录并自动读取.
+        await tester.tap(find.byTooltip('添加订阅'));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('ChatGPT').last);
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('登录并自动读取'));
+        await tester.pumpAndSettle();
+
+        // Create temporary account "主力" and enter LoginView (WebView active).
+        await tester.enterText(find.byType(TextField), '主力');
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('继续登录'));
+        await tester.pumpAndSettle();
+        expect(find.byType(LoginView), findsOneWidget);
+        expect(
+          store.accounts.where((a) => a.platformId == 'chatgpt'),
+          hasLength(1),
+        );
+
+        // Back out of LoginView -> IntroStep -> MethodChoice while delete is still pending!
+        await tester.tap(find.byKey(const ValueKey('login_view_back_button')));
+        await tester.pumpAndSettle();
+        await tester.tap(find.byKey(const ValueKey('read_flow_back_button')));
+        await tester.pumpAndSettle();
+        expect(find.byType(MethodChoice), findsOneWidget);
+        expect(delayedAccounts.deleteCalls, 1);
+
+        // Immediately tap 登录并自动读取 again BEFORE previous delete finishes!
+        await tester.tap(find.text('登录并自动读取'));
+        await tester.pumpAndSettle();
+        await tester.enterText(find.byType(TextField), '主力');
+        await tester.pump();
+        // Before delete finishes, label shows duplicate; once delete commits,
+        // live sibling watching clears the error automatically without leaving.
+        delayedAccounts.completeAllDeletes();
+        await tester.pumpAndSettle();
+        expect(find.text('这个平台已有同名账号'), findsNothing);
+        expect(store.accounts.where((a) => a.platformId == 'chatgpt'), isEmpty);
+
+        // Re-enter LoginView cleanly with the same label "主力", then back out again.
+        await tester.tap(find.text('继续登录'));
+        await tester.pumpAndSettle();
+        expect(find.byType(LoginView), findsOneWidget);
+        await tester.tap(find.byKey(const ValueKey('login_view_back_button')));
+        await tester.pumpAndSettle();
+        await tester.tap(find.byKey(const ValueKey('read_flow_back_button')));
+        await tester.pumpAndSettle();
+        expect(find.byType(MethodChoice), findsOneWidget);
+        expect(delayedAccounts.deleteCalls, 2);
+
+        // Immediately tap 手动填写 BEFORE the second delete finishes!
+        await tester.tap(find.text('手动填写'));
+        await tester.pumpAndSettle();
+        expect(find.byType(SubscriptionForm), findsOneWidget);
+
+        // Now let the async orphan account delete finish: SubscriptionForm
+        // must heal cleanly to new-account mode with zero orphan accounts left.
+        delayedAccounts.completeAllDeletes();
+        await tester.pumpAndSettle();
+        expect(store.accounts.where((a) => a.platformId == 'chatgpt'), isEmpty);
+        final form = tester.widget<SubscriptionForm>(
+          find.byType(SubscriptionForm),
+        );
+        expect(form.model.newAccount, isTrue);
+        expect(form.model.accountId, isNull);
+      },
+    );
   });
 }
