@@ -2,7 +2,8 @@ import 'dart:convert';
 
 import '../session_webview_platform_interface.dart';
 
-/// Headless operations on an account's isolated web session (§7).
+/// Headless operations and autofill bridge on an account's isolated web
+/// session (§7).
 class SessionWebViewClient {
   const SessionWebViewClient();
 
@@ -47,6 +48,28 @@ class SessionWebViewClient {
   /// (`WKWebsiteDataStore.remove(forIdentifier:)`). Must be called when an
   /// account is deleted. Fails with code `sessionInUse` while a
   /// [SessionWebView] or a running [runSteps] uses the session.
+  ///
+  /// Does not remove Keychain credentials; those stay on device for re-login
+  /// autofill until explicitly deleted via the credential vault.
   Future<void> clear(String sessionKey) =>
       SessionWebViewPlatform.instance.clear(sessionKey);
+
+  /// Fills [username] and [password] into a visible login form in the active
+  /// visible [SessionWebView] identified by [viewId], after natively
+  /// re-verifying that the current authoritative main-frame origin matches
+  /// [expectedOrigin].
+  ///
+  /// Returns `true` when a visible password input was filled; never clicks
+  /// submit.
+  Future<bool> fillCredential({
+    required int viewId,
+    required String expectedOrigin,
+    required String username,
+    required String password,
+  }) => SessionWebViewPlatform.instance.fillCredential(
+    viewId,
+    expectedOrigin,
+    username,
+    password,
+  );
 }

@@ -1,5 +1,6 @@
 // Unit tests for the Foundation-only parts of session_webview (JSONPath,
-// HostAllowlist, StepExtraction). They need no Flutter or WebKit host:
+// HostAllowlist, StepExtraction, LoginSecurityPolicy). They need no Flutter or
+// WebKit host:
 //   plugins/session_webview/darwin/pure_tests/run.sh
 import Foundation
 
@@ -94,6 +95,314 @@ do {
   expect(!list.allows(URL(string: "https://chatgpt.com.evil.io/")), "prefix trick")
   expect(list.allows(URL(string: "about:blank")), "about:blank")
   expect(!list.allows(nil), "nil URL")
+}
+
+// MARK: CanonicalOrigin
+
+do {
+  expect(
+    CanonicalOrigin.normalize(scheme: "https", host: "ChatGPT.COM", port: 0) == "https://chatgpt.com",
+    "port 0 normalized to default https"
+  )
+  expect(
+    CanonicalOrigin.normalize(scheme: "HTTPS", host: "chatgpt.com", port: 443) == "https://chatgpt.com",
+    "port 443 normalized to default https"
+  )
+  expect(
+    CanonicalOrigin.normalize(scheme: "https", host: "auth.openai.com", port: nil)
+      == "https://auth.openai.com",
+    "nil port normalized"
+  )
+  expect(
+    CanonicalOrigin.normalize(scheme: "https", host: "auth.openai.com", port: 8443)
+      == "https://auth.openai.com:8443",
+    "custom port preserved"
+  )
+  expect(
+    CanonicalOrigin.normalize(scheme: "http", host: "chatgpt.com", port: 80) == nil,
+    "http rejected"
+  )
+  expect(
+    CanonicalOrigin.normalize(scheme: "file", host: "localhost", port: 0) == nil,
+    "file scheme rejected"
+  )
+  expect(
+    CanonicalOrigin.normalize(scheme: "about", host: "blank", port: 0) == nil,
+    "about scheme rejected"
+  )
+  expect(
+    CanonicalOrigin.normalize(scheme: "https", host: "", port: 0) == nil,
+    "empty host rejected"
+  )
+  expect(
+    CanonicalOrigin.normalize(scheme: "https", host: "evil.com/path", port: 0) == nil,
+    "host with slash rejected"
+  )
+  expect(
+    CanonicalOrigin.normalize(scheme: "https", host: "a@b.com", port: 0) == nil,
+    "host with @ rejected"
+  )
+  expect(
+    CanonicalOrigin.normalize(scheme: "https", host: "chatgpt.com", port: 70000) == nil,
+    "out-of-range port rejected"
+  )
+  expect(
+    CanonicalOrigin.from(url: URL(string: "https://Auth.OpenAI.com:443/u/login?state=1"))
+      == "https://auth.openai.com",
+    "from(url:) strips path/query and normalizes default 443"
+  )
+  expect(
+    CanonicalOrigin.from(url: URL(string: "https://auth.openai.com:8443/u/login"))
+      == "https://auth.openai.com:8443",
+    "from(url:) keeps custom port"
+  )
+  expect(
+    CanonicalOrigin.matches("https://chatgpt.com", expected: "https://CHATGPT.com:443"),
+    "origin match ignores case and explicit 443"
+  )
+  expect(
+    !CanonicalOrigin.matches("https://chatgpt.com", expected: "https://auth.openai.com"),
+    "cross-origin rejected"
+  )
+  expect(
+    !CanonicalOrigin.matches("https://chatgpt.com:8443", expected: "https://chatgpt.com"),
+    "different port rejected"
+  )
+  expect(
+    !CanonicalOrigin.matches("http://chatgpt.com", expected: "http://chatgpt.com"),
+    "http match rejected"
+  )
+}
+
+// MARK: ThirdPartyAuthPolicy
+
+do {
+  expect(
+    ThirdPartyAuthPolicy.blockedProviderHost(for: URL(string: "https://accounts.google.com/o/oauth2"))
+      == "accounts.google.com",
+    "Google OAuth blocked"
+  )
+  expect(
+    ThirdPartyAuthPolicy.blockedProviderHost(for: URL(string: "https://ID.ACCOUNTS.GOOGLE.COM/v3"))
+      == "id.accounts.google.com",
+    "Google OAuth subdomain blocked (case-insensitive)"
+  )
+  expect(
+    ThirdPartyAuthPolicy.blockedProviderHost(for: URL(string: "https://appleid.apple.com/auth"))
+      == "appleid.apple.com",
+    "Apple OAuth blocked"
+  )
+  expect(
+    ThirdPartyAuthPolicy.blockedProviderHost(
+      for: URL(string: "https://login.microsoftonline.com/common/oauth2"))
+      == "login.microsoftonline.com",
+    "Microsoft OAuth blocked"
+  )
+  expect(
+    ThirdPartyAuthPolicy.blockedProviderHost(for: URL(string: "https://login.live.com/oauth20"))
+      == "login.live.com",
+    "Live OAuth blocked"
+  )
+  expect(
+    ThirdPartyAuthPolicy.blockedProviderHost(for: URL(string: "https://github.com/login/oauth"))
+      == "github.com",
+    "GitHub OAuth blocked"
+  )
+  expect(
+    ThirdPartyAuthPolicy.blockedProviderHost(for: URL(string: "https://api.github.com/user"))
+      == "api.github.com",
+    "GitHub subdomain blocked"
+  )
+  expect(
+    ThirdPartyAuthPolicy.blockedProviderHost(for: URL(string: "https://evilgithub.com/login")) == nil,
+    "suffix trick not treated as GitHub"
+  )
+  expect(
+    ThirdPartyAuthPolicy.blockedProviderHost(for: URL(string: "https://github.com.evil.io/login"))
+      == nil,
+    "prefix trick not treated as GitHub"
+  )
+  expect(
+    ThirdPartyAuthPolicy.blockedProviderHost(for: URL(string: "https://chatgpt.com/auth/login"))
+      == nil,
+    "normal platform login allowed"
+  )
+}
+
+// MARK: LoginNavigationPolicy
+
+do {
+  // Even if a rule allowlist contains accounts.google.com, third-party OAuth
+  // must still be blocked with explicit notification.
+  let list = HostAllowlist(["chatgpt.com", "*.openai.com", "accounts.google.com"])
+
+  expect(
+    LoginNavigationPolicy.decide(
+      url: URL(string: "https://challenges.cloudflare.com/cdn-cgi/challenge"),
+      hasTargetFrame: true,
+      targetIsMainFrame: false,
+      allowlist: list
+    ) == .allow,
+    "subframe verification iframe is always allowed"
+  )
+  expect(
+    LoginNavigationPolicy.decide(
+      url: URL(string: "https://auth.openai.com/popup"),
+      hasTargetFrame: false,
+      targetIsMainFrame: false,
+      allowlist: list
+    ) == .allow,
+    "targetFrame == nil for allowed host proceeds to createWebViewWith"
+  )
+  expect(
+    LoginNavigationPolicy.decide(
+      url: nil,
+      hasTargetFrame: false,
+      targetIsMainFrame: false,
+      allowlist: list
+    ) == .allow,
+    "targetFrame == nil with nil URL (window.open()) proceeds to createWebViewWith"
+  )
+  expect(
+    LoginNavigationPolicy.decide(
+      url: URL(string: "about:blank"),
+      hasTargetFrame: false,
+      targetIsMainFrame: false,
+      allowlist: list
+    ) == .allow,
+    "targetFrame == nil with about:blank proceeds to createWebViewWith"
+  )
+  expect(
+    LoginNavigationPolicy.decide(
+      url: URL(string: "https://accounts.google.com/o/oauth2/auth"),
+      hasTargetFrame: false,
+      targetIsMainFrame: false,
+      allowlist: list
+    ) == .blockThirdParty(providerHost: "accounts.google.com"),
+    "targetFrame == nil hitting restricted OAuth returns blockThirdParty"
+  )
+  expect(
+    LoginNavigationPolicy.decide(
+      url: URL(string: "https://accounts.google.com/o/oauth2/auth"),
+      hasTargetFrame: true,
+      targetIsMainFrame: true,
+      allowlist: list
+    ) == .blockThirdParty(providerHost: "accounts.google.com"),
+    "main frame hitting restricted OAuth returns blockThirdParty even if allowlisted"
+  )
+  expect(
+    LoginNavigationPolicy.decide(
+      url: URL(string: "https://unlisted.example.com/"),
+      hasTargetFrame: false,
+      targetIsMainFrame: false,
+      allowlist: list
+    ) == .cancel,
+    "targetFrame == nil for unlisted host is cancelled"
+  )
+  expect(
+    LoginNavigationPolicy.decide(
+      url: URL(string: "https://unlisted.example.com/"),
+      hasTargetFrame: true,
+      targetIsMainFrame: true,
+      allowlist: list
+    ) == .cancel,
+    "main frame for unlisted host is cancelled"
+  )
+  expect(
+    LoginNavigationPolicy.decide(
+      url: URL(string: "https://chatgpt.com/"),
+      hasTargetFrame: true,
+      targetIsMainFrame: true,
+      allowlist: list
+    ) == .allow,
+    "main frame for allowlisted host is allowed"
+  )
+}
+
+// MARK: LoginScriptMessageValidator
+
+do {
+  expect(
+    LoginScriptMessageValidator.parse(
+      isMainFrame: false,
+      scheme: "https",
+      host: "chatgpt.com",
+      port: 0,
+      body: ["type": "loginFormDetected", "hasPasswordField": true]
+    ) == nil,
+    "subframe script message is dropped"
+  )
+  expect(
+    LoginScriptMessageValidator.parse(
+      isMainFrame: true,
+      scheme: "http",
+      host: "chatgpt.com",
+      port: 80,
+      body: ["type": "loginFormDetected", "hasPasswordField": true]
+    ) == nil,
+    "http origin script message is dropped"
+  )
+  expect(
+    LoginScriptMessageValidator.parse(
+      isMainFrame: true,
+      scheme: "https",
+      host: "Auth.OpenAI.com",
+      port: 443,
+      body: [
+        "type": "loginFormDetected",
+        "origin": "https://spoofed.example.com",
+        "hasPasswordField": true,
+      ]
+    ) == .formDetected(origin: "https://auth.openai.com", hasPasswordField: true),
+    "native securityOrigin overrides any JS-supplied origin"
+  )
+  expect(
+    LoginScriptMessageValidator.parse(
+      isMainFrame: true,
+      scheme: "https",
+      host: "auth.openai.com",
+      port: 8443,
+      body: [
+        "type": "credentialSubmitted",
+        "username": "  alice@example.com  ",
+        "password": "s3cr3t",
+      ]
+    )
+      == .credentialSubmitted(
+        origin: "https://auth.openai.com:8443",
+        username: "alice@example.com",
+        password: "s3cr3t"
+      ),
+    "valid main-frame credential submission parsed with canonical origin"
+  )
+  expect(
+    LoginScriptMessageValidator.parse(
+      isMainFrame: true,
+      scheme: "https",
+      host: "auth.openai.com",
+      port: 443,
+      body: [
+        "type": "credentialSubmitted",
+        "username": "alice@example.com",
+        "password": "",
+      ]
+    ) == nil,
+    "empty password rejected"
+  )
+  expect(
+    LoginScriptMessageValidator.parse(
+      isMainFrame: true,
+      scheme: "https",
+      host: "auth.openai.com",
+      port: 443,
+      body: [
+        "type": "credentialSubmitted",
+        "username": "   ",
+        "password": "s3cr3t",
+      ]
+    ) == nil,
+    "blank username rejected"
+  )
 }
 
 print("\(checks - failures)/\(checks) checks passed")

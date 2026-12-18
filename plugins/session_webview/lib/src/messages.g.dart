@@ -117,6 +117,9 @@ class SessionWebViewHostApi {
 
   /// Removes the data store for [sessionKey]
   /// (`WKWebsiteDataStore.remove(forIdentifier:)`).
+  ///
+  /// Does not clear on-device Keychain credentials; those are managed
+  /// exclusively through [KeychainVaultHostApi].
   Future<void> clear(String sessionKey) async {
     final pigeonVar_channelName =
         'dev.flutter.pigeon.session_webview.SessionWebViewHostApi.clear$pigeonVar_messageChannelSuffix';
@@ -135,6 +138,156 @@ class SessionWebViewHostApi {
       isNullValid: true,
     );
   }
+
+  /// Fills [username] and [password] into a visible login form in the live
+  /// main frame of [viewId] after re-verifying that the current authoritative
+  /// main-frame origin equals [expectedOrigin].
+  ///
+  /// Returns `true` if a visible password input was filled; never clicks
+  /// submit.
+  Future<bool> fillCredential(
+    int viewId,
+    String expectedOrigin,
+    String username,
+    String password,
+  ) async {
+    final pigeonVar_channelName =
+        'dev.flutter.pigeon.session_webview.SessionWebViewHostApi.fillCredential$pigeonVar_messageChannelSuffix';
+    final pigeonVar_channel = BasicMessageChannel<Object?>(
+      pigeonVar_channelName,
+      pigeonChannelCodec,
+      binaryMessenger: pigeonVar_binaryMessenger,
+    );
+    final Future<Object?> pigeonVar_sendFuture = pigeonVar_channel.send(
+      <Object?>[viewId, expectedOrigin, username, password],
+    );
+    final pigeonVar_replyList = await pigeonVar_sendFuture as List<Object?>?;
+    final Object? pigeonVar_replyValue = _extractReplyValueOrThrow(
+      pigeonVar_replyList,
+      pigeonVar_channelName,
+      isNullValid: false,
+    );
+    return pigeonVar_replyValue! as bool;
+  }
+}
+
+class KeychainVaultHostApi {
+  /// Constructor for [KeychainVaultHostApi]. The [binaryMessenger] named argument is
+  /// available for dependency injection. If it is left null, the default
+  /// BinaryMessenger will be used which routes to the host platform.
+  KeychainVaultHostApi({
+    BinaryMessenger? binaryMessenger,
+    String messageChannelSuffix = '',
+  }) : pigeonVar_binaryMessenger = binaryMessenger,
+       pigeonVar_messageChannelSuffix = messageChannelSuffix.isNotEmpty
+           ? '.$messageChannelSuffix'
+           : '';
+
+  final BinaryMessenger? pigeonVar_binaryMessenger;
+  static const MessageCodec<Object?> pigeonChannelCodec = _PigeonCodec();
+
+  final String pigeonVar_messageChannelSuffix;
+
+  /// Returns `true` when the on-device Data Protection Keychain is available
+  /// for this build; never falls back to plaintext storage.
+  Future<bool> isAvailable() async {
+    final pigeonVar_channelName =
+        'dev.flutter.pigeon.session_webview.KeychainVaultHostApi.isAvailable$pigeonVar_messageChannelSuffix';
+    final pigeonVar_channel = BasicMessageChannel<Object?>(
+      pigeonVar_channelName,
+      pigeonChannelCodec,
+      binaryMessenger: pigeonVar_binaryMessenger,
+    );
+    final Future<Object?> pigeonVar_sendFuture = pigeonVar_channel.send(null);
+    final pigeonVar_replyList = await pigeonVar_sendFuture as List<Object?>?;
+    final Object? pigeonVar_replyValue = _extractReplyValueOrThrow(
+      pigeonVar_replyList,
+      pigeonVar_channelName,
+      isNullValid: false,
+    );
+    return pigeonVar_replyValue! as bool;
+  }
+
+  /// Reads the UTF-8 secret stored under [key], or `null` if absent.
+  Future<String?> readSecret(String key) async {
+    final pigeonVar_channelName =
+        'dev.flutter.pigeon.session_webview.KeychainVaultHostApi.readSecret$pigeonVar_messageChannelSuffix';
+    final pigeonVar_channel = BasicMessageChannel<Object?>(
+      pigeonVar_channelName,
+      pigeonChannelCodec,
+      binaryMessenger: pigeonVar_binaryMessenger,
+    );
+    final Future<Object?> pigeonVar_sendFuture = pigeonVar_channel.send(
+      <Object?>[key],
+    );
+    final pigeonVar_replyList = await pigeonVar_sendFuture as List<Object?>?;
+    final Object? pigeonVar_replyValue = _extractReplyValueOrThrow(
+      pigeonVar_replyList,
+      pigeonVar_channelName,
+      isNullValid: true,
+    );
+    return pigeonVar_replyValue as String?;
+  }
+
+  /// Stores [value] under [key] with
+  /// `kSecAttrAccessibleWhenUnlockedThisDeviceOnly` and
+  /// `kSecAttrSynchronizable = false`.
+  Future<void> writeSecret(String key, String value) async {
+    final pigeonVar_channelName =
+        'dev.flutter.pigeon.session_webview.KeychainVaultHostApi.writeSecret$pigeonVar_messageChannelSuffix';
+    final pigeonVar_channel = BasicMessageChannel<Object?>(
+      pigeonVar_channelName,
+      pigeonChannelCodec,
+      binaryMessenger: pigeonVar_binaryMessenger,
+    );
+    final Future<Object?> pigeonVar_sendFuture = pigeonVar_channel.send(
+      <Object?>[key, value],
+    );
+    final pigeonVar_replyList = await pigeonVar_sendFuture as List<Object?>?;
+    _extractReplyValueOrThrow(
+      pigeonVar_replyList,
+      pigeonVar_channelName,
+      isNullValid: true,
+    );
+  }
+
+  /// Deletes the secret stored under [key] (no-op if absent).
+  Future<void> deleteSecret(String key) async {
+    final pigeonVar_channelName =
+        'dev.flutter.pigeon.session_webview.KeychainVaultHostApi.deleteSecret$pigeonVar_messageChannelSuffix';
+    final pigeonVar_channel = BasicMessageChannel<Object?>(
+      pigeonVar_channelName,
+      pigeonChannelCodec,
+      binaryMessenger: pigeonVar_binaryMessenger,
+    );
+    final Future<Object?> pigeonVar_sendFuture = pigeonVar_channel.send(
+      <Object?>[key],
+    );
+    final pigeonVar_replyList = await pigeonVar_sendFuture as List<Object?>?;
+    _extractReplyValueOrThrow(
+      pigeonVar_replyList,
+      pigeonVar_channelName,
+      isNullValid: true,
+    );
+  }
+
+  /// Deletes all secrets stored by this vault service on the device.
+  Future<void> deleteAllSecrets() async {
+    final pigeonVar_channelName =
+        'dev.flutter.pigeon.session_webview.KeychainVaultHostApi.deleteAllSecrets$pigeonVar_messageChannelSuffix';
+    final pigeonVar_channel = BasicMessageChannel<Object?>(
+      pigeonVar_channelName,
+      pigeonChannelCodec,
+      binaryMessenger: pigeonVar_binaryMessenger,
+    );
+    final Future<Object?> pigeonVar_sendFuture = pigeonVar_channel.send(null);
+    final pigeonVar_replyList = await pigeonVar_sendFuture as List<Object?>?;
+    _extractReplyValueOrThrow(
+      pigeonVar_replyList,
+      pigeonVar_channelName,
+      isNullValid: true,
+    );
+  }
 }
 
 abstract class SessionWebViewEventsApi {
@@ -142,6 +295,23 @@ abstract class SessionWebViewEventsApi {
 
   /// Called by the visible login view whenever its main-frame URL changes.
   void onUrlChanged(int viewId, String url);
+
+  /// Called when a main-frame navigation or pop-up targets a restricted
+  /// third-party OAuth host and has been blocked natively.
+  void onBlockedThirdPartyAuth(int viewId, String providerHost);
+
+  /// Called when the main frame detects or updates visibility of a login form.
+  /// [origin] is constructed natively from `WKFrameInfo.securityOrigin`.
+  void onLoginFormDetected(int viewId, String origin, bool hasPasswordField);
+
+  /// Called when a main-frame login form submits a non-empty credential draft.
+  /// [origin] is constructed natively from `WKFrameInfo.securityOrigin`.
+  void onCredentialSubmitted(
+    int viewId,
+    String origin,
+    String username,
+    String password,
+  );
 
   static void setUp(
     SessionWebViewEventsApi? api, {
@@ -166,6 +336,96 @@ abstract class SessionWebViewEventsApi {
           final String arg_url = args[1]! as String;
           try {
             api.onUrlChanged(arg_viewId, arg_url);
+            return wrapResponse(empty: true);
+          } on PlatformException catch (e) {
+            return wrapResponse(error: e);
+          } catch (e) {
+            return wrapResponse(
+              error: PlatformException(code: 'error', message: e.toString()),
+            );
+          }
+        });
+      }
+    }
+    {
+      final pigeonVar_channel = BasicMessageChannel<Object?>(
+        'dev.flutter.pigeon.session_webview.SessionWebViewEventsApi.onBlockedThirdPartyAuth$messageChannelSuffix',
+        pigeonChannelCodec,
+        binaryMessenger: binaryMessenger,
+      );
+      if (api == null) {
+        pigeonVar_channel.setMessageHandler(null);
+      } else {
+        pigeonVar_channel.setMessageHandler((Object? message) async {
+          final List<Object?> args = message! as List<Object?>;
+          final int arg_viewId = args[0]! as int;
+          final String arg_providerHost = args[1]! as String;
+          try {
+            api.onBlockedThirdPartyAuth(arg_viewId, arg_providerHost);
+            return wrapResponse(empty: true);
+          } on PlatformException catch (e) {
+            return wrapResponse(error: e);
+          } catch (e) {
+            return wrapResponse(
+              error: PlatformException(code: 'error', message: e.toString()),
+            );
+          }
+        });
+      }
+    }
+    {
+      final pigeonVar_channel = BasicMessageChannel<Object?>(
+        'dev.flutter.pigeon.session_webview.SessionWebViewEventsApi.onLoginFormDetected$messageChannelSuffix',
+        pigeonChannelCodec,
+        binaryMessenger: binaryMessenger,
+      );
+      if (api == null) {
+        pigeonVar_channel.setMessageHandler(null);
+      } else {
+        pigeonVar_channel.setMessageHandler((Object? message) async {
+          final List<Object?> args = message! as List<Object?>;
+          final int arg_viewId = args[0]! as int;
+          final String arg_origin = args[1]! as String;
+          final bool arg_hasPasswordField = args[2]! as bool;
+          try {
+            api.onLoginFormDetected(
+              arg_viewId,
+              arg_origin,
+              arg_hasPasswordField,
+            );
+            return wrapResponse(empty: true);
+          } on PlatformException catch (e) {
+            return wrapResponse(error: e);
+          } catch (e) {
+            return wrapResponse(
+              error: PlatformException(code: 'error', message: e.toString()),
+            );
+          }
+        });
+      }
+    }
+    {
+      final pigeonVar_channel = BasicMessageChannel<Object?>(
+        'dev.flutter.pigeon.session_webview.SessionWebViewEventsApi.onCredentialSubmitted$messageChannelSuffix',
+        pigeonChannelCodec,
+        binaryMessenger: binaryMessenger,
+      );
+      if (api == null) {
+        pigeonVar_channel.setMessageHandler(null);
+      } else {
+        pigeonVar_channel.setMessageHandler((Object? message) async {
+          final List<Object?> args = message! as List<Object?>;
+          final int arg_viewId = args[0]! as int;
+          final String arg_origin = args[1]! as String;
+          final String arg_username = args[2]! as String;
+          final String arg_password = args[3]! as String;
+          try {
+            api.onCredentialSubmitted(
+              arg_viewId,
+              arg_origin,
+              arg_username,
+              arg_password,
+            );
             return wrapResponse(empty: true);
           } on PlatformException catch (e) {
             return wrapResponse(error: e);

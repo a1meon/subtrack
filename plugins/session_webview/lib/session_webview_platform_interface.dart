@@ -34,4 +34,14 @@ abstract class SessionWebViewPlatform extends PlatformInterface {
   Future<void> clear(String sessionKey) {
     throw UnimplementedError('clear() has not been implemented.');
   }
+
+  /// See [SessionWebViewClient.fillCredential].
+  Future<bool> fillCredential(
+    int viewId,
+    String expectedOrigin,
+    String username,
+    String password,
+  ) {
+    throw UnimplementedError('fillCredential() has not been implemented.');
+  }
 }

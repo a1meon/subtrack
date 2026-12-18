@@ -19,4 +19,12 @@ class PigeonSessionWebView extends SessionWebViewPlatform {
 
   @override
   Future<void> clear(String sessionKey) => _hostApi.clear(sessionKey);
+
+  @override
+  Future<bool> fillCredential(
+    int viewId,
+    String expectedOrigin,
+    String username,
+    String password,
+  ) => _hostApi.fillCredential(viewId, expectedOrigin, username, password);
 }

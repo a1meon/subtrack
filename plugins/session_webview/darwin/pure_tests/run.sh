@@ -6,5 +6,6 @@ src="$here/../session_webview/Sources/session_webview"
 out="$(mktemp -d)/pure_tests"
 swiftc -swift-version 5 -o "$out" \
   "$src/JSONPath.swift" "$src/HostAllowlist.swift" "$src/StepExtraction.swift" \
+  "$src/LoginSecurityPolicy.swift" \
   "$here/main.swift"
 "$out"

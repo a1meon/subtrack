@@ -24,6 +24,7 @@ public class SessionWebviewPlugin: NSObject, FlutterPlugin, SessionWebViewHostAp
 
     let instance = SessionWebviewPlugin()
     SessionWebViewHostApiSetup.setUp(binaryMessenger: messenger, api: instance)
+    KeychainVaultHostApiSetup.setUp(binaryMessenger: messenger, api: KeychainVault())
     let events = SessionWebViewEventsApi(binaryMessenger: messenger)
     registrar.register(LoginViewFactory(events: events), withId: sessionWebViewViewType)
   }
@@ -34,6 +35,20 @@ public class SessionWebviewPlugin: NSObject, FlutterPlugin, SessionWebViewHostAp
 
   func clear(sessionKey: String) async throws {
     try await Self.clearOnMain(sessionKey: sessionKey)
+  }
+
+  func fillCredential(
+    viewId: Int64,
+    expectedOrigin: String,
+    username: String,
+    password: String
+  ) async throws -> Bool {
+    await Self.fillOnMain(
+      viewId: viewId,
+      expectedOrigin: expectedOrigin,
+      username: username,
+      password: password
+    )
   }
 
   @MainActor
@@ -48,5 +63,22 @@ public class SessionWebviewPlugin: NSObject, FlutterPlugin, SessionWebViewHostAp
   @MainActor
   private static func clearOnMain(sessionKey: String) async throws {
     try await SessionDataStores.remove(SessionDataStores.identifier(sessionKey))
+  }
+
+  @MainActor
+  private static func fillOnMain(
+    viewId: Int64,
+    expectedOrigin: String,
+    username: String,
+    password: String
+  ) async -> Bool {
+    guard let controller = LoginWebViewRegistry.shared.controller(for: viewId) else {
+      return false
+    }
+    return await controller.fillCredential(
+      expectedOrigin: expectedOrigin,
+      username: username,
+      password: password
+    )
   }
 }

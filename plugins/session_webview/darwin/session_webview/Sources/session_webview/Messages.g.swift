@@ -110,7 +110,17 @@ protocol SessionWebViewHostApi {
   func runSteps(sessionKey: String, stepsJson: String, allowedHosts: [String]) async throws -> String
   /// Removes the data store for [sessionKey]
   /// (`WKWebsiteDataStore.remove(forIdentifier:)`).
+  ///
+  /// Does not clear on-device Keychain credentials; those are managed
+  /// exclusively through [KeychainVaultHostApi].
   func clear(sessionKey: String) async throws
+  /// Fills [username] and [password] into a visible login form in the live
+  /// main frame of [viewId] after re-verifying that the current authoritative
+  /// main-frame origin equals [expectedOrigin].
+  ///
+  /// Returns `true` if a visible password input was filled; never clicks
+  /// submit.
+  func fillCredential(viewId: Int64, expectedOrigin: String, username: String, password: String) async throws -> Bool
 }
 
 /// Generated setup class from Pigeon to handle messages through the `binaryMessenger`.
@@ -145,6 +155,9 @@ class SessionWebViewHostApiSetup {
     }
     /// Removes the data store for [sessionKey]
     /// (`WKWebsiteDataStore.remove(forIdentifier:)`).
+    ///
+    /// Does not clear on-device Keychain credentials; those are managed
+    /// exclusively through [KeychainVaultHostApi].
     let clearChannel = FlutterBasicMessageChannel(name: "dev.flutter.pigeon.session_webview.SessionWebViewHostApi.clear\(channelSuffix)", binaryMessenger: binaryMessenger, codec: codec)
     if let api = api {
       clearChannel.setMessageHandler { message, reply in
@@ -162,6 +175,147 @@ class SessionWebViewHostApiSetup {
     } else {
       clearChannel.setMessageHandler(nil)
     }
+    /// Fills [username] and [password] into a visible login form in the live
+    /// main frame of [viewId] after re-verifying that the current authoritative
+    /// main-frame origin equals [expectedOrigin].
+    ///
+    /// Returns `true` if a visible password input was filled; never clicks
+    /// submit.
+    let fillCredentialChannel = FlutterBasicMessageChannel(name: "dev.flutter.pigeon.session_webview.SessionWebViewHostApi.fillCredential\(channelSuffix)", binaryMessenger: binaryMessenger, codec: codec)
+    if let api = api {
+      fillCredentialChannel.setMessageHandler { message, reply in
+        let args = message as! [Any?]
+        let viewIdArg = args[0] as! Int64
+        let expectedOriginArg = args[1] as! String
+        let usernameArg = args[2] as! String
+        let passwordArg = args[3] as! String
+        Task { @MainActor in
+          do {
+            let result = try await api.fillCredential(viewId: viewIdArg, expectedOrigin: expectedOriginArg, username: usernameArg, password: passwordArg)
+            reply(wrapResult(result))
+          } catch {
+            reply(wrapError(error))
+          }
+        }
+      }
+    } else {
+      fillCredentialChannel.setMessageHandler(nil)
+    }
+  }
+}
+/// Generated protocol from Pigeon that represents a handler of messages from Flutter.
+protocol KeychainVaultHostApi {
+  /// Returns `true` when the on-device Data Protection Keychain is available
+  /// for this build; never falls back to plaintext storage.
+  func isAvailable() async throws -> Bool
+  /// Reads the UTF-8 secret stored under [key], or `null` if absent.
+  func readSecret(key: String) async throws -> String?
+  /// Stores [value] under [key] with
+  /// `kSecAttrAccessibleWhenUnlockedThisDeviceOnly` and
+  /// `kSecAttrSynchronizable = false`.
+  func writeSecret(key: String, value: String) async throws
+  /// Deletes the secret stored under [key] (no-op if absent).
+  func deleteSecret(key: String) async throws
+  /// Deletes all secrets stored by this vault service on the device.
+  func deleteAllSecrets() async throws
+}
+
+/// Generated setup class from Pigeon to handle messages through the `binaryMessenger`.
+class KeychainVaultHostApiSetup {
+  static var codec: FlutterStandardMessageCodec { MessagesPigeonCodec.shared }
+  /// Sets up an instance of `KeychainVaultHostApi` to handle messages through the `binaryMessenger`.
+  static func setUp(binaryMessenger: FlutterBinaryMessenger, api: KeychainVaultHostApi?, messageChannelSuffix: String = "") {
+    let channelSuffix = messageChannelSuffix.count > 0 ? ".\(messageChannelSuffix)" : ""
+    /// Returns `true` when the on-device Data Protection Keychain is available
+    /// for this build; never falls back to plaintext storage.
+    let isAvailableChannel = FlutterBasicMessageChannel(name: "dev.flutter.pigeon.session_webview.KeychainVaultHostApi.isAvailable\(channelSuffix)", binaryMessenger: binaryMessenger, codec: codec)
+    if let api = api {
+      isAvailableChannel.setMessageHandler { _, reply in
+        Task { @MainActor in
+          do {
+            let result = try await api.isAvailable()
+            reply(wrapResult(result))
+          } catch {
+            reply(wrapError(error))
+          }
+        }
+      }
+    } else {
+      isAvailableChannel.setMessageHandler(nil)
+    }
+    /// Reads the UTF-8 secret stored under [key], or `null` if absent.
+    let readSecretChannel = FlutterBasicMessageChannel(name: "dev.flutter.pigeon.session_webview.KeychainVaultHostApi.readSecret\(channelSuffix)", binaryMessenger: binaryMessenger, codec: codec)
+    if let api = api {
+      readSecretChannel.setMessageHandler { message, reply in
+        let args = message as! [Any?]
+        let keyArg = args[0] as! String
+        Task { @MainActor in
+          do {
+            let result = try await api.readSecret(key: keyArg)
+            reply(wrapResult(result))
+          } catch {
+            reply(wrapError(error))
+          }
+        }
+      }
+    } else {
+      readSecretChannel.setMessageHandler(nil)
+    }
+    /// Stores [value] under [key] with
+    /// `kSecAttrAccessibleWhenUnlockedThisDeviceOnly` and
+    /// `kSecAttrSynchronizable = false`.
+    let writeSecretChannel = FlutterBasicMessageChannel(name: "dev.flutter.pigeon.session_webview.KeychainVaultHostApi.writeSecret\(channelSuffix)", binaryMessenger: binaryMessenger, codec: codec)
+    if let api = api {
+      writeSecretChannel.setMessageHandler { message, reply in
+        let args = message as! [Any?]
+        let keyArg = args[0] as! String
+        let valueArg = args[1] as! String
+        Task { @MainActor in
+          do {
+            try await api.writeSecret(key: keyArg, value: valueArg)
+            reply(wrapResult(nil))
+          } catch {
+            reply(wrapError(error))
+          }
+        }
+      }
+    } else {
+      writeSecretChannel.setMessageHandler(nil)
+    }
+    /// Deletes the secret stored under [key] (no-op if absent).
+    let deleteSecretChannel = FlutterBasicMessageChannel(name: "dev.flutter.pigeon.session_webview.KeychainVaultHostApi.deleteSecret\(channelSuffix)", binaryMessenger: binaryMessenger, codec: codec)
+    if let api = api {
+      deleteSecretChannel.setMessageHandler { message, reply in
+        let args = message as! [Any?]
+        let keyArg = args[0] as! String
+        Task { @MainActor in
+          do {
+            try await api.deleteSecret(key: keyArg)
+            reply(wrapResult(nil))
+          } catch {
+            reply(wrapError(error))
+          }
+        }
+      }
+    } else {
+      deleteSecretChannel.setMessageHandler(nil)
+    }
+    /// Deletes all secrets stored by this vault service on the device.
+    let deleteAllSecretsChannel = FlutterBasicMessageChannel(name: "dev.flutter.pigeon.session_webview.KeychainVaultHostApi.deleteAllSecrets\(channelSuffix)", binaryMessenger: binaryMessenger, codec: codec)
+    if let api = api {
+      deleteAllSecretsChannel.setMessageHandler { _, reply in
+        Task { @MainActor in
+          do {
+            try await api.deleteAllSecrets()
+            reply(wrapResult(nil))
+          } catch {
+            reply(wrapError(error))
+          }
+        }
+      }
+    } else {
+      deleteAllSecretsChannel.setMessageHandler(nil)
+    }
   }
 }
 
@@ -169,6 +323,15 @@ class SessionWebViewHostApiSetup {
 protocol SessionWebViewEventsApiProtocol {
   /// Called by the visible login view whenever its main-frame URL changes.
   @MainActor func onUrlChanged(viewId viewIdArg: Int64, url urlArg: String) async throws
+  /// Called when a main-frame navigation or pop-up targets a restricted
+  /// third-party OAuth host and has been blocked natively.
+  @MainActor func onBlockedThirdPartyAuth(viewId viewIdArg: Int64, providerHost providerHostArg: String) async throws
+  /// Called when the main frame detects or updates visibility of a login form.
+  /// [origin] is constructed natively from `WKFrameInfo.securityOrigin`.
+  @MainActor func onLoginFormDetected(viewId viewIdArg: Int64, origin originArg: String, hasPasswordField hasPasswordFieldArg: Bool) async throws
+  /// Called when a main-frame login form submits a non-empty credential draft.
+  /// [origin] is constructed natively from `WKFrameInfo.securityOrigin`.
+  @MainActor func onCredentialSubmitted(viewId viewIdArg: Int64, origin originArg: String, username usernameArg: String, password passwordArg: String) async throws
 }
 class SessionWebViewEventsApi: SessionWebViewEventsApiProtocol {
   private let binaryMessenger: FlutterBinaryMessenger
@@ -186,6 +349,72 @@ class SessionWebViewEventsApi: SessionWebViewEventsApiProtocol {
       let channelName: String = "dev.flutter.pigeon.session_webview.SessionWebViewEventsApi.onUrlChanged\(messageChannelSuffix)"
       let channel = FlutterBasicMessageChannel(name: channelName, binaryMessenger: binaryMessenger, codec: codec)
       channel.sendMessage([viewIdArg, urlArg] as [Any?]) { response in
+        guard let listResponse = response as? [Any?] else {
+          continuation.resume(throwing: createConnectionError(withChannelName: channelName))
+          return
+        }
+        if listResponse.count > 1 {
+          let code: String = listResponse[0] as! String
+          let message: String? = nilOrValue(listResponse[1])
+          let details: String? = nilOrValue(listResponse[2])
+          continuation.resume(throwing: PigeonError(code: code, message: message, details: details))
+        } else {
+          continuation.resume()
+        }
+      }
+    }
+  }
+  /// Called when a main-frame navigation or pop-up targets a restricted
+  /// third-party OAuth host and has been blocked natively.
+  @MainActor func onBlockedThirdPartyAuth(viewId viewIdArg: Int64, providerHost providerHostArg: String) async throws {
+    return try await withCheckedThrowingContinuation { continuation in
+      let channelName: String = "dev.flutter.pigeon.session_webview.SessionWebViewEventsApi.onBlockedThirdPartyAuth\(messageChannelSuffix)"
+      let channel = FlutterBasicMessageChannel(name: channelName, binaryMessenger: binaryMessenger, codec: codec)
+      channel.sendMessage([viewIdArg, providerHostArg] as [Any?]) { response in
+        guard let listResponse = response as? [Any?] else {
+          continuation.resume(throwing: createConnectionError(withChannelName: channelName))
+          return
+        }
+        if listResponse.count > 1 {
+          let code: String = listResponse[0] as! String
+          let message: String? = nilOrValue(listResponse[1])
+          let details: String? = nilOrValue(listResponse[2])
+          continuation.resume(throwing: PigeonError(code: code, message: message, details: details))
+        } else {
+          continuation.resume()
+        }
+      }
+    }
+  }
+  /// Called when the main frame detects or updates visibility of a login form.
+  /// [origin] is constructed natively from `WKFrameInfo.securityOrigin`.
+  @MainActor func onLoginFormDetected(viewId viewIdArg: Int64, origin originArg: String, hasPasswordField hasPasswordFieldArg: Bool) async throws {
+    return try await withCheckedThrowingContinuation { continuation in
+      let channelName: String = "dev.flutter.pigeon.session_webview.SessionWebViewEventsApi.onLoginFormDetected\(messageChannelSuffix)"
+      let channel = FlutterBasicMessageChannel(name: channelName, binaryMessenger: binaryMessenger, codec: codec)
+      channel.sendMessage([viewIdArg, originArg, hasPasswordFieldArg] as [Any?]) { response in
+        guard let listResponse = response as? [Any?] else {
+          continuation.resume(throwing: createConnectionError(withChannelName: channelName))
+          return
+        }
+        if listResponse.count > 1 {
+          let code: String = listResponse[0] as! String
+          let message: String? = nilOrValue(listResponse[1])
+          let details: String? = nilOrValue(listResponse[2])
+          continuation.resume(throwing: PigeonError(code: code, message: message, details: details))
+        } else {
+          continuation.resume()
+        }
+      }
+    }
+  }
+  /// Called when a main-frame login form submits a non-empty credential draft.
+  /// [origin] is constructed natively from `WKFrameInfo.securityOrigin`.
+  @MainActor func onCredentialSubmitted(viewId viewIdArg: Int64, origin originArg: String, username usernameArg: String, password passwordArg: String) async throws {
+    return try await withCheckedThrowingContinuation { continuation in
+      let channelName: String = "dev.flutter.pigeon.session_webview.SessionWebViewEventsApi.onCredentialSubmitted\(messageChannelSuffix)"
+      let channel = FlutterBasicMessageChannel(name: channelName, binaryMessenger: binaryMessenger, codec: codec)
+      channel.sendMessage([viewIdArg, originArg, usernameArg, passwordArg] as [Any?]) { response in
         guard let listResponse = response as? [Any?] else {
           continuation.resume(throwing: createConnectionError(withChannelName: channelName))
           return
