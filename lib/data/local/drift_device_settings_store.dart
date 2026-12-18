@@ -1,5 +1,6 @@
 import 'dart:convert';
 
+import '../../domain/entities/appearance_settings.dart';
 import '../../domain/entities/reminder_settings.dart';
 import '../repositories/device_settings_store.dart';
 import 'app_database.dart';
@@ -12,6 +13,20 @@ class DriftDeviceSettingsStore implements DeviceSettingsStore {
   final AppDatabase _db;
 
   static const _reminderKey = 'reminder_settings';
+  static const _appearanceKey = 'appearance';
+
+  /// Saved appearance settings; defaults to dark (`07:00–19:00`) when unset or
+  /// unreadable (§13.2.1).
+  Stream<AppearanceSettings> watchAppearanceSettings() =>
+      watchJson(_appearanceKey)
+          .map(AppearanceSettings.fromJsonOrDefault)
+          .distinct();
+
+  Future<AppearanceSettings> appearanceSettings() =>
+      watchAppearanceSettings().first;
+
+  Future<void> saveAppearanceSettings(AppearanceSettings settings) =>
+      putJson(_appearanceKey, settings.toJson());
 
   /// Saved reminder settings; defaults (3 and 1 days before, 09:00, paused
   /// subscriptions not reminded) when unset or unreadable. Fields missing

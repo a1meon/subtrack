@@ -8,33 +8,145 @@ part of 'appearance.dart';
 
 // GENERATED CODE - DO NOT MODIFY BY HAND
 // ignore_for_file: type=lint, type=warning
-/// Appearance setting (docs/design/04 §7 外观: 深色 · 浅色 · 跟随系统;
-/// V2 extends to 4 modes including scheduled, see docs/architecture.md §13 &
-/// §16.13), saved per device in [DeviceSettingsStore] under `appearance` as
-/// `{"mode": "dark" | "light" | "system"}`.
+/// Native system clock / time-zone change stream used by scheduled appearance
+/// switching (overridable in tests).
+
+@ProviderFor(appearanceTimeChanges)
+final appearanceTimeChangesProvider = AppearanceTimeChangesProvider._();
+
+/// Native system clock / time-zone change stream used by scheduled appearance
+/// switching (overridable in tests).
+
+final class AppearanceTimeChangesProvider
+    extends $FunctionalProvider<AsyncValue<Object?>, Object?, Stream<Object?>>
+    with $FutureModifier<Object?>, $StreamProvider<Object?> {
+  /// Native system clock / time-zone change stream used by scheduled appearance
+  /// switching (overridable in tests).
+  AppearanceTimeChangesProvider._()
+    : super(
+        from: null,
+        argument: null,
+        retry: null,
+        name: r'appearanceTimeChangesProvider',
+        isAutoDispose: false,
+        dependencies: null,
+        $allTransitiveDependencies: null,
+      );
+
+  @override
+  String debugGetCreateSourceHash() => _$appearanceTimeChangesHash();
+
+  @$internal
+  @override
+  $StreamProviderElement<Object?> $createElement($ProviderPointer pointer) =>
+      $StreamProviderElement(pointer);
+
+  @override
+  Stream<Object?> create(Ref ref) {
+    return appearanceTimeChanges(ref);
+  }
+}
+
+String _$appearanceTimeChangesHash() =>
+    r'f76a647efcc610960cdcef658c9e92bfbe47e030';
+
+/// Device-level 4-mode appearance settings provider (docs/architecture.md
+/// §13.2.1, §16.13): `dark` (default) | `light` | `system` | `scheduled`,
+/// persisted only in [DeviceSettingsStore] under `'appearance'`.
+
+@ProviderFor(AppearanceSettingsController)
+final appearanceSettingsControllerProvider =
+    AppearanceSettingsControllerProvider._();
+
+/// Device-level 4-mode appearance settings provider (docs/architecture.md
+/// §13.2.1, §16.13): `dark` (default) | `light` | `system` | `scheduled`,
+/// persisted only in [DeviceSettingsStore] under `'appearance'`.
+final class AppearanceSettingsControllerProvider
+    extends
+        $NotifierProvider<AppearanceSettingsController, AppearanceSettings> {
+  /// Device-level 4-mode appearance settings provider (docs/architecture.md
+  /// §13.2.1, §16.13): `dark` (default) | `light` | `system` | `scheduled`,
+  /// persisted only in [DeviceSettingsStore] under `'appearance'`.
+  AppearanceSettingsControllerProvider._()
+    : super(
+        from: null,
+        argument: null,
+        retry: null,
+        name: r'appearanceSettingsControllerProvider',
+        isAutoDispose: false,
+        dependencies: null,
+        $allTransitiveDependencies: null,
+      );
+
+  @override
+  String debugGetCreateSourceHash() => _$appearanceSettingsControllerHash();
+
+  @$internal
+  @override
+  AppearanceSettingsController create() => AppearanceSettingsController();
+
+  /// {@macro riverpod.override_with_value}
+  Override overrideWithValue(AppearanceSettings value) {
+    return $ProviderOverride(
+      origin: this,
+      providerOverride: $SyncValueProvider<AppearanceSettings>(value),
+    );
+  }
+}
+
+String _$appearanceSettingsControllerHash() =>
+    r'159618efedf4500e075c37b2deaac72981ad15dc';
+
+/// Device-level 4-mode appearance settings provider (docs/architecture.md
+/// §13.2.1, §16.13): `dark` (default) | `light` | `system` | `scheduled`,
+/// persisted only in [DeviceSettingsStore] under `'appearance'`.
+
+abstract class _$AppearanceSettingsController
+    extends $Notifier<AppearanceSettings> {
+  AppearanceSettings build();
+  @$mustCallSuper
+  @override
+  WhenComplete runBuild() {
+    final ref = this.ref as $Ref<AppearanceSettings, AppearanceSettings>;
+    final element =
+        ref.element
+            as $ClassProviderElement<
+              AnyNotifier<AppearanceSettings, AppearanceSettings>,
+              AppearanceSettings,
+              Object?,
+              Object?
+            >;
+    return element.handleCreate(ref, build);
+  }
+}
+
+/// Effective Flutter [ThemeMode] watched by `SubTrackApp`
+/// (docs/architecture.md §13.2.1, §16.13).
 ///
-/// Factory default is [ThemeMode.dark] (Obsidian dark pro theme) when no
-/// preference has been saved on this device.
+/// Factory default is [ThemeMode.dark] (Obsidian Dark Pro). In
+/// [AppAppearanceMode.scheduled] mode, automatically recalculates on
+/// `DeviceTimeZone` updates, OS time/timezone change events, and the next
+/// scheduled boundary (`dayStartMinutes` / `dayEndMinutes`).
 
 @ProviderFor(Appearance)
 final appearanceProvider = AppearanceProvider._();
 
-/// Appearance setting (docs/design/04 §7 外观: 深色 · 浅色 · 跟随系统;
-/// V2 extends to 4 modes including scheduled, see docs/architecture.md §13 &
-/// §16.13), saved per device in [DeviceSettingsStore] under `appearance` as
-/// `{"mode": "dark" | "light" | "system"}`.
+/// Effective Flutter [ThemeMode] watched by `SubTrackApp`
+/// (docs/architecture.md §13.2.1, §16.13).
 ///
-/// Factory default is [ThemeMode.dark] (Obsidian dark pro theme) when no
-/// preference has been saved on this device.
+/// Factory default is [ThemeMode.dark] (Obsidian Dark Pro). In
+/// [AppAppearanceMode.scheduled] mode, automatically recalculates on
+/// `DeviceTimeZone` updates, OS time/timezone change events, and the next
+/// scheduled boundary (`dayStartMinutes` / `dayEndMinutes`).
 final class AppearanceProvider
     extends $NotifierProvider<Appearance, ThemeMode> {
-  /// Appearance setting (docs/design/04 §7 外观: 深色 · 浅色 · 跟随系统;
-  /// V2 extends to 4 modes including scheduled, see docs/architecture.md §13 &
-  /// §16.13), saved per device in [DeviceSettingsStore] under `appearance` as
-  /// `{"mode": "dark" | "light" | "system"}`.
+  /// Effective Flutter [ThemeMode] watched by `SubTrackApp`
+  /// (docs/architecture.md §13.2.1, §16.13).
   ///
-  /// Factory default is [ThemeMode.dark] (Obsidian dark pro theme) when no
-  /// preference has been saved on this device.
+  /// Factory default is [ThemeMode.dark] (Obsidian Dark Pro). In
+  /// [AppAppearanceMode.scheduled] mode, automatically recalculates on
+  /// `DeviceTimeZone` updates, OS time/timezone change events, and the next
+  /// scheduled boundary (`dayStartMinutes` / `dayEndMinutes`).
   AppearanceProvider._()
     : super(
         from: null,
@@ -62,15 +174,15 @@ final class AppearanceProvider
   }
 }
 
-String _$appearanceHash() => r'89cb73586659c58c0fd4f789e6ea9f675a7bf2b8';
+String _$appearanceHash() => r'dd3c1dd6d5b924faeb0c0f55d6689092054a4ab5';
 
-/// Appearance setting (docs/design/04 §7 外观: 深色 · 浅色 · 跟随系统;
-/// V2 extends to 4 modes including scheduled, see docs/architecture.md §13 &
-/// §16.13), saved per device in [DeviceSettingsStore] under `appearance` as
-/// `{"mode": "dark" | "light" | "system"}`.
+/// Effective Flutter [ThemeMode] watched by `SubTrackApp`
+/// (docs/architecture.md §13.2.1, §16.13).
 ///
-/// Factory default is [ThemeMode.dark] (Obsidian dark pro theme) when no
-/// preference has been saved on this device.
+/// Factory default is [ThemeMode.dark] (Obsidian Dark Pro). In
+/// [AppAppearanceMode.scheduled] mode, automatically recalculates on
+/// `DeviceTimeZone` updates, OS time/timezone change events, and the next
+/// scheduled boundary (`dayStartMinutes` / `dayEndMinutes`).
 
 abstract class _$Appearance extends $Notifier<ThemeMode> {
   ThemeMode build();
