@@ -427,6 +427,44 @@ void main() {
       expect(dnsLookups, isEmpty);
     });
 
+    test('proxy-bypassed first hop resolving to private IP is blocked before any request', () async {
+      await SystemProxyHttpOverrides.install(
+        fetchSettings: () async => SystemProxySettings(
+          httpsProxy: const SystemProxyEndpoint(host: '127.0.0.1', port: 7890),
+          exceptions: const <String>['bypass.example.com'],
+        ),
+        findProxyFromEnvironment: (_, {environment}) => 'DIRECT',
+      );
+
+      final dnsLookups = <String>[];
+      final requestedUris = <Uri>[];
+      final downloader = SafeHttpDownloader(
+        securityPolicy: UriSecurityPolicy(
+          dnsLookup: (host) async {
+            dnsLookups.add(host);
+            return [InternetAddress('10.0.0.1')];
+          },
+        ),
+        clientFactory: () => _StubHttpClient(
+          requestedUris: requestedUris,
+          handler: (_) => _StubResponse.ok('should-never-reach'),
+        ),
+      );
+
+      await expectLater(
+        downloader.fetchText(Uri.parse('https://bypass.example.com/start')),
+        throwsA(
+          isA<SafeHttpException>().having(
+            (e) => e.kind,
+            'kind',
+            SafeHttpErrorKind.ssrfBlocked,
+          ),
+        ),
+      );
+      expect(dnsLookups, ['bypass.example.com']);
+      expect(requestedUris, isEmpty);
+    });
+
     test('proxied first hop redirecting to proxy-bypassed host resolving to private/loopback IP is blocked on second hop', () async {
       await SystemProxyHttpOverrides.install(
         fetchSettings: () async => SystemProxySettings(

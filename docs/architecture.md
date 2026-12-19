@@ -249,7 +249,7 @@ class BillingCycle { CycleUnit unit; int count; } // unit: day | week | month | 
 | **L2 声明式规则 + `SessionWebView`**（`RuleReaderService`） | 9 个内置平台 + 参数化模板 `tpl_v2board` | ① **9 个内置平台**：`chatgpt`、`claude`、`runninghub`、`cursor`、`midjourney`、`perplexity`、`netflix`、`bilibili`、`spotify`。<br>② **参数化 `tpl_v2board` 模板**：统一调用 `/api/v1/user/getSubscribe`，运行时**仅将用户配置的精确 `https://host` 注入 `allowedHosts`**（强制 HTTPS，禁止通配符）。（`tpl_sspanel` 预留在 schema 枚举中供后续扩展。） | 声明式步骤 + 严格 `allowedHosts` + Ed25519 验签 + 每账号独立 `WKWebsiteDataStore`。 |
 | **L3 目录预设 + 手动兜底** | 全量主流订阅目录（AI 工具 / 影音 / 音乐 / VPN / 其他） | `assets/platforms.json` + OTA `rules/index.json`（`schema: 2`）提供全量主流平台及 `planPresets`（套餐/周期/常见价位），配合 `isBundled`/`bundledWith`、`noExpiry`、用量四元组完成一键录入与追踪。 | 目录与规则索引均经 Ed25519 验签；不产生任何网络登录态。 |
 
-- **出站 HTTPS 与 SSRF 防护（`SsrfUrlGuard` / `SafeHttpDownloader`）**：L1 订阅链接、`tpl_v2board` 面板地址及三源更新下载器统一强制 `https://`，拒绝内嵌 `userInfo`、通配符、IPv6 zone-id、非标准 IPv4 记法与本机/私网字面量主机，并在直连模式下对每跳重定向的本机 DNS 解析结果拦截回环、RFC 1918、链路本地/云元数据、CGNAT 与 IPv6 ULA 地址；启用系统代理且目标主机走代理时跳过本机 DNS 校验，但仍执行字面量主机校验。**已知限制**：TUN 模式下为兼容代理客户端的 IPv4 Fake-IP DNS 应答，`198.18.0.0/15` 刻意放行；而 `fc00::/7` 段的 IPv6 Fake-IP 因与 IPv6 ULA 私网段重叠仍会被拦截。
+- **出站 HTTPS 与 SSRF 防护（`SsrfUrlGuard` / `SafeHttpDownloader`）**：L1 订阅链接、`tpl_v2board` 面板地址及三源更新下载器统一强制 `https://`，拒绝内嵌 `userInfo`、通配符、IPv6 zone-id、非标准 IPv4 记法与本机/私网字面量主机，并在直连模式下对每跳重定向的本机 DNS 解析结果拦截回环、RFC 1918、链路本地/云元数据、CGNAT 与 IPv6 ULA 地址；启用系统代理且目标主机走代理时跳过本机 DNS 校验，但仍执行字面量主机校验。**已知限制**：TUN 模式下为兼容代理客户端的 IPv4 Fake-IP DNS 应答，`198.18.0.0/15` 刻意放行；而 `fc00::/7` 段的 IPv6 Fake-IP 因与 IPv6 ULA 私网段重叠仍会被拦截，此时有效订阅链接也会被拒；不能放宽成“有一个公网地址就放行”，因为实际连接可能用到其中任何一个地址。检查解析结果后 `HttpClient` 连接时会再次解析，连接没有固定到已检查的地址；因每一跳都是 HTTPS 并按主机名校验证书而接受。系统代理不可达时会按 `PROXY …; DIRECT` 改为直连，且不做解析检查。
 
 ---
 
