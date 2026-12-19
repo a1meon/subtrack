@@ -368,7 +368,7 @@ class CustomPlatformRow extends DataClass
   final String? iconEmoji;
   final String? homepageUrl;
 
-  /// V2 category enum (`ai_tools` | `video` | `music` | `vpn` | `other`).
+  /// Local category, including extended values unsupported by V2 remote.
   final PlatformCategory category;
 
   /// V2 optional read channel type enum (`sub_url` | `tpl_v2board` |

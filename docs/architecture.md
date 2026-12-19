@@ -88,7 +88,7 @@ class Platform {            // 平台目录：ChatGPT、Claude、RunningHub、Cu
   String? iconEmoji;        // 用户自选 emoji（随自建平台同步）
   String? localIconPath;    // 用户自选图片，仅本机，不同步
   String? homepageUrl;
-  PlatformCategory category;// V2: ai_tools | video | music | vpn | other（旧值 ai -> ai_tools，storage -> other）
+  PlatformCategory category;// 平台默认分类，见 §3.2。单条订阅可独立选择分类。
   ReadChannel? readChannel; // V2 自建平台可选通道枚举: sub_url | tpl_v2board | tpl_sspanel | api_key（仅存枚举，严禁存链接/密钥/密码）
   List<PlanPreset> planPresets; // V2 内置目录/OTA 套餐预设（仅来自目录，不入云端 custom_platforms）
   bool supportsWebReader;   // 是否有 L2 WebView 读取规则
@@ -149,7 +149,9 @@ class BillingCycle { CycleUnit unit; int count; } // unit: day | week | month | 
   - `quotaUsed` 与 `quotaTotal` 均须 `>= 0`（可为空）；
   - 当 `quotaUnit == null` 时，`quotaUsed`、`quotaTotal`、`quotaCurrency` 必须全为 `null`；
   - `quotaCurrency != null` 当且仅当 `quotaUnit == balanceMinor`（且匹配 `^[A-Z]{3}$`）。
-- **分类迁移兼容（V2）**：四大主分类为 `ai_tools`（AI 工具）、`video`（影音视频）、`music`（音乐音频）、`vpn`（网络代理），加兜底 `other`。读取旧版局部/历史数据时自动归一化：`'ai' -> 'ai_tools'`、`'storage' -> 'other'`；上传 Supabase 前必须为规范枚举值。
+- **分类与搜索**　保留 `ai_tools`、`video`、`music`、`vpn`，增加 `design`（设计创作）、`development`（开发工具）、`cloud_storage`（云存储）、`productivity`（办公效率）、`membership`（购物与会员）、`security`（安全隐私）。`other` 兜底，「全部」只用于筛选。内置平台按 ID 采用应用目录的主分类，已验证的规则目录仍提供套餐等元数据。搜索别名不参与计数，自定义平台使用各自的 UUID。
+- **本地兼容**　Drift schema 3 在事务中放宽 V2 的自定义平台分类约束。由 V1 升级且该列无限制的库无需重建。历史 `ai` 继续解析为 `ai_tools`，`storage` 和未知值保留原有 `other` 行为。
+- **同步兼容**　单条订阅的手动分类以唯一的 `category:<wireValue>` 保存在 `manual_fields`。仅修改分类时只写该字段和同步标记，未指定分类时使用平台默认值。V2 服务端 `custom_platforms.category` 仅接受原四类及 `other`，因此新六类的平台默认值上传为 `other`，回拉时保留本机扩展分类。新设备上的自定义平台默认值可能显示「其他」。新建订阅（含首次自动读取）会把自定义平台的扩展分类记入订阅，支持新版客户端间同步。旧客户端保留该标记但不显示独立分类。
 - **剩余天数**按本地日历日差计算，不按 24 小时。
 - **灰色（muted，只管显示颜色）**：已暂停，或已关闭自动续费且过期超过 30 天。是否发提醒另见 §8：只有已暂停的订阅默认不提醒。
 - **续费一期**（左滑/通知按钮）：`nextDueDate` 按周期推一期，并把 `nextDueDate` 记入 `manualFields`。

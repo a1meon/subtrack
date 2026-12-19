@@ -24,8 +24,23 @@ Future<SaveResult> saveSubscription(
   BuildContext context,
   WidgetRef ref,
   SubscriptionFormModel m,
-  Platform platform,
-) async {
+  Platform platform, {
+  bool categoryOnly = false,
+}) async {
+  // Never round-trip unrelated fields through form defaults on a category
+  // change. In particular, reader prices may be unknown.
+  if (categoryOnly) {
+    try {
+      await ref
+          .read(subscriptionRepositoryProvider)
+          .setCategory(m.original!.id, m.categoryOverride!);
+      if (context.mounted) showToast(context, '已保存');
+      return const SaveResult(saved: true);
+    } on Object catch (_) {
+      if (context.mounted) showToast(context, '保存失败，请重试');
+      return const SaveResult();
+    }
+  }
   final today = ref.read(clockProvider).today();
   final siblings =
       ref.read(platformAccountsProvider(platform.id)).value ?? const [];

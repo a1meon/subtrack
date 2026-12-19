@@ -13,11 +13,13 @@ import '../../../domain/entities/subscription_view.dart';
 import '../../../shared/format.dart';
 import '../../../shared/widgets/adaptive.dart';
 import '../../../shared/widgets/app_button.dart';
+import '../../../shared/widgets/category_field.dart';
 import '../../../shared/widgets/empty_state.dart';
 import '../../../shared/widgets/platform_avatar.dart';
 import '../../../shared/widgets/platform_icon_picker.dart';
 import '../../../shared/widgets/skeleton.dart';
 import '../../../shared/widgets/tactile_scale.dart';
+import '../../../shared/widgets/toast.dart';
 import '../../home/home_controller.dart';
 import '../../home/home_sections.dart';
 import '../accounts_controller.dart';
@@ -186,6 +188,21 @@ class _PlatformDetailViewState extends ConsumerState<PlatformDetailView> {
                     ? () => _editCustomIcon(platform)
                     : null,
               ),
+              if (platform.isCustom)
+                CategoryField(
+                  label: '默认分类',
+                  category: platform.category,
+                  onChanged: (value) async {
+                    if (value == platform.category) return;
+                    try {
+                      await ref
+                          .read(platformRepositoryProvider)
+                          .updateCustom(id: platform.id, category: value);
+                    } on Object catch (_) {
+                      if (context.mounted) showToast(context, '保存失败，请重试');
+                    }
+                  },
+                ),
               const Divider(),
               for (var i = 0; i < ordered.length; i++) ...[
                 if (i > 0) const Divider(),

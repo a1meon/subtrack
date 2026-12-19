@@ -1,5 +1,7 @@
 import '../../../domain/entities/data_source.dart';
+import '../../../domain/entities/platform_category.dart';
 import '../../../domain/entities/subscription.dart';
+import '../../../domain/entities/subscription_category.dart';
 import '../../../domain/entities/subscription_draft.dart';
 import '../../../domain/entities/subscription_view.dart';
 import '../../../domain/services/due_date.dart';
@@ -52,7 +54,11 @@ class InMemorySubscriptionRepository implements SubscriptionRepository {
       quotaUsed: draft.quotaUsed,
       quotaTotal: draft.quotaTotal,
       quotaCurrency: draft.quotaCurrency,
-      manualFields: {...?existing?.manualFields, ...draft.editedFields},
+      manualFields: SubscriptionCategory.merge(
+        existing?.manualFields ??
+            _store.initialSubscriptionFields(draft.accountId),
+        draft.editedFields,
+      ),
       reminderOffsets: draft.reminderOffsets,
       note: draft.note,
       localUpdatedAt: _store.clock.now(),
@@ -63,6 +69,19 @@ class InMemorySubscriptionRepository implements SubscriptionRepository {
       ..add(subscription);
     _store.notify();
     return subscription;
+  }
+
+  @override
+  Future<void> setCategory(String id, PlatformCategory category) async {
+    final s = _find(id);
+    _replace(
+      s.copyWith(
+        manualFields: SubscriptionCategory.merge(s.manualFields, {
+          SubscriptionCategory.tag(category),
+        }),
+        localUpdatedAt: _store.clock.now(),
+      ),
+    );
   }
 
   @override

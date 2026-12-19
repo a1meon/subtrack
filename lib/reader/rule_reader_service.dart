@@ -172,6 +172,10 @@ class RuleReaderService implements ReaderService {
           autoRenew: s.autoRenew ?? !isNoExpiry,
           status: SubscriptionStatus.active,
           source: s.source ?? DataSource.webReader,
+          manualFields: await initialSubscriptionFields(
+            _db,
+            account.platformId,
+          ),
           noExpiry: isNoExpiry,
           quotaUnit: readQuotaUnit,
           quotaUsed: readQuotaUsed,

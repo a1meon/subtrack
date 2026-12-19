@@ -3,7 +3,9 @@ import 'package:freezed_annotation/freezed_annotation.dart';
 import '../value_objects/alert_level.dart';
 import 'account.dart';
 import 'platform.dart';
+import 'platform_category.dart';
 import 'subscription.dart';
+import 'subscription_category.dart';
 
 part 'subscription_view.freezed.dart';
 
@@ -26,6 +28,9 @@ abstract class SubscriptionView with _$SubscriptionView {
   }) = _SubscriptionView;
 
   const SubscriptionView._();
+
+  PlatformCategory get category =>
+      SubscriptionCategory.read(subscription.manualFields) ?? platform.category;
 
   String get platformName => platform.name;
   String get accountLabel => account.label;

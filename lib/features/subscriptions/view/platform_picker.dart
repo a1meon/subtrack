@@ -7,8 +7,10 @@ import '../../../app/theme/app_tokens.dart';
 import '../../../domain/entities/platform.dart';
 import '../../../domain/entities/platform_category.dart';
 import '../../../domain/entities/read_channel.dart';
+import '../../../shared/platform_categories.dart';
 import '../../../shared/quota_format.dart';
 import '../../../shared/widgets/app_button.dart';
+import '../../../shared/widgets/category_field.dart';
 import '../../../shared/widgets/empty_state.dart';
 import '../../../shared/widgets/grouped_section.dart';
 import '../../../shared/widgets/platform_avatar.dart';
@@ -19,23 +21,6 @@ import '../../accounts/accounts_controller.dart';
 import '../../home/home_category_filter.dart';
 import '../panel_address.dart';
 import 'field_row.dart';
-
-/// Display section titles for grouped "全部" view in [PlatformPicker].
-String _sectionTitleFor(PlatformCategory category) => switch (category) {
-  PlatformCategory.aiTools => 'AI 工具',
-  PlatformCategory.video => '视频娱乐',
-  PlatformCategory.music => '音乐播客',
-  PlatformCategory.vpn => 'VPN 与网络',
-  PlatformCategory.other => '效率与会员',
-};
-
-const List<PlatformCategory> _sectionOrder = [
-  PlatformCategory.aiTools,
-  PlatformCategory.video,
-  PlatformCategory.music,
-  PlatformCategory.vpn,
-  PlatformCategory.other,
-];
 
 /// Step 1 of adding (V2.2):
 /// - Search bar + standalone `+ 自定义` entry on top (never mixed into built-in rows).
@@ -65,6 +50,7 @@ class _PlatformPickerState extends ConsumerState<PlatformPicker> {
   final _panelFocus = FocusNode();
   UiCategoryFilter _category = UiCategoryFilter.all;
   PlatformCategory _customCategory = PlatformCategory.other;
+  bool _manualCategory = false;
   ReadChannel? _customChannel;
   String? _customIconEmoji;
   bool _localCreatingCustom = false;
@@ -126,7 +112,7 @@ class _PlatformPickerState extends ConsumerState<PlatformPicker> {
   void _setChannel(ReadChannel? channel) => setState(() {
     _customChannel = channel;
     _panelError = null;
-    if (_isPanel) _customCategory = PlatformCategory.vpn;
+    if (_isPanel && !_manualCategory) _customCategory = PlatformCategory.vpn;
   });
 
   Future<void> _pickCustomIcon() async {
@@ -152,15 +138,8 @@ class _PlatformPickerState extends ConsumerState<PlatformPicker> {
       setState(() => _customError = '请输入平台名称');
       return;
     }
-    final same = existing
-        .where((p) => p.name.toLowerCase() == name.toLowerCase())
-        .firstOrNull;
-    if (same != null) {
-      if (_isPanel && same.homepageUrl != panelUrl) {
-        setState(() => _customError = '已有同名平台，请换一个名称');
-        return;
-      }
-      widget.onPicked(same);
+    if (existing.any((p) => p.name.toLowerCase() == name.toLowerCase())) {
+      setState(() => _customError = '已有同名平台，请换一个名称');
       return;
     }
     setState(() {
@@ -237,7 +216,7 @@ class _PlatformPickerState extends ConsumerState<PlatformPicker> {
     final q = _search.text.trim().toLowerCase();
     final searched = [
       for (final p in all)
-        if (q.isEmpty || p.name.toLowerCase().contains(q)) p,
+        if (matchesPlatformQuery(p, q)) p,
     ];
     final filtered = [
       for (final p in searched)
@@ -260,7 +239,13 @@ class _PlatformPickerState extends ConsumerState<PlatformPicker> {
                 height: t.isDesktop ? 34 : 38,
                 child: TextField(
                   controller: _search,
-                  onChanged: (_) => setState(() {}),
+                  onChanged: (query) => setState(() {
+                    // A fresh query always searches across categories. Users
+                    // can still narrow these results with a subsequent tap.
+                    if (query.trim().isNotEmpty) {
+                      _category = UiCategoryFilter.all;
+                    }
+                  }),
                   style: t.text.body,
                   decoration: InputDecoration(
                     hintText: '搜索平台',
@@ -345,11 +330,21 @@ class _PlatformPickerState extends ConsumerState<PlatformPicker> {
             child: Column(
               children: [
                 Text(
-                  q.isNotEmpty ? '没有找到「${_search.text.trim()}」' : '暂无平台',
+                  q.isEmpty
+                      ? '暂无平台'
+                      : searched.isEmpty
+                      ? '没有找到「${_search.text.trim()}」'
+                      : '当前分类没有匹配的平台',
                   textAlign: TextAlign.center,
                   style: t.text.callout.copyWith(color: c.textSecondary),
                 ),
-                if (q.isNotEmpty) ...[
+                if (q.isNotEmpty && searched.isNotEmpty)
+                  TextButton(
+                    onPressed: () =>
+                        setState(() => _category = UiCategoryFilter.all),
+                    child: Text('查看全部 ${searched.length} 项'),
+                  )
+                else if (q.isNotEmpty) ...[
                   SizedBox(height: t.space.s3),
                   AppButton.primary(
                     label: '创建「${_search.text.trim()}」',
@@ -409,8 +404,8 @@ class _PlatformPickerState extends ConsumerState<PlatformPicker> {
       widgets.add(_buildPlatformCollection(items, isNarrow: isNarrow));
     }
 
-    for (final cat in _sectionOrder) {
-      addGroup(_sectionTitleFor(cat), [
+    for (final cat in PlatformCategory.values) {
+      addGroup(cat.label, [
         for (final p in builtIns)
           if (p.category == cat) p,
       ]);
@@ -563,31 +558,16 @@ class _PlatformPickerState extends ConsumerState<PlatformPicker> {
               onChanged: (_) => setState(() {}),
               onEditingComplete: () => _addCustom(all),
             ),
-            PopupMenuButton<PlatformCategory>(
+            CategoryField(
               key: const ValueKey('custom_platform_category_picker'),
-              tooltip: '选择分类',
-              initialValue: _customCategory,
-              onSelected: (cat) => setState(() {
+              category: _customCategory,
+              onChanged: (cat) => setState(() {
+                _manualCategory = true;
                 _customCategory = cat;
                 if (cat == PlatformCategory.vpn && _customChannel == null) {
                   _customChannel = ReadChannel.subUrl;
                 }
               }),
-              itemBuilder: (_) => [
-                for (final cat in PlatformCategory.values)
-                  PopupMenuItem(
-                    value: cat,
-                    child: Text(uiCategoryLabelOf(cat)),
-                  ),
-              ],
-              child: IgnorePointer(
-                child: FormRow(
-                  label: '分类',
-                  value: uiCategoryLabelOf(_customCategory),
-                  showChevron: true,
-                  onTap: () {},
-                ),
-              ),
             ),
             PopupMenuButton<String>(
               key: const ValueKey('custom_platform_channel_picker'),

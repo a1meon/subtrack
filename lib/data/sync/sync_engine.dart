@@ -643,6 +643,7 @@ class SyncEngine implements SyncService {
                 dto.toLocalCompanion(
                   syncedAt: syncedAt,
                   existingLocalIconPath: existing?.localIconPath,
+                  existingCategory: existing?.category,
                 ),
               );
         }

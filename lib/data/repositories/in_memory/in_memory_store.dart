@@ -5,6 +5,7 @@ import 'package:uuid/uuid.dart';
 import '../../../domain/entities/account.dart';
 import '../../../domain/entities/platform.dart';
 import '../../../domain/entities/subscription.dart';
+import '../../../domain/entities/subscription_category.dart';
 import '../../../domain/services/clock.dart';
 import 'sample_data.dart';
 
@@ -29,6 +30,12 @@ class InMemoryStore {
   final List<Subscription> subscriptions = [];
 
   final StreamController<void> _changes = StreamController<void>.broadcast();
+
+  Set<String> initialSubscriptionFields(String accountId) {
+    final id = accounts.where((a) => a.id == accountId).firstOrNull?.platformId;
+    final p = platforms.where((p) => p.id == id && p.isCustom).firstOrNull;
+    return SubscriptionCategory.initialFields(p?.category);
+  }
 
   /// Notifies all watchers after a mutation.
   void notify() => _changes.add(null);

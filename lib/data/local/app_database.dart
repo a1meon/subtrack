@@ -33,7 +33,7 @@ class AppDatabase extends _$AppDatabase {
   factory AppDatabase.open() => AppDatabase(driftDatabase(name: 'subtrack'));
 
   @override
-  int get schemaVersion => 2;
+  int get schemaVersion => 3;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
@@ -66,6 +66,18 @@ class AppDatabase extends _$AppDatabase {
         await m.addColumn(subscriptions, subscriptions.quotaUsed);
         await m.addColumn(subscriptions, subscriptions.quotaTotal);
         await m.addColumn(subscriptions, subscriptions.quotaCurrency);
+      }
+      if (from == 2) {
+        // Fresh V2 databases had a five-value CHECK. Databases upgraded
+        // from V1 only added a plain TEXT column and need no rewrite.
+        final table = await customSelect(
+          "SELECT sql FROM sqlite_master WHERE type='table' AND name='custom_platforms'",
+        ).getSingle();
+        if (table.read<String>('sql').contains('category IN')) {
+          // Drift copies every column by name inside a transaction, including
+          // tombstones, sync metadata and local-only icon paths.
+          await m.alterTable(TableMigration(customPlatforms));
+        }
       }
     },
     beforeOpen: (details) async {

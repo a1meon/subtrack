@@ -2,43 +2,33 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../domain/entities/platform_category.dart';
 import '../../domain/entities/subscription_view.dart';
+import '../../shared/platform_categories.dart';
 
-/// 5-tab category filter rail for Home and PlatformPicker, bound directly to
-/// the canonical V2 domain [PlatformCategory] enum (`aiTools`, `video`,
-/// `music`, `vpn`, plus `other` included under [all]).
+/// Each platform has one primary category. "全部" has no backing category.
 enum UiCategoryFilter {
-  all('全部'),
-  ai('AI 工具'),
-  video('视频'),
-  music('音乐'),
-  vpn('VPN 节点');
+  all(null),
+  ai(PlatformCategory.aiTools),
+  video(PlatformCategory.video),
+  music(PlatformCategory.music),
+  vpn(PlatformCategory.vpn),
+  design(PlatformCategory.design),
+  development(PlatformCategory.development),
+  cloudStorage(PlatformCategory.cloudStorage),
+  productivity(PlatformCategory.productivity),
+  membership(PlatformCategory.membership),
+  security(PlatformCategory.security),
+  other(PlatformCategory.other);
 
-  const UiCategoryFilter(this.label);
+  const UiCategoryFilter(this.category);
+  final PlatformCategory? category;
+  String get label => category?.label ?? '全部';
 
-  final String label;
+  bool matchesPlatformCategory(PlatformCategory value) =>
+      category == null || category == value;
 
-  /// Matches a domain [PlatformCategory].
-  bool matchesPlatformCategory(PlatformCategory category) => switch (this) {
-    UiCategoryFilter.all => true,
-    UiCategoryFilter.ai => category == PlatformCategory.aiTools,
-    UiCategoryFilter.video => category == PlatformCategory.video,
-    UiCategoryFilter.music => category == PlatformCategory.music,
-    UiCategoryFilter.vpn => category == PlatformCategory.vpn,
-  };
-
-  /// Matches a home [SubscriptionView].
   bool matchesView(SubscriptionView view) =>
-      matchesPlatformCategory(view.platform.category);
+      matchesPlatformCategory(view.category);
 }
-
-/// Human-readable Chinese label for a domain [PlatformCategory].
-String uiCategoryLabelOf(PlatformCategory category) => switch (category) {
-  PlatformCategory.aiTools => 'AI 工具',
-  PlatformCategory.video => '视频',
-  PlatformCategory.music => '音乐',
-  PlatformCategory.vpn => 'VPN 节点',
-  PlatformCategory.other => '其他',
-};
 
 /// Active category tab selected on the Home screen (synchronized between
 /// the horizontal `SlidingCategoryBar` and the macOS `HomeSidebar`).

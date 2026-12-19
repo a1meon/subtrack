@@ -18,70 +18,106 @@ void main() {
       entries = PlatformCatalogLoader.parseJsonString(raw);
     });
 
-    test(
-      'contains unique valid entries across all 4 main categories + other',
-      () {
-        expect(entries.length, greaterThanOrEqualTo(25));
+    test('contains 36 unique platforms across ten primary categories', () {
+      expect(entries.length, 36);
 
-        final ids = <String>{};
-        final hexPattern = RegExp(r'^#[0-9A-Fa-f]{6}$');
-        final pubspec = File('pubspec.yaml').readAsStringSync();
+      final ids = <String>{};
+      final hexPattern = RegExp(r'^#[0-9A-Fa-f]{6}$');
+      final pubspec = File('pubspec.yaml').readAsStringSync();
 
-        for (final e in entries) {
-          expect(
-            ids.add(e.platformId),
-            isTrue,
-            reason: 'duplicate ${e.platformId}',
-          );
-          expect(e.displayName.trim(), isNotEmpty);
-          expect(e.monogram.trim(), isNotEmpty);
-          expect(hexPattern.hasMatch(e.color.light), isTrue);
-          expect(hexPattern.hasMatch(e.color.dark), isTrue);
-          expect(
-            e.planPresets,
-            isNotEmpty,
-            reason: '${e.platformId} needs presets',
-          );
-
-          // Every built-in L2 rule platform must have a bundled rule asset.
-          if (e.supportsInAppRead && e.readChannel == null) {
-            expect(
-              File('rules/${e.platformId}.json').existsSync(),
-              isTrue,
-              reason: 'missing rules/${e.platformId}.json',
-            );
-            expect(
-              pubspec.contains('rules/${e.platformId}.json'),
-              isTrue,
-              reason: 'pubspec.yaml missing rules/${e.platformId}.json',
-            );
-            expect(e.ruleVersion, greaterThanOrEqualTo(1));
-          }
-
-          // Converts cleanly to domain Platform entity.
-          final platform = e.toPlatform();
-          expect(platform.id, e.platformId);
-          expect(platform.category, e.category);
-          expect(platform.readChannel, e.readChannel);
-          expect(platform.planPresets, e.planPresets);
-          expect(platform.supportsWebReader, e.supportsInAppRead);
-        }
-
-        // Verify all 4 main categories + other are populated.
-        for (final cat in PlatformCategory.values) {
-          final filtered = PlatformCatalogLoader.filterByCategory(entries, cat);
-          expect(
-            filtered,
-            isNotEmpty,
-            reason: 'category $cat must not be empty',
-          );
-        }
+      for (final e in entries) {
         expect(
-          PlatformCatalogLoader.filterByCategory(entries, null).length,
-          entries.length,
+          ids.add(e.platformId),
+          isTrue,
+          reason: 'duplicate ${e.platformId}',
         );
-      },
-    );
+        expect(e.displayName.trim(), isNotEmpty);
+        expect(e.monogram.trim(), isNotEmpty);
+        expect(hexPattern.hasMatch(e.color.light), isTrue);
+        expect(hexPattern.hasMatch(e.color.dark), isTrue);
+        expect(
+          e.planPresets,
+          isNotEmpty,
+          reason: '${e.platformId} needs presets',
+        );
+
+        // Every built-in L2 rule platform must have a bundled rule asset.
+        if (e.supportsInAppRead && e.readChannel == null) {
+          expect(
+            File('rules/${e.platformId}.json').existsSync(),
+            isTrue,
+            reason: 'missing rules/${e.platformId}.json',
+          );
+          expect(
+            pubspec.contains('rules/${e.platformId}.json'),
+            isTrue,
+            reason: 'pubspec.yaml missing rules/${e.platformId}.json',
+          );
+          expect(e.ruleVersion, greaterThanOrEqualTo(1));
+        }
+
+        // Converts cleanly to domain Platform entity.
+        final platform = e.toPlatform();
+        expect(platform.id, e.platformId);
+        expect(platform.category, e.category);
+        expect(platform.readChannel, e.readChannel);
+        expect(platform.planPresets, e.planPresets);
+        expect(platform.supportsWebReader, e.supportsInAppRead);
+      }
+
+      const expected = {
+        PlatformCategory.aiTools: [
+          'chatgpt',
+          'claude',
+          'perplexity',
+          'deepseek',
+          'gemini',
+          'poe',
+        ],
+        PlatformCategory.video: [
+          'netflix',
+          'bilibili',
+          'youtube_premium',
+          'disney_plus',
+          'apple_tv_plus',
+          'tencent_video',
+          'iqiyi',
+          'youku',
+        ],
+        PlatformCategory.music: [
+          'spotify',
+          'apple_music',
+          'netease_music',
+          'qq_music',
+        ],
+        PlatformCategory.vpn: [
+          'vpn_sub_url',
+          'v2board_panel',
+          'mullvad',
+          'tailscale',
+          'expressvpn',
+        ],
+        PlatformCategory.design: ['midjourney', 'runninghub'],
+        PlatformCategory.development: ['cursor', 'github_copilot'],
+        PlatformCategory.cloudStorage: ['icloud_plus', 'baidu_netdisk'],
+        PlatformCategory.productivity: ['notion', 'microsoft_365', 'setapp'],
+        PlatformCategory.membership: ['taobao_88vip', 'jd_plus', 'apple_one'],
+        PlatformCategory.security: ['1password'],
+        PlatformCategory.other: <String>[],
+      };
+      expect(expected.keys, unorderedEquals(PlatformCategory.values));
+      for (final cat in PlatformCategory.values) {
+        final filtered = PlatformCatalogLoader.filterByCategory(entries, cat);
+        expect(
+          filtered.map((p) => p.platformId),
+          unorderedEquals(expected[cat]!),
+        );
+      }
+      expect(
+        PlatformCatalogLoader.filterByCategory(entries, null).length,
+        entries.length,
+      );
+    });
 
     test('includes all 9 built-in L2 platforms, DeepSeek api_key, VPN sub_url, and V2Board', () {
       final byId = {for (final e in entries) e.platformId: e};
@@ -107,8 +143,26 @@ void main() {
       expect(byId['vpn_sub_url']?.category, PlatformCategory.vpn);
       expect(byId['v2board_panel']?.readChannel, ReadChannel.tplV2board);
       expect(byId['v2board_panel']?.category, PlatformCategory.vpn);
-      expect(byId['taobao_88vip']?.category, PlatformCategory.other);
-      expect(byId['apple_one']?.category, PlatformCategory.other);
+      expect(byId['taobao_88vip']?.category, PlatformCategory.membership);
+      expect(byId['apple_one']?.category, PlatformCategory.membership);
+    });
+
+    test('cached older catalogs keep verified metadata and bundled categories by ID', () {
+      final cursor = entries.firstWhere((e) => e.platformId == 'cursor');
+      final signed = cursor.copyWith(
+        category: PlatformCategory.aiTools,
+        ruleVersion: 42,
+      );
+      final merged = PlatformCatalogLoader.mergeVerified(entries, [
+        signed,
+        signed,
+        signed.copyWith(platformId: 'new_id'),
+      ]);
+      expect(merged.length, 37);
+      final updated = merged.singleWhere((e) => e.platformId == 'cursor');
+      expect(updated.category, PlatformCategory.development);
+      expect(updated.ruleVersion, 42);
+      expect(merged.last.category, PlatformCategory.aiTools);
     });
 
     test('normalizes legacy schema v1 catalog categories (ai -> ai_tools, storage -> other)', () {

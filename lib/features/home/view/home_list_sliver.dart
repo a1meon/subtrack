@@ -35,7 +35,7 @@ class HomeActions {
   final void Function(SubscriptionView view)? openNext;
 }
 
-/// Home content as a sliver: banners, summary card, 5-category spring rail,
+/// Home content as a sliver: banners, summary card, category rail,
 /// staggered groups and footer, plus loading / empty / error states.
 class HomeListSliver extends ConsumerWidget {
   const HomeListSliver({
@@ -104,15 +104,18 @@ class HomeListSliver extends ConsumerWidget {
       ];
     }
 
-    final views = all.where((v) => matchesQuery(v, query)).toList();
     final filter = scope is HomeScopeFilter ? scope.filter : null;
     final activeCategory = filter != null ? category : UiCategoryFilter.all;
+    final views = all
+        .where(
+          (v) =>
+              matchesQuery(v, query) &&
+              (filter != HomeFilter.upcoming || isUpcoming(v)),
+        )
+        .toList();
 
-    // Summary card dynamically follows the selected category.
-    final summaryViews = activeCategory == UiCategoryFilter.all
-        ? all
-        : all.where(activeCategory.matchesView).toList();
-    final summaryTotals = activeCategory == UiCategoryFilter.all
+    final summaryViews = views.where(activeCategory.matchesView).toList();
+    final summaryTotals = summaryViews.length == all.length
         ? (ref.watch(homeMonthlyTotalsProvider).value ??
               summarizeMonthly(all.map((v) => v.subscription)))
         : summarizeMonthly(summaryViews.map((v) => v.subscription));
@@ -155,6 +158,7 @@ class HomeListSliver extends ConsumerWidget {
           onChanged: (nextCategory) {
             ref.read(homeCategoryProvider.notifier).set(nextCategory);
             ref.read(expandedSubscriptionProvider.notifier).expand(null);
+            ref.read(selectedSubscriptionProvider.notifier).select(null);
           },
         ),
         SizedBox(height: t.space.s4),

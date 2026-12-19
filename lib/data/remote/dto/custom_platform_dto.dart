@@ -96,7 +96,9 @@ class CustomPlatformDto {
     'monogram': monogram,
     'icon_emoji': iconEmoji,
     'homepage_url': homepageUrl,
-    'category': category.wireValue,
+    // custom_platforms_category_chk in migration 0002. Subscription-level
+    // choices travel separately in subscriptions.manual_fields.
+    'category': category.supportsV2PlatformSync ? category.wireValue : 'other',
     'read_channel': readChannel?.wireValue,
     'deleted_at': deletedAt?.toUtc().toIso8601String(),
   };
@@ -106,6 +108,7 @@ class CustomPlatformDto {
   CustomPlatformsCompanion toLocalCompanion({
     required DateTime syncedAt,
     String? existingLocalIconPath,
+    PlatformCategory? existingCategory,
   }) {
     final serverTime = serverUpdatedAt?.toUtc();
     if (serverTime == null) {
@@ -118,7 +121,14 @@ class CustomPlatformDto {
       monogram: Value(monogram),
       iconEmoji: Value(iconEmoji),
       homepageUrl: Value(homepageUrl),
-      category: Value(category),
+      // A V2 echo of our fallback must not erase the local default.
+      category: Value(
+        category == PlatformCategory.other &&
+                existingCategory != null &&
+                !existingCategory.supportsV2PlatformSync
+            ? existingCategory
+            : category,
+      ),
       readChannel: Value(readChannel),
       localIconPath: Value(existingLocalIconPath),
       localUpdatedAt: Value(serverTime),

@@ -15,6 +15,7 @@ import '../../../domain/value_objects/cycle_unit.dart';
 import '../../../domain/value_objects/local_date.dart';
 import '../../../domain/value_objects/money.dart';
 import '../../../shared/format.dart';
+import '../../../shared/platform_categories.dart';
 import '../../../shared/quota_format.dart';
 import '../../../shared/subscription_price.dart';
 import '../../../shared/widgets/alert_style.dart';
@@ -25,7 +26,6 @@ import '../../../shared/widgets/swipe_renew_container.dart';
 import '../../../shared/widgets/tactile_scale.dart';
 import '../../../shared/widgets/vpn_quota_meter.dart';
 import '../../subscriptions/subscription_actions.dart';
-import '../home_category_filter.dart';
 import 'subscription_row_menu.dart';
 
 /// Minimalist V2 subscription row.
@@ -541,12 +541,7 @@ class _ExpandedDrawer extends StatelessWidget {
                 Row(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Expanded(
-                      child: kv(
-                        '分类',
-                        uiCategoryLabelOf(view.platform.category),
-                      ),
-                    ),
+                    Expanded(child: kv('分类', view.category.label)),
                     const SizedBox(width: 12),
                     Expanded(child: kv('来源', sourceLabel)),
                   ],

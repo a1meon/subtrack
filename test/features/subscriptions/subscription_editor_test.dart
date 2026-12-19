@@ -59,7 +59,9 @@ void main() {
     await pumpApp(tester, location: '/subscriptions/new?platform=chatgpt');
     await tester.tap(find.byKey(const ValueKey('form_more_options_toggle')));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('工作号'));
+    final selectAccount = find.byTooltip('选择账号');
+    await tester.ensureVisible(selectAccount);
+    await tester.tap(selectAccount);
     await tester.pumpAndSettle();
     await tester.tap(find.text('＋ 新账号').last);
     await tester.pumpAndSettle();

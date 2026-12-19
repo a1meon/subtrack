@@ -34,7 +34,7 @@ class CustomPlatforms extends Table {
   TextColumn get iconEmoji => text().nullable()();
   TextColumn get homepageUrl => text().nullable()();
 
-  /// V2 category enum (`ai_tools` | `video` | `music` | `vpn` | `other`).
+  /// Local category, including extended values unsupported by V2 remote.
   TextColumn get category => text()
       .map(const PlatformCategoryConverter())
       .withDefault(const Constant('other'))();
@@ -58,7 +58,8 @@ class CustomPlatforms extends Table {
 
   @override
   List<String> get customConstraints => [
-    "CHECK (category IN ('ai_tools', 'video', 'music', 'vpn', 'other'))",
+    "CHECK (category IN ('ai_tools', 'video', 'music', 'vpn', 'design', "
+        "'development', 'cloud_storage', 'productivity', 'membership', 'security', 'other'))",
     "CHECK (read_channel IS NULL OR read_channel IN ('sub_url', 'tpl_v2board', 'tpl_sspanel', 'api_key'))",
   ];
 }

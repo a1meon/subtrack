@@ -365,6 +365,7 @@ class SlidingCategoryBar<T> extends StatefulWidget {
 class _SlidingCategoryBarState<T> extends State<SlidingCategoryBar<T>>
     with TickerProviderStateMixin {
   final GlobalKey _railKey = GlobalKey();
+  final _scroll = ScrollController(keepScrollOffset: false);
   late List<GlobalKey> _itemKeys;
   late final AnimationController _leftCtrl = AnimationController.unbounded(
     vsync: this,
@@ -403,6 +404,7 @@ class _SlidingCategoryBarState<T> extends State<SlidingCategoryBar<T>>
 
   @override
   void dispose() {
+    _scroll.dispose();
     _leftCtrl.dispose();
     _widthCtrl.dispose();
     super.dispose();
@@ -432,6 +434,28 @@ class _SlidingCategoryBarState<T> extends State<SlidingCategoryBar<T>>
     if (targetWidth <= 0) return;
 
     final reduced = AppMotionV2.isReduced(context);
+    // A selection can come from the overflow menu or the Mac sidebar.
+    // Scroll only this horizontal viewport, leaving the parent sheet still.
+    if (_scroll.hasClients) {
+      final position = _scroll.position;
+      final width = position.viewportDimension;
+      if (targetLeft < position.pixels ||
+          targetLeft + targetWidth > position.pixels + width) {
+        final target = (targetLeft - (width - targetWidth) / 2).clamp(
+          0.0,
+          position.maxScrollExtent,
+        );
+        if (animate && !reduced) {
+          _scroll.animateTo(
+            target,
+            duration: AppMotionV2.base,
+            curve: AppMotionV2.decel,
+          );
+        } else {
+          _scroll.jumpTo(target);
+        }
+      }
+    }
     if (!_measured || !animate || reduced) {
       _leftCtrl.stop();
       _widthCtrl.stop();
@@ -592,21 +616,96 @@ class _SlidingCategoryBarState<T> extends State<SlidingCategoryBar<T>>
             decoration: BoxDecoration(
               border: Border(bottom: BorderSide(color: c.borderHairline)),
             ),
-            child: SingleChildScrollView(
-              scrollDirection: Axis.horizontal,
-              physics: const BouncingScrollPhysics(),
-              child: ConstrainedBox(
-                constraints: BoxConstraints(
-                  minWidth: constraints.maxWidth.isFinite
-                      ? constraints.maxWidth
-                      : 0,
+            child: Row(
+              children: [
+                Expanded(
+                  child: AnimatedBuilder(
+                    animation: _scroll,
+                    builder: (_, child) => ShaderMask(
+                      blendMode: BlendMode.dstIn,
+                      shaderCallback: (bounds) {
+                        final position = _scroll.position;
+                        const opaque = Colors.white;
+                        const clear = Colors.transparent;
+                        return LinearGradient(
+                          colors: [
+                            position.extentBefore > 0 ? clear : opaque,
+                            opaque,
+                            opaque,
+                            position.extentAfter > 0 ? clear : opaque,
+                          ],
+                          stops: const [0, 0.06, 0.94, 1],
+                        ).createShader(bounds);
+                      },
+                      child: child,
+                    ),
+                    child: SingleChildScrollView(
+                      controller: _scroll,
+                      scrollDirection: Axis.horizontal,
+                      physics: const BouncingScrollPhysics(),
+                      child: Stack(
+                        key: _railKey,
+                        clipBehavior: Clip.none,
+                        children: [row, indicator],
+                      ),
+                    ),
+                  ),
                 ),
-                child: Stack(
-                  key: _railKey,
-                  clipBehavior: Clip.none,
-                  children: [row, indicator],
-                ),
-              ),
+                if (widget.items.length > 5)
+                  PopupMenuButton<T>(
+                    tooltip: '更多分类',
+                    constraints: const BoxConstraints(
+                      minWidth: 168,
+                      maxWidth: 280,
+                    ),
+                    initialValue: widget.selected,
+                    onSelected: widget.onChanged,
+                    itemBuilder: (_) => [
+                      for (final item in widget.items)
+                        PopupMenuItem<T>(
+                          value: item.value,
+                          height: t.isDesktop ? 36 : 44,
+                          child: Row(
+                            children: [
+                              Expanded(
+                                child: Text(item.label, style: t.text.body),
+                              ),
+                              if (item.count != null)
+                                Text(
+                                  '${item.count}',
+                                  style: t.text.footnote.tabular.copyWith(
+                                    color: c.textSecondary,
+                                  ),
+                                ),
+                            ],
+                          ),
+                        ),
+                    ],
+                    child: Padding(
+                      padding: const EdgeInsets.only(
+                        left: 10,
+                        top: 8,
+                        bottom: 8,
+                      ),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Text(
+                            '更多',
+                            style: t.text.subhead.copyWith(
+                              color: c.textPrimary,
+                            ),
+                          ),
+                          Icon(
+                            Icons.keyboard_arrow_down_rounded,
+                            size: 16,
+                            color: c.textPrimary,
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+              ],
             ),
           );
         },

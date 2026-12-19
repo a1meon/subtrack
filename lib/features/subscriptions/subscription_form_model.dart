@@ -1,6 +1,8 @@
 import '../../domain/entities/plan_preset.dart';
+import '../../domain/entities/platform_category.dart';
 import '../../domain/entities/quota_unit.dart';
 import '../../domain/entities/subscription.dart';
+import '../../domain/entities/subscription_category.dart';
 import '../../domain/entities/subscription_draft.dart';
 import '../../domain/entities/subscription_status.dart';
 import '../../domain/services/due_date.dart';
@@ -48,6 +50,7 @@ class SubscriptionFormModel {
     final quotaCur = s.quotaCurrency ?? baseCurrency;
     final m = SubscriptionFormModel(today: today, currency: baseCurrency)
       ..original = s
+      ..categoryOverride = SubscriptionCategory.read(s.manualFields)
       ..accountId = s.accountId
       ..planName = s.planName
       ..priceText = price == null
@@ -78,6 +81,9 @@ class SubscriptionFormModel {
 
   /// The subscription being edited; null when adding.
   Subscription? original;
+
+  /// Null follows the platform's primary category.
+  PlatformCategory? categoryOverride;
 
   String? accountId;
 
@@ -327,6 +333,10 @@ class SubscriptionFormModel {
         : null;
 
     final edited = <String>{
+      if (categoryOverride != null &&
+          (o == null ||
+              categoryOverride != SubscriptionCategory.read(o.manualFields)))
+        SubscriptionCategory.tag(categoryOverride!),
       if (o == null || o.planName != planName.trim()) 'planName',
       if (o == null || o.priceMinor != price) 'priceMinor',
       if (o == null || o.currency != currency) 'currency',

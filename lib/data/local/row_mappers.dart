@@ -4,9 +4,22 @@ import '../../domain/entities/account.dart';
 import '../../domain/entities/platform.dart';
 import '../../domain/entities/read_channel.dart';
 import '../../domain/entities/subscription.dart';
+import '../../domain/entities/subscription_category.dart';
 import '../../domain/value_objects/billing_cycle.dart';
 import 'app_database.dart';
 import 'custom_platform_style.dart';
+
+/// Seed extended custom categories for both the editor and snapshot reader.
+Future<Set<String>> initialSubscriptionFields(
+  AppDatabase db,
+  String platformId,
+) async {
+  final row =
+      await (db.select(db.customPlatforms)
+            ..where((p) => p.id.equals(platformId) & p.deletedAt.isNull()))
+          .getSingleOrNull();
+  return SubscriptionCategory.initialFields(row?.category);
+}
 
 /// Row → entity mapping for drift rows. Timestamps are stored in UTC.
 

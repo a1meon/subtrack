@@ -31,6 +31,24 @@ class PlatformCatalogLoader {
     ];
   }
 
+  /// A verified OTA catalog can predate new built-ins and categories.
+  /// Keep the signed metadata and presets, but use the bundled taxonomy for
+  /// known IDs. Custom platforms never enter this merge.
+  static List<PlatformCatalogEntry> mergeVerified(
+    List<PlatformCatalogEntry> bundled,
+    List<PlatformCatalogEntry>? verified,
+  ) {
+    if (verified == null) return bundled;
+    final entries = {for (final e in bundled) e.platformId: e};
+    for (final e in verified) {
+      final local = entries[e.platformId];
+      entries[e.platformId] = local == null
+          ? e
+          : e.copyWith(category: local.category);
+    }
+    return entries.values.toList(growable: false);
+  }
+
   /// Filters catalog entries by [category] (`null` returns all entries).
   static List<PlatformCatalogEntry> filterByCategory(
     Iterable<PlatformCatalogEntry> entries,

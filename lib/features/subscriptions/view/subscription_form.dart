@@ -13,6 +13,7 @@ import '../../../domain/value_objects/local_date.dart';
 import '../../../domain/value_objects/money.dart';
 import '../../../shared/format.dart';
 import '../../../shared/widgets/app_segmented.dart';
+import '../../../shared/widgets/category_field.dart';
 import '../../../shared/widgets/grouped_section.dart';
 import '../../../shared/widgets/platform_avatar.dart';
 import '../../../shared/widgets/platform_icon_picker.dart';
@@ -44,6 +45,7 @@ class SubscriptionForm extends ConsumerStatefulWidget {
     required this.errors,
     required this.onChanged,
     this.onChangePlatform,
+    this.onCategoryChanged,
   });
 
   final SubscriptionFormModel model;
@@ -51,6 +53,7 @@ class SubscriptionForm extends ConsumerStatefulWidget {
   final List<Account> accounts;
   final Map<FormFieldId, String> errors;
   final VoidCallback onChanged;
+  final VoidCallback? onCategoryChanged;
 
   /// Adding only: back to the platform picker.
   final VoidCallback? onChangePlatform;
@@ -484,6 +487,14 @@ class _SubscriptionFormState extends ConsumerState<SubscriptionForm> {
             topBorder: true,
             bottomSpacing: false,
             children: [
+              CategoryField(
+                key: const ValueKey('subscription_category_picker'),
+                category: m.categoryOverride ?? widget.platform.category,
+                onChanged: (value) {
+                  m.categoryOverride = value;
+                  (widget.onCategoryChanged ?? widget.onChanged)();
+                },
+              ),
               FieldRow(
                 label: '套餐名称',
                 controller: _plan,

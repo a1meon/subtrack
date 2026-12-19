@@ -20,7 +20,7 @@ import 'package:subtrack/domain/value_objects/local_date.dart';
 import 'local_test_env.dart';
 
 /// Exact V1 SQLite schema DDL from Drift schemaVersion 1, seeded with real
-/// user rows before opening [AppDatabase] (schemaVersion 2) to verify lossless
+/// user rows before opening [AppDatabase] (schemaVersion 3) to verify lossless
 /// onUpgrade migration.
 const _v1CreateStatements = <String>[
   '''
@@ -100,7 +100,66 @@ void main() {
     driftRuntimeOptions.dontWarnAboutMultipleDatabases = true;
   });
 
-  group('Drift v1 -> v2 lossless migration', () {
+  test('V2 constrained custom_platforms upgrade retains every field and permits new categories', () async {
+    final dir = await Directory.systemTemp.createTemp('subtrack_v2_v3_mig_');
+    addTearDown(() => dir.delete(recursive: true));
+    final file = File('${dir.path}/subtrack.sqlite');
+    final v2 = NativeDatabase(
+      file,
+      setup: (db) {
+        db.execute(
+          _v1CreateStatements.first.replaceFirst('local_icon_path TEXT', '''
+        category TEXT NOT NULL DEFAULT 'other' CHECK (category IN ('ai_tools', 'video', 'music', 'vpn', 'other')),
+        read_channel TEXT,
+        local_icon_path TEXT'''),
+        );
+        db.execute("""
+        INSERT INTO custom_platforms VALUES
+        ('p', 'owner', 'Cursor Plus', 'C', '🔐', 'https://example.com', 'vpn', 'sub_url',
+         '/tmp/icon.png', '2026-12-01T00:00:00Z', '2026-12-02T00:00:00Z', NULL, 0, '2026-12-03T00:00:00Z'),
+        ('gone', NULL, 'Cursor', 'C', NULL, NULL, 'other', NULL, NULL, '2026-12-01T00:00:00Z',
+         NULL, '2026-12-01T00:00:00Z', 1, NULL);
+      """);
+        db.execute('PRAGMA user_version = 2;');
+      },
+    );
+    await v2.ensureOpen(_NoopQueryExecutorUser(2));
+    await v2.close();
+    final db = AppDatabase(NativeDatabase(file));
+    addTearDown(db.close);
+    final rows = await db.select(db.customPlatforms).get();
+    final p = rows.singleWhere((r) => r.id == 'p');
+    expect(p.category, PlatformCategory.vpn);
+    expect(p.name, 'Cursor Plus');
+    expect(p.monogram, 'C');
+    expect(p.homepageUrl, 'https://example.com');
+    expect(p.userId, 'owner');
+    expect(p.iconEmoji, '🔐');
+    expect(p.localIconPath, '/tmp/icon.png');
+    expect(p.readChannel, ReadChannel.subUrl);
+    expect(p.dirty, isFalse);
+    expect(p.localUpdatedAt, DateTime.utc(2026, 12, 1));
+    expect(p.serverUpdatedAt, DateTime.utc(2026, 12, 2));
+    expect(p.syncedAt, DateTime.utc(2026, 12, 3));
+    expect(
+      rows.singleWhere((r) => r.id == 'gone').deletedAt,
+      DateTime.utc(2026, 12, 1),
+    );
+    final platforms = DriftPlatformRepository(
+      db: db,
+      loadBuiltIns: () async => [],
+      clock: TestClock(DateTime.utc(2026, 12, 4)),
+    );
+    final edited = await platforms.updateCustom(
+      id: p.id,
+      category: PlatformCategory.cloudStorage,
+    );
+    expect(edited.category, PlatformCategory.cloudStorage);
+    expect(edited.iconEmoji, '🔐');
+    expect(edited.localIconPath, '/tmp/icon.png');
+  });
+
+  group('Drift v1 -> v3 lossless migration', () {
     test(
       'preserves all v1 data, backfills V2 defaults, and supports V2 writes',
       () async {
@@ -151,7 +210,7 @@ void main() {
         await v1Db.ensureOpen(_NoopQueryExecutorUser());
         await v1Db.close();
 
-        // 2. Open the existing v1 database with AppDatabase (schemaVersion 2).
+        // 2. Open the existing v1 database with AppDatabase (schemaVersion 3).
         final db = AppDatabase(NativeDatabase(dbFile));
         addTearDown(db.close);
 
@@ -333,8 +392,9 @@ void main() {
 }
 
 class _NoopQueryExecutorUser extends QueryExecutorUser {
+  _NoopQueryExecutorUser([this.schemaVersion = 1]);
   @override
-  int get schemaVersion => 1;
+  final int schemaVersion;
 
   @override
   Future<void> beforeOpen(

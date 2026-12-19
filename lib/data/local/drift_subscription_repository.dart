@@ -6,7 +6,9 @@ import 'package:uuid/uuid.dart';
 import '../../domain/entities/account.dart';
 import '../../domain/entities/data_source.dart';
 import '../../domain/entities/platform.dart';
+import '../../domain/entities/platform_category.dart';
 import '../../domain/entities/subscription.dart';
+import '../../domain/entities/subscription_category.dart';
 import '../../domain/entities/subscription_draft.dart';
 import '../../domain/entities/subscription_view.dart';
 import '../../domain/services/alert_level_rules.dart';
@@ -115,7 +117,11 @@ class DriftSubscriptionRepository implements SubscriptionRepository {
         quotaUsed: draft.quotaUsed,
         quotaTotal: draft.quotaTotal,
         quotaCurrency: draft.quotaCurrency,
-        manualFields: {...?existing?.manualFields, ...draft.editedFields},
+        manualFields: SubscriptionCategory.merge(
+          existing?.manualFields ??
+              await initialSubscriptionFields(_db, account.platformId),
+          draft.editedFields,
+        ),
         reminderOffsets: draft.reminderOffsets,
         note: draft.note,
         localUpdatedAt: _clock.now().toUtc(),
@@ -127,6 +133,25 @@ class DriftSubscriptionRepository implements SubscriptionRepository {
       return subscription;
     });
   }
+
+  @override
+  Future<void> setCategory(String id, PlatformCategory category) =>
+      _db.transaction(() async {
+        final s = await _require(id);
+        await (_db.update(
+          _db.subscriptions,
+        )..where((t) => t.id.equals(id))).write(
+          SubscriptionsCompanion(
+            manualFields: Value(
+              SubscriptionCategory.merge(s.manualFields, {
+                SubscriptionCategory.tag(category),
+              }),
+            ),
+            dirty: const Value(true),
+            localUpdatedAt: Value(_clock.now().toUtc()),
+          ),
+        );
+      });
 
   @override
   Future<void> delete(String id) async {

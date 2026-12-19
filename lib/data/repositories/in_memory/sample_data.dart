@@ -42,7 +42,7 @@ class SampleData {
       colorLight: '#2563EB',
       colorDark: '#3B6FE0',
       homepageUrl: 'https://www.runninghub.cn',
-      category: PlatformCategory.aiTools,
+      category: PlatformCategory.design,
       supportsWebReader: true,
     ),
   ];

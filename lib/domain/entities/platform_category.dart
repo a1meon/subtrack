@@ -1,10 +1,7 @@
 import 'package:json_annotation/json_annotation.dart';
 
-/// Platform category (docs/architecture.md §3.1, §3.2, §16.15).
-///
-/// Canonical V2 wire/SQL values: `ai_tools`, `video`, `music`, `vpn`, `other`.
-/// Legacy local values (`ai` -> `aiTools`, `storage` -> `other`) are
-/// automatically normalized via [fromWire] and [PlatformCategoryJsonConverter].
+/// Canonical catalog / local SQL categories. The V2 remote custom platform
+/// table still accepts only the original five values.
 enum PlatformCategory {
   @JsonValue('ai_tools')
   aiTools('ai_tools'),
@@ -14,33 +11,39 @@ enum PlatformCategory {
   music('music'),
   @JsonValue('vpn')
   vpn('vpn'),
+  @JsonValue('design')
+  design('design'),
+  @JsonValue('development')
+  development('development'),
+  @JsonValue('cloud_storage')
+  cloudStorage('cloud_storage'),
+  @JsonValue('productivity')
+  productivity('productivity'),
+  @JsonValue('membership')
+  membership('membership'),
+  @JsonValue('security')
+  security('security'),
   @JsonValue('other')
   other('other');
 
   const PlatformCategory(this.wireValue);
 
-  /// Canonical SQL / JSON wire value (`ai_tools` | `video` | `music` | `vpn` |
-  /// `other`).
   final String wireValue;
 
-  /// Parses a canonical V2 wire value or normalizes legacy V1 values
-  /// (`ai` -> [aiTools], `storage` -> [other]). Unknown or blank values fall
-  /// back to [other].
+  bool get supportsV2PlatformSync => switch (this) {
+    aiTools || video || music || vpn || other => true,
+    _ => false,
+  };
+
+  /// Keep legacy V1 "storage" in its historical fallback bucket. Only
+  /// "cloud_storage" identifies the new category.
   static PlatformCategory fromWire(String? raw) {
-    final normalized = raw?.trim().toLowerCase();
-    return switch (normalized) {
-      'ai_tools' || 'aitools' || 'ai' => PlatformCategory.aiTools,
-      'video' => PlatformCategory.video,
-      'music' => PlatformCategory.music,
-      'vpn' => PlatformCategory.vpn,
-      'storage' || 'other' || null || '' => PlatformCategory.other,
-      _ => PlatformCategory.other,
-    };
+    final key = raw?.trim().toLowerCase();
+    if (key == 'ai' || key == 'aitools') return aiTools;
+    return values.where((c) => c.wireValue == key).firstOrNull ?? other;
   }
 }
 
-/// JSON converter that accepts both canonical V2 (`ai_tools`) and legacy V1
-/// (`ai`, `storage`) category strings and always emits canonical V2 values.
 class PlatformCategoryJsonConverter
     implements JsonConverter<PlatformCategory, Object?> {
   const PlatformCategoryJsonConverter();

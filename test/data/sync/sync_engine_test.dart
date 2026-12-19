@@ -16,6 +16,7 @@ import 'package:subtrack/data/sync/sync_dirty.dart';
 import 'package:subtrack/data/sync/sync_engine.dart';
 import 'package:subtrack/data/sync/sync_metadata_store.dart';
 import 'package:subtrack/domain/entities/data_source.dart';
+import 'package:subtrack/domain/entities/platform_category.dart';
 import 'package:subtrack/domain/entities/read_status.dart';
 import 'package:subtrack/domain/entities/subscription_draft.dart';
 import 'package:subtrack/domain/entities/subscription_status.dart';
@@ -304,6 +305,43 @@ void main() {
       expect(engine.currentState, isA<SyncIdle>());
       expect(remote.subscriptions[sub.id]!.planName, 'Pro Offline Edit');
       expect(remote.accounts.containsKey(localNew.id), isTrue);
+    });
+
+    test('custom V2 fallback echo keeps the local category and synced subscription choice', () async {
+      final platform = await env.platforms.addCustom(
+        name: 'Cursor Plus',
+        category: PlatformCategory.security,
+        iconEmoji: '🔐',
+      );
+      final account = await env.accounts.create(
+        platformId: platform.id,
+        label: 'work',
+      );
+      final sub = await env.subscriptions.upsert(makeDraft(account.id));
+      await engine.start();
+      await engine.verifyOtp('u1@example.com', '123456');
+      final dto = remote.customPlatforms[platform.id]!;
+      expect(dto.toRemoteJson()['category'], 'other');
+      expect(
+        remote.subscriptions[sub.id]!.manualFields,
+        contains('category:security'),
+      );
+      remote.putRemoteCustomPlatform(
+        CustomPlatformDto.fromRemoteJson({
+          ...dto.toRemoteJson(),
+          'name': 'Cursor Plus 2',
+          'updated_at': dto.serverUpdatedAt!.toIso8601String(),
+        }),
+      );
+      await engine.syncNow();
+      final local = (await env.platforms.watchAll().first).last;
+      expect(local.name, 'Cursor Plus 2');
+      expect(local.iconEmoji, '🔐');
+      expect(local.category, PlatformCategory.security);
+      expect(
+        (await env.subscriptions.watchHome().first).single.category,
+        PlatformCategory.security,
+      );
     });
 
     test('cross-account sign-in intercepts and pauses sync without polluting new account', () async {

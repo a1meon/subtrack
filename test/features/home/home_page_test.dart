@@ -29,6 +29,8 @@ class _FailingRepo implements SubscriptionRepository {
   @override
   Future<void> delete(String id) async {}
   @override
+  Future<void> setCategory(String id, PlatformCategory category) async {}
+  @override
   Future<LocalDate> renewOnePeriod(String id) => throw UnimplementedError();
   @override
   Future<void> setNextDueDate(String id, LocalDate due) async {}
@@ -88,7 +90,7 @@ void main() {
   });
 
   testWidgets(
-    '5-category rail filters list, updates summary card and shows VPN empty state',
+    'Scrollable category rail filters list, updates summary card and shows VPN empty state',
     (tester) async {
       final c = await pumpApp(tester);
       final store = c.read(inMemoryStoreProvider);
@@ -146,6 +148,7 @@ void main() {
       expect(find.text('—'), findsOneWidget);
 
       // Switch back to 全部: restores all subscriptions.
+      await tester.ensureVisible(find.text('全部'));
       await tester.tap(find.text('全部'));
       await tester.pumpAndSettle();
       expect(find.text('本月预计支出'), findsOneWidget);

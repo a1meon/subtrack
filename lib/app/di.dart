@@ -99,8 +99,10 @@ PlatformRepository platformRepository(Ref ref) {
     db: ref.watch(appDatabaseProvider),
     loadBuiltIns: () async {
       final verified = await rules.loadVerifiedCatalog();
-      final catalog =
-          verified ?? await const PlatformCatalogLoader().load(rootBundle);
+      final catalog = PlatformCatalogLoader.mergeVerified(
+        await const PlatformCatalogLoader().load(rootBundle),
+        verified,
+      );
       return [for (final e in catalog) e.toPlatform()];
     },
     clock: ref.watch(clockProvider),

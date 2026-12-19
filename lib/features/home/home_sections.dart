@@ -5,6 +5,7 @@ import '../../domain/services/cost_summary.dart';
 import '../../domain/value_objects/alert_level.dart';
 import '../../domain/value_objects/money.dart';
 import '../../domain/value_objects/monthly_total.dart';
+import '../../shared/platform_categories.dart';
 
 // Pure home-page logic (docs/design/04 §1), kept free of Flutter so it can
 // be unit-tested.
@@ -76,17 +77,13 @@ List<HomeGroup> groupHomeViews(Iterable<SubscriptionView> views) {
 bool isUpcoming(SubscriptionView v) =>
     v.alertLevel == AlertLevel.danger || v.alertLevel == AlertLevel.warning;
 
-/// Case-insensitive match on platform, account, plan and note.
-bool matchesQuery(SubscriptionView v, String query) {
-  final q = query.trim().toLowerCase();
-  if (q.isEmpty) return true;
-  return [
-    v.platform.name,
-    v.account.label,
-    v.subscription.planName,
-    v.subscription.note ?? '',
-  ].any((s) => s.toLowerCase().contains(q));
-}
+/// Include the subscription's effective category in platform search.
+bool matchesQuery(SubscriptionView v, String query) => matchesPlatformQuery(
+  v.platform,
+  query,
+  category: v.category,
+  extra: [v.account.label, v.subscription.planName, v.subscription.note ?? ''],
+);
 
 /// One row of the "按平台" view and of the Mac sidebar.
 class PlatformRollup {

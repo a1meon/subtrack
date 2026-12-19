@@ -7,7 +7,9 @@ import '../../../shared/format.dart';
 import '../../../shared/widgets/adaptive.dart';
 import '../../../shared/widgets/empty_state.dart';
 import '../../../shared/widgets/platform_avatar.dart';
+import '../home_category_filter.dart';
 import '../home_controller.dart';
+import '../home_scope.dart';
 import '../home_sections.dart';
 
 /// Empty detail pane (docs/design/04 §6): monthly cost per platform as
@@ -18,7 +20,18 @@ class HomeDetailOverview extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final t = context.tokens;
-    final views = ref.watch(homeSubscriptionsProvider).value ?? const [];
+    final category = ref.watch(homeCategoryProvider);
+    final query = ref.watch(homeSearchProvider);
+    final scope = ref.watch(homeScopeStateProvider);
+    final views = (ref.watch(homeSubscriptionsProvider).value ?? const [])
+        .where(
+          (v) =>
+              matchesQuery(v, query) &&
+              (scope is! HomeScopeFilter || category.matchesView(v)) &&
+              (scope != const HomeScope.filter(HomeFilter.upcoming) ||
+                  isUpcoming(v)),
+        )
+        .toList();
     final rollups = rollupByPlatform(views);
     final currencies = sumMonthlyByCurrency(views).map((m) => m.currency);
     if (rollups.isEmpty) {

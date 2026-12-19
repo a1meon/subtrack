@@ -159,6 +159,7 @@ class InMemoryReaderService implements ReaderService {
           nextDueDate: due,
           autoRenew: s.autoRenew ?? true,
           source: DataSource.webReader,
+          manualFields: _store.initialSubscriptionFields(accountId),
           localUpdatedAt: _store.clock.now(),
         ),
       );

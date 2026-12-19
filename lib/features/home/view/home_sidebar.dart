@@ -13,7 +13,7 @@ import '../home_scope.dart';
 import '../home_sections.dart';
 import 'sync_status_text.dart';
 
-/// Mac sidebar (V2 Obsidian / Porcelain): search, global views, 4 categories
+/// Mac sidebar (V2 Obsidian / Porcelain): search, global views, categories
 /// synchronized with the middle sliding category rail, platforms, settings and
 /// sync status.
 class HomeSidebar extends ConsumerWidget {
@@ -24,7 +24,10 @@ class HomeSidebar extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final t = context.tokens;
-    final views = ref.watch(homeSubscriptionsProvider).value ?? const [];
+    final query = ref.watch(homeSearchProvider);
+    final views = (ref.watch(homeSubscriptionsProvider).value ?? const [])
+        .where((v) => matchesQuery(v, query))
+        .toList();
     final scope = ref.watch(homeScopeStateProvider);
     final category = ref.watch(homeCategoryProvider);
     final rollups = rollupByPlatform(views);
@@ -55,7 +58,12 @@ class HomeSidebar extends ConsumerWidget {
               height: 30,
               child: TextField(
                 focusNode: searchFocus,
-                onChanged: ref.read(homeSearchProvider.notifier).set,
+                onChanged: (q) {
+                  ref.read(homeSearchProvider.notifier).set(q);
+                  if (q.trim().isNotEmpty) {
+                    goScope(const HomeScope.filter(HomeFilter.all));
+                  }
+                },
                 style: t.text.body,
                 decoration: InputDecoration(
                   hintText: '搜索 ⌘F',
@@ -120,12 +128,7 @@ class HomeSidebar extends ConsumerWidget {
                     onTap: () => goScope(const HomeScope.paused()),
                   ),
                   const _SidebarGroupHeader(label: '分类'),
-                  for (final cat in const [
-                    UiCategoryFilter.ai,
-                    UiCategoryFilter.video,
-                    UiCategoryFilter.music,
-                    UiCategoryFilter.vpn,
-                  ])
+                  for (final cat in UiCategoryFilter.values.skip(1))
                     SidebarItem(
                       icon: _categoryIcon(cat),
                       label: cat.label,
@@ -182,6 +185,13 @@ class HomeSidebar extends ConsumerWidget {
     UiCategoryFilter.video => Icons.play_circle_outline_rounded,
     UiCategoryFilter.music => Icons.music_note_rounded,
     UiCategoryFilter.vpn => Icons.public_rounded,
+    UiCategoryFilter.design => Icons.palette_outlined,
+    UiCategoryFilter.development => Icons.code_rounded,
+    UiCategoryFilter.cloudStorage => Icons.cloud_outlined,
+    UiCategoryFilter.productivity => Icons.work_outline_rounded,
+    UiCategoryFilter.membership => Icons.shopping_bag_outlined,
+    UiCategoryFilter.security => Icons.shield_outlined,
+    UiCategoryFilter.other => Icons.more_horiz_rounded,
   };
 }
 

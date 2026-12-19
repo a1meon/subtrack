@@ -63,6 +63,7 @@ class _SubscriptionEditorState extends ConsumerState<SubscriptionEditor> {
   Map<FormFieldId, String> _errors = const {};
   bool _saving = false;
   bool _dirty = false;
+  bool _categoryOnly = false;
   bool _creatingCustom = false;
   bool _cameFromMethod = false;
   bool _accountDefaulted = false;
@@ -250,7 +251,13 @@ class _SubscriptionEditorState extends ConsumerState<SubscriptionEditor> {
     final m = _model;
     if (m == null || _saving) return;
     setState(() => _saving = true);
-    final result = await saveSubscription(context, ref, m, platform);
+    final result = await saveSubscription(
+      context,
+      ref,
+      m,
+      platform,
+      categoryOnly: _categoryOnly,
+    );
     if (!mounted) return;
     setState(() {
       _saving = false;
@@ -276,7 +283,10 @@ class _SubscriptionEditorState extends ConsumerState<SubscriptionEditor> {
 
     final title = _isEdit ? '编辑订阅' : '添加订阅';
     final model = _model;
-    final canSave = _step == _Step.form && model != null && model.canSave;
+    final canSave =
+        _step == _Step.form &&
+        model != null &&
+        (model.canSave || _categoryOnly);
 
     Widget body;
     if (_step == _Step.platform) {
@@ -352,7 +362,14 @@ class _SubscriptionEditorState extends ConsumerState<SubscriptionEditor> {
             platform: platform,
             accounts: accounts,
             errors: _errors,
-            onChanged: () => setState(() => _dirty = true),
+            onChanged: () => setState(() {
+              _categoryOnly = false;
+              _dirty = true;
+            }),
+            onCategoryChanged: () => setState(() {
+              if (!_dirty) _categoryOnly = _isEdit;
+              _dirty = true;
+            }),
             onChangePlatform: _isEdit
                 ? null
                 : () => setState(() {
