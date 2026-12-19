@@ -41,12 +41,14 @@ class SubscriptionEditor extends ConsumerStatefulWidget {
     this.platformId,
     this.accountId,
     this.newAccount = false,
+    this.suggestedLabel,
   });
 
   final String? subscriptionId;
   final String? platformId;
   final String? accountId;
   final bool newAccount;
+  final String? suggestedLabel;
 
   @override
   ConsumerState<SubscriptionEditor> createState() => _SubscriptionEditorState();
@@ -59,6 +61,8 @@ class _SubscriptionEditorState extends ConsumerState<SubscriptionEditor> {
   int _stepDirection = 1;
   String? _platformId;
   String? _prefillAccountId;
+  late String? _suggestedLabel = widget.suggestedLabel;
+  bool get _forceNew => widget.newAccount || _suggestedLabel != null;
   SubscriptionFormModel? _model;
   Map<FormFieldId, String> _errors = const {};
   bool _saving = false;
@@ -111,6 +115,7 @@ class _SubscriptionEditorState extends ConsumerState<SubscriptionEditor> {
     } else {
       _model =
           SubscriptionFormModel(today: today, currency: _defaultCurrency(views))
+            ..newAccountLabel = _suggestedLabel ?? ''
             ..accountId = _prefillAccountId
             ..newAccount = _prefillAccountId == null;
     }
@@ -134,6 +139,7 @@ class _SubscriptionEditorState extends ConsumerState<SubscriptionEditor> {
     setState(() {
       _platformId = p.id;
       _prefillAccountId = widget.accountId;
+      _suggestedLabel = null;
       _creatingCustom = false;
       _dirty = false;
       _errors = const {};
@@ -189,6 +195,7 @@ class _SubscriptionEditorState extends ConsumerState<SubscriptionEditor> {
         setState(() {
           _cameFromMethod = true;
           _prefillAccountId = result.accountId;
+          _suggestedLabel = result.suggestedLabel;
           _model = null;
           _accountDefaulted = false;
           _setStep(_Step.form);
@@ -299,6 +306,13 @@ class _SubscriptionEditorState extends ConsumerState<SubscriptionEditor> {
       body = MethodChoice(
         platform: platform,
         onRead: () => unawaited(_openReadFlowFromMethod(platform)),
+        // A browser visit cannot identify which existing account to edit.
+        // Leave an unsaved form intact if the user had already started one.
+        onBrowserRequested: () {
+          if (_model == null && _prefillAccountId == null) {
+            _suggestedLabel ??= '';
+          }
+        },
         onDirectSecret: supportsDirectSecret(platform)
             ? () => unawaited(_openDirectSecretFromMethod(platform))
             : null,
@@ -325,7 +339,7 @@ class _SubscriptionEditorState extends ConsumerState<SubscriptionEditor> {
         // for a new one. When there are no accounts yet, prefill「默认账号」
         // so the minimalist 3-row form saves in one tap.
         if (!model.isEdit &&
-            !widget.newAccount &&
+            !_forceNew &&
             model.accountId == null &&
             accounts.isNotEmpty) {
           model
@@ -343,7 +357,7 @@ class _SubscriptionEditorState extends ConsumerState<SubscriptionEditor> {
           !accounts.any((a) => a.id == model.accountId)) {
         // Heal if a previously selected account was deleted asynchronously
         // (e.g. orphan read-flow account cleaned up after backing out).
-        if (!widget.newAccount && accounts.isNotEmpty) {
+        if (!_forceNew && _prefillAccountId == null && accounts.isNotEmpty) {
           model.accountId = accounts.first.id;
         } else {
           model

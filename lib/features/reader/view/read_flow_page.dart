@@ -13,6 +13,7 @@ import '../../../domain/entities/subscription_snapshot.dart';
 import '../../../shared/widgets/app_button.dart';
 import '../../../shared/widgets/empty_state.dart';
 import '../../../shared/widgets/platform_avatar.dart';
+import '../../../shared/widgets/toast.dart';
 import '../../accounts/accounts_controller.dart';
 import '../../settings/reminder_controller.dart';
 import '../read_failure.dart';
@@ -122,11 +123,69 @@ class _ReadFlowPageState extends ConsumerState<ReadFlowPage> {
     super.dispose();
   }
 
-  void _exit(ReadFlowExit exit, {String? subscriptionId}) {
+  Future<void> _manual([String? label]) async {
+    if (_busy || _closing) return;
+    final c = _controller!;
+    final account = c.account;
+    if (c.createdAccount || account == null) {
+      // The manual editor creates a new record only on Save.
+      _closing = true;
+      c.cancel();
+      _exit(ReadFlowExit.manual, suggestedLabel: account?.label ?? label);
+      unawaited(c.discardCreatedAccount().catchError((Object _) {}));
+      return;
+    }
+    final sourceStep = c.step;
+    await _guard(() async {
+      try {
+        final views = await ref
+            .read(subscriptionRepositoryProvider)
+            .watchHome()
+            .first;
+        if (!mounted || _closing || sourceStep != c.step) return;
+        final matches = views.where((v) => v.account.id == account.id).toList();
+        String? id = matches.firstOrNull?.subscription.id;
+        if (matches.length > 1) {
+          id = await showDialog<String>(
+            context: context,
+            builder: (ctx) => SimpleDialog(
+              title: const Text('选择要编辑的订阅'),
+              children: [
+                for (final v in matches)
+                  SimpleDialogOption(
+                    onPressed: () => Navigator.pop(ctx, v.subscription.id),
+                    child: Text(
+                      '${v.subscription.planName} · ${v.subscription.nextDueDate}',
+                    ),
+                  ),
+                SimpleDialogOption(
+                  onPressed: () => Navigator.pop(ctx),
+                  child: const Text('取消'),
+                ),
+              ],
+            ),
+          );
+          if (id == null || !mounted || _closing) return;
+        }
+        _closing = true;
+        c.cancel();
+        _exit(ReadFlowExit.manual, subscriptionId: id);
+      } on Object {
+        if (mounted && !_closing) showToast(context, '暂时无法确认已有订阅，请重试');
+      }
+    });
+  }
+
+  void _exit(
+    ReadFlowExit exit, {
+    String? subscriptionId,
+    String? suggestedLabel,
+  }) {
     final c = _controller;
     final discardedNewAccount =
-        exit == ReadFlowExit.closed && (c?.createdAccount ?? false);
-    if (c != null && exit != ReadFlowExit.closed) c.keepAccount();
+        (exit == ReadFlowExit.closed || exit == ReadFlowExit.manual) &&
+        (c?.createdAccount ?? false);
+    if (exit == ReadFlowExit.keptAccount) c?.keepAccount();
     final nav = Navigator.of(context);
     if (nav.canPop()) {
       nav.pop(
@@ -134,6 +193,7 @@ class _ReadFlowPageState extends ConsumerState<ReadFlowPage> {
           exit,
           accountId: discardedNewAccount ? null : c?.account?.id,
           subscriptionId: subscriptionId,
+          suggestedLabel: suggestedLabel,
         ),
       );
     } else {
@@ -147,7 +207,7 @@ class _ReadFlowPageState extends ConsumerState<ReadFlowPage> {
   /// soft-delete commits promptly while `SessionWebViewCleaner` retries any
   /// transient `sessionInUse` while the native WebView finishes unmounting.
   void _closeImmediately() {
-    if (_closing) return;
+    if (_closing || (_busy && _controller?.step is ConfirmStep)) return;
     _closing = true;
     final c = _controller;
     c?.cancel();
@@ -168,6 +228,7 @@ class _ReadFlowPageState extends ConsumerState<ReadFlowPage> {
   }
 
   Future<void> _guard(Future<void> Function() body) async {
+    if (_busy || _closing) return;
     setState(() => _busy = true);
     try {
       await body();
@@ -207,7 +268,7 @@ class _ReadFlowPageState extends ConsumerState<ReadFlowPage> {
     final canStepBackToIntro = step is LoginStep && (c?.showIntro ?? false);
 
     return PopScope(
-      canPop: !canStepBackToIntro,
+      canPop: !canStepBackToIntro && !(_busy && step is ConfirmStep),
       onPopInvokedWithResult: (didPop, result) {
         if (!didPop && canStepBackToIntro) {
           c?.cancelLogin();
@@ -221,9 +282,10 @@ class _ReadFlowPageState extends ConsumerState<ReadFlowPage> {
           }
         }
       },
-      child: Material(
-        color: t.colors.bgCanvas,
-        child: SafeArea(
+      child: Scaffold(
+        resizeToAvoidBottomInset: true,
+        backgroundColor: t.colors.bgCanvas,
+        body: SafeArea(
           bottom: false,
           child: switch (step) {
             _ when _missing => _Frame(
@@ -248,9 +310,13 @@ class _ReadFlowPageState extends ConsumerState<ReadFlowPage> {
               onCancel: () {
                 if (!c.cancelLogin()) _closeImmediately();
               },
-              onLoggedIn: () => unawaited(c.read()),
-              onRelogin: () => unawaited(c.relogin()),
-              onManual: () => _exit(ReadFlowExit.manual),
+              onTryRead: () {
+                if (!_busy && !_closing) unawaited(c.read());
+              },
+              onRelogin: () {
+                if (!_busy && !_closing) unawaited(c.relogin());
+              },
+              onManual: () => unawaited(_manual()),
             ),
             _ => _Frame(
               title: '连接 ${platform!.name}',
@@ -272,6 +338,7 @@ class _ReadFlowPageState extends ConsumerState<ReadFlowPage> {
         platform: platform,
         account: c.account,
         siblings: liveSiblings,
+        onManual: (label) => unawaited(_manual(label)),
         busy: _busy,
         onContinue: ({label, required hideIntro}) => _guard(() async {
           if (hideIntro) await _hideIntro();
@@ -282,9 +349,8 @@ class _ReadFlowPageState extends ConsumerState<ReadFlowPage> {
         platform: platform,
         onCancel: _closeImmediately,
       ),
-      ReadingStep(:final stage) => ReadingView(
+      ReadingStep() => ReadingView(
         platform: platform,
-        stage: stage,
         onCancel: _closeImmediately,
       ),
       ConfirmStep(:final snapshot, :final previous) => ReadConfirmView(
@@ -300,12 +366,12 @@ class _ReadFlowPageState extends ConsumerState<ReadFlowPage> {
       ),
       FailedStep(:final failure) => ReadFailureView(
         failure: failure,
-        platformName: platform.name,
+        platform: platform,
         onRetry: () => unawaited(
           failure == ReadFailure.loginUnavailable ? c.relogin() : c.read(),
         ),
         onRelogin: () => unawaited(c.relogin()),
-        onManual: () => _exit(ReadFlowExit.manual),
+        onManual: () => unawaited(_manual()),
         onClose: _closeImmediately,
         onKeepAccount: () => _exit(ReadFlowExit.keptAccount),
       ),

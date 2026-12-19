@@ -55,6 +55,18 @@ class RuleBasedReaderAdapter implements ReaderAdapter {
     }
 
     final stepResults = _sanitizeStepResults(rawResults);
+    // Empty HTML selectors and missing JSON fields can also match legacy
+    // "no subscription" predicates. Require at least one populated field.
+    if (!stepResults.values
+        .expand((step) => step.values)
+        .any(
+          (value) =>
+              value is num ||
+              value is bool ||
+              value is String && value.trim().isNotEmpty,
+        )) {
+      return const ReadResult.ruleError(stepId: '', message: '未读到可确认的订阅信息');
+    }
     if (rule.output.noSubscriptionWhen?.evaluate(stepResults) == true) {
       return const ReadResult.noSubscription();
     }
@@ -101,6 +113,14 @@ class RuleBasedReaderAdapter implements ReaderAdapter {
       noExpiry = true;
     }
 
+    // An empty or structurally unexpected public response is not a subscription.
+    if ((planName?.trim().isEmpty ?? true) &&
+        nextDueDate == null &&
+        priceMinor == null &&
+        quotaUsed == null &&
+        quotaTotal == null) {
+      return const ReadResult.ruleError(stepId: '', message: '未读到可确认的订阅信息');
+    }
     return ReadResult.ok(
       SubscriptionSnapshot(
         planName: planName,

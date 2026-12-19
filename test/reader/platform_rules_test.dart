@@ -52,6 +52,13 @@ void main() {
         () {
           final raw = File('rules/$platformId.json').readAsStringSync();
           final rule = ReaderRule.parseJsonString(raw);
+          final entry = rule.login.url;
+          expect(rule.matchesLoggedInUrl(entry), isFalse);
+          expect(
+            rule.matchesLoggedInUrl(entry.replace(query: 'q=public')),
+            isFalse,
+          );
+          expect(rule.matchesLoggedInUrl(Uri.https(entry.host, '/')), isFalse);
           expect(rule.schema, 1);
           expect(rule.platformId, platformId);
           expect(rule.version, greaterThanOrEqualTo(1));

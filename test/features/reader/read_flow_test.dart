@@ -53,10 +53,13 @@ void main() {
       expect(find.text('返回'), findsOneWidget);
       expect(find.text('在此登录不会把密码发给 SubTrack'), findsNothing);
 
-      // Tapping 登录 triggers URL change -> green bar -> reading -> confirm.
+      // A URL change does not verify login. Reading needs explicit intent.
       await tester.tap(find.text('登录'));
       await tester.pump();
-      expect(find.text('已登录，正在读取…'), findsOneWidget);
+      expect(find.text('已登录，正在读取…'), findsNothing);
+      await tester.pump(const Duration(seconds: 2));
+      expect(find.text('确认读取结果'), findsNothing);
+      await tester.tap(find.text('尝试读取'));
 
       await tester.pump(const Duration(seconds: 2));
       await tester.pumpAndSettle();
@@ -82,7 +85,7 @@ void main() {
 
     // relogin=1 skips intro and goes straight to login view.
     expect(find.text('claude.ai'), findsOneWidget);
-    await tester.tap(find.text('完成'));
+    await tester.tap(find.text('尝试读取'));
     await tester.pumpAndSettle();
 
     expect(find.text('确认读取结果'), findsOneWidget);
@@ -110,7 +113,7 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text('继续登录'));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('完成'));
+    await tester.tap(find.text('尝试读取'));
     await tester.pumpAndSettle();
 
     expect(find.text('没有付费订阅'), findsOneWidget);
@@ -132,7 +135,7 @@ void main() {
         '/read?platform=claude&account=acc-claude&relogin=1',
         readOutcome: outcome,
       );
-      await tester.tap(find.text('完成'));
+      await tester.tap(find.text('尝试读取'));
       await tester.pumpAndSettle();
     }
 
@@ -161,8 +164,8 @@ void main() {
     );
     await tester.tap(find.text('使用 Google 账号登录'));
     await tester.pumpAndSettle();
-    expect(find.text('暂不支持内嵌 Google 登录，请直接用邮箱登录'), findsOneWidget);
-    expect(find.text('重新登录'), findsOneWidget);
+    expect(find.text('内嵌网页无法继续 Google 登录，请在浏览器中打开。'), findsOneWidget);
+    expect(find.text('重试'), findsOneWidget);
     expect(find.text('手动填写'), findsOneWidget);
   });
 
@@ -247,7 +250,7 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(find.text('继续登录'));
       await tester.pumpAndSettle();
-      await tester.tap(find.text('完成'));
+      await tester.tap(find.text('尝试读取'));
       await tester.pumpAndSettle();
       await tester.tap(find.text('保存'));
       await tester.pumpAndSettle();
@@ -262,7 +265,7 @@ void main() {
         '/read?platform=claude&account=acc-claude&relogin=1',
         overrides: [reminderServiceProvider.overrideWithValue(spy2)],
       );
-      await tester.tap(find.text('完成'));
+      await tester.tap(find.text('尝试读取'));
       await tester.pumpAndSettle();
       await tester.tap(find.text('保存'));
       await tester.pumpAndSettle();

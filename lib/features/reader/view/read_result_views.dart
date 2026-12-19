@@ -2,9 +2,11 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../../app/theme/app_tokens.dart';
 import '../../../domain/entities/field_conflict.dart';
+import '../../../domain/entities/platform.dart';
 import '../../../shared/widgets/app_button.dart';
 import '../../accounts/view/conflict_row.dart';
 import '../read_failure.dart';
+import 'browser_login_actions.dart';
 
 /// ⑤ 失败与降级 (V2.1 Editorial & Frameless Craft):
 /// Restrained borderless icon block, clear reason, solid primary action, and
@@ -13,7 +15,7 @@ class ReadFailureView extends StatelessWidget {
   const ReadFailureView({
     super.key,
     required this.failure,
-    required this.platformName,
+    required this.platform,
     required this.onRetry,
     required this.onRelogin,
     required this.onManual,
@@ -22,7 +24,7 @@ class ReadFailureView extends StatelessWidget {
   });
 
   final ReadFailure failure;
-  final String platformName;
+  final Platform platform;
   final VoidCallback onRetry;
   final VoidCallback onRelogin;
   final VoidCallback onManual;
@@ -37,7 +39,7 @@ class ReadFailureView extends StatelessWidget {
   Widget build(BuildContext context) {
     final t = context.tokens;
     final c = t.colors;
-    final (title, message) = readFailureText(failure, platformName);
+    final (title, message) = readFailureText(failure, platform.name);
     final manual = AppButton(
       label: failure == ReadFailure.ruleError ? '手动填写（推荐）' : '手动填写',
       large: true,
@@ -147,6 +149,11 @@ class ReadFailureView extends StatelessWidget {
                 ),
               ),
               SizedBox(height: t.space.s6),
+              if (failure == ReadFailure.loginUnavailable ||
+                  failure == ReadFailure.needsLogin) ...[
+                BrowserLoginActions(platform: platform),
+                SizedBox(height: t.space.s3),
+              ],
               for (var i = 0; i < actions.length; i++) ...[
                 if (i > 0) SizedBox(height: t.space.s2),
                 actions[i],

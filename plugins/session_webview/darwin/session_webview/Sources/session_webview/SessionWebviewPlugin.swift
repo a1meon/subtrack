@@ -29,6 +29,15 @@ public class SessionWebviewPlugin: NSObject, FlutterPlugin, SessionWebViewHostAp
     registrar.register(LoginViewFactory(events: events), withId: sessionWebViewViewType)
   }
 
+  func startLogin(viewId: Int64) async throws {
+    try await MainActor.run {
+      guard let controller = LoginWebViewRegistry.shared.controller(for: viewId) else {
+        throw PigeonError(code: "viewUnavailable", message: nil, details: nil)
+      }
+      controller.start()
+    }
+  }
+
   func runSteps(sessionKey: String, stepsJson: String, allowedHosts: [String]) async throws -> String {
     try await Self.runOnMain(sessionKey: sessionKey, stepsJson: stepsJson, allowedHosts: allowedHosts)
   }

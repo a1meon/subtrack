@@ -6,12 +6,14 @@ import 'messages.g.dart';
 class SessionWebViewEventHandlers {
   const SessionWebViewEventHandlers({
     this.onUrlChanged,
+    this.onNavigationStatus,
     this.onBlockedThirdPartyAuth,
     this.onLoginFormDetected,
     this.onCredentialSubmitted,
   });
 
   final ValueChanged<Uri>? onUrlChanged;
+  final ValueChanged<String>? onNavigationStatus;
   final ValueChanged<String>? onBlockedThirdPartyAuth;
   final void Function(String origin, bool hasPasswordField)?
   onLoginFormDetected;
@@ -38,6 +40,10 @@ class SessionWebViewEvents implements SessionWebViewEventsApi {
   }
 
   void unregister(int viewId) => _listeners.remove(viewId);
+
+  @override
+  void onNavigationStatus(int viewId, String status) =>
+      _listeners[viewId]?.onNavigationStatus?.call(status);
 
   @override
   void onUrlChanged(int viewId, String url) {

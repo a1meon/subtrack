@@ -3,7 +3,6 @@ import 'dart:async';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
-import '../../../app/deep_link_bridge.dart';
 import '../../../app/di.dart';
 import '../../../app/theme/app_motion.dart';
 import '../../../app/theme/app_tokens.dart';
@@ -14,6 +13,7 @@ import '../../../reader/login_autofill_bridge.dart';
 import '../../../shared/widgets/tactile_scale.dart';
 import '../../../shared/widgets/toast.dart';
 import '../login_web_view.dart';
+import 'browser_login_actions.dart';
 
 /// Sign-in hosts of third-party providers; inside an embedded web view
 /// these logins are usually refused (docs/design/04 §4 ②).
@@ -25,36 +25,26 @@ const thirdPartyLoginHosts = {
   'github.com',
 };
 
-/// ② 内嵌网页登录 (V2.1 Editorial & Frameless Craft):
-/// - Single-layer editorial top bar (`bgCanvas` + `borderHairline` + fine
-///   `1.5px` bounded progress line): high-sensitivity `‹ 返回` left,
-///   two-line platform title & muted monochrome lock + host centre, compact
-///   capsule CTA (`完成` / `已登录，读取`) right.
-/// - Full-bleed WebView below in `Expanded(child: ClipRect(...))` with zero
-///   persistent privacy strips or double bars.
-/// - Floating `bgSurface` + `elevation.overlay` cards for Keychain save,
-///   autofill confirmation/switcher, and third-party OAuth guidance.
-/// - Never applies `Clip.antiAlias` / `BackdropFilter` over the native WebView.
+/// Keep fallback actions and navigation feedback outside the WKWebView.
 class LoginView extends ConsumerStatefulWidget {
   const LoginView({
     super.key,
     required this.platform,
     required this.spec,
     required this.onCancel,
-    required this.onLoggedIn,
+    required this.onTryRead,
     required this.onRelogin,
     required this.onManual,
     this.accountId,
     this.autofillBridge,
-    this.detectDelay = const Duration(milliseconds: 900),
   });
 
   final Platform platform;
   final LoginSpec spec;
   final VoidCallback onCancel;
 
-  /// Login detected by the rule, or confirmed with「完成」/「已登录，读取」.
-  final VoidCallback onLoggedIn;
+  /// Explicit request to try reading, never evidence of authentication.
+  final VoidCallback onTryRead;
   final VoidCallback onRelogin;
   final VoidCallback onManual;
 
@@ -64,9 +54,6 @@ class LoginView extends ConsumerStatefulWidget {
   /// Optional bridge override for deterministic widget tests.
   final LoginAutofillBridge? autofillBridge;
 
-  /// How long the logged-in hint shows before reading starts.
-  final Duration detectDelay;
-
   @override
   ConsumerState<LoginView> createState() => _LoginViewState();
 }
@@ -74,9 +61,9 @@ class LoginView extends ConsumerStatefulWidget {
 class _LoginViewState extends ConsumerState<LoginView>
     with SingleTickerProviderStateMixin {
   late Uri _url = widget.spec.loginUrl;
-  bool _loggedIn = false;
+  String? _notice;
   bool _cancelled = false;
-  Timer? _timer;
+  Timer? _startDeadline;
   Timer? _saveFadeTimer;
 
   late final AnimationController _progressCtrl;
@@ -86,7 +73,6 @@ class _LoginViewState extends ConsumerState<LoginView>
   late final bool _ownsBridge;
   StreamSubscription<LoginAutofillEvent>? _eventSub;
 
-  String? _blockedProviderHost;
   List<SavedCredentialMeta> _candidates = const [];
   SavedCredentialMeta? _autoFilled;
   CredentialDraftCapturedEvent? _pendingDraft;
@@ -106,6 +92,10 @@ class _LoginViewState extends ConsumerState<LoginView>
     );
     _progressCtrl.animateTo(0.82, curve: Curves.easeOutCubic);
 
+    _startDeadline = Timer(
+      const Duration(seconds: 30),
+      () => _onStatus('timeout'),
+    );
     final provided = widget.autofillBridge;
     if (provided != null) {
       _bridge = provided;
@@ -140,7 +130,7 @@ class _LoginViewState extends ConsumerState<LoginView>
   void _handleBack() {
     if (_cancelled) return;
     _cancelled = true;
-    _timer?.cancel();
+    _startDeadline?.cancel();
     _saveFadeTimer?.cancel();
     widget.onCancel();
     if (_ownsBridge) {
@@ -151,7 +141,7 @@ class _LoginViewState extends ConsumerState<LoginView>
   @override
   void dispose() {
     _cancelled = true;
-    _timer?.cancel();
+    _startDeadline?.cancel();
     _saveFadeTimer?.cancel();
     _progressCtrl.dispose();
     unawaited(_eventSub?.cancel().catchError((Object _) {}));
@@ -165,7 +155,7 @@ class _LoginViewState extends ConsumerState<LoginView>
     if (_cancelled || !mounted) return;
     switch (event) {
       case BlockedThirdPartyAuthEvent(:final providerHost):
-        setState(() => _blockedProviderHost = providerHost);
+        _blocked(providerHost);
       case LoginFormCredentialsEvent(:final credentials):
         _finishProgress();
         setState(() {
@@ -187,7 +177,7 @@ class _LoginViewState extends ConsumerState<LoginView>
           _savingDraft = false;
           _dismissedAutofillBar = false;
         });
-        _scheduleContinue();
+
       case CredentialSavedEvent(:final credential):
         setState(() {
           _savingDraft = false;
@@ -202,30 +192,48 @@ class _LoginViewState extends ConsumerState<LoginView>
             _savedConfirmed = false;
           });
         });
-        _scheduleContinue();
     }
   }
 
-  /// Starts reading [LoginView.detectDelay] after login was detected, but
-  /// never while the save bar waits for an answer: leaving the page discards
-  /// the draft, so continuing on its own would take the choice away.
-  void _scheduleContinue() {
-    _timer?.cancel();
-    if (_cancelled || !_loggedIn || _awaitingDraftDecision) return;
-    _timer = Timer(widget.detectDelay, () {
-      if (!_cancelled && mounted) widget.onLoggedIn();
-    });
+  void _blocked(String host) {
+    if (_cancelled || !mounted) return;
+    final name = switch (host) {
+      'accounts.google.com' => 'Google',
+      'appleid.apple.com' || 'account.apple.com' => 'Apple',
+      'login.microsoftonline.com' || 'login.live.com' => 'Microsoft',
+      _ => '第三方',
+    };
+    _startDeadline?.cancel();
+    _finishProgress();
+    setState(() => _notice = '内嵌网页无法继续 $name 登录，请在浏览器中打开。');
+  }
+
+  void _onStatus(String status) {
+    if (_cancelled || !mounted) return;
+    _startDeadline?.cancel();
+    if (status == 'loading') {
+      setState(() => _notice = null);
+      return;
+    }
+    _finishProgress();
+    final notice = switch (status) {
+      'blocked' => '已阻止站外跳转，可在浏览器中继续。',
+      'failed' => '登录页加载失败，请重试。',
+      'timeout' => '登录页加载超时，请重试。',
+      'blank' => '新窗口未加载内容，请重试。',
+      _ => null,
+    };
+    if (notice != null) setState(() => _notice = notice);
   }
 
   void _onUrl(Uri url) {
-    if (_cancelled || !mounted || _loggedIn) return;
-    _finishProgress();
+    if (_cancelled || !mounted) return;
+    if (thirdPartyLoginHosts.contains(url.host)) return _blocked(url.host);
+    if (!widget.spec.allowsHost(url.host) || url.scheme != 'https') {
+      return _onStatus('blocked');
+    }
     _bridge.handleUrlChanged(url);
     setState(() => _url = url);
-    if (widget.spec.isLoggedIn(url)) {
-      setState(() => _loggedIn = true);
-      _scheduleContinue();
-    }
   }
 
   /// Stages a submitted login for the save bar, unless it is exactly the
@@ -266,7 +274,6 @@ class _LoginViewState extends ConsumerState<LoginView>
         _pendingDraft = null;
       });
       showToast(context, '没有保存：本机钥匙串暂时不可用');
-      _scheduleContinue();
     }
   }
 
@@ -277,7 +284,6 @@ class _LoginViewState extends ConsumerState<LoginView>
       _pendingDraft = null;
       _savedConfirmed = false;
     });
-    _scheduleContinue();
   }
 
   Future<void> _fillCredential(SavedCredentialMeta cred) async {
@@ -295,20 +301,11 @@ class _LoginViewState extends ConsumerState<LoginView>
     final buildWebView = ref.watch(loginWebViewBuilderProvider);
     final reduced = AppMotionV2.isReduced(context);
 
-    // While the save bar waits after login, tapping the right capsule continues.
-    final canFinish = !_loggedIn || _awaitingDraftDecision;
-
     final showDraftBar = _pendingDraft != null || _savedConfirmed;
     final showAutofillBar =
         !showDraftBar &&
         !_dismissedAutofillBar &&
         (_autoFilled != null || _candidates.isNotEmpty);
-
-    final Widget? topOverlay = _buildTopOverlay(
-      context,
-      thirdParty: thirdParty,
-      offSite: offSite,
-    );
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -409,11 +406,54 @@ class _LoginViewState extends ConsumerState<LoginView>
                         ),
                       ),
                       const SizedBox(width: 4),
-                      _FinishCapsuleButton(
+                      TextButton(
                         key: const ValueKey('login_view_finish_button'),
-                        loggedIn: _loggedIn,
-                        enabled: canFinish,
-                        onPressed: canFinish ? widget.onLoggedIn : null,
+                        onPressed: _awaitingDraftDecision
+                            ? null
+                            : widget.onTryRead,
+                        child: const Text('尝试读取'),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+              ConstrainedBox(
+                constraints: BoxConstraints(
+                  maxHeight: MediaQuery.sizeOf(context).height < 420
+                      ? 110
+                      : 195,
+                ),
+                child: SingleChildScrollView(
+                  padding: const EdgeInsets.fromLTRB(14, 0, 14, 8),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      if (_notice != null)
+                        Row(
+                          key: const ValueKey('blocked_oauth_banner'),
+                          children: [
+                            Expanded(
+                              child: Semantics(
+                                liveRegion: true,
+                                child: Text(
+                                  _notice!,
+                                  style: t.text.footnote.copyWith(
+                                    color: c.warningFg,
+                                  ),
+                                ),
+                              ),
+                            ),
+                            IconButton(
+                              tooltip: '关闭提示',
+                              onPressed: () => setState(() => _notice = null),
+                              icon: const Icon(Icons.close_rounded, size: 17),
+                            ),
+                          ],
+                        ),
+                      BrowserLoginActions(
+                        platform: widget.platform,
+                        onManual: widget.onManual,
+                        onRetry: _notice == null ? null : widget.onRelogin,
                       ),
                     ],
                   ),
@@ -458,10 +498,8 @@ class _LoginViewState extends ConsumerState<LoginView>
                     context,
                     widget.spec,
                     _onUrl,
-                    onViewCreated: (id) {
-                      _bridge.attachView(id);
-                      _finishProgress();
-                    },
+                    onViewCreated: _bridge.attachView,
+                    onNavigationStatus: _onStatus,
                     onBlockedThirdPartyAuth:
                         _bridge.handleBlockedThirdPartyAuth,
                     onLoginFormDetected: (origin, hasPwd) => unawaited(
@@ -471,18 +509,6 @@ class _LoginViewState extends ConsumerState<LoginView>
                         unawaited(_onCredentialSubmitted(origin, user, pwd)),
                   ),
                 ),
-                if (topOverlay != null)
-                  Positioned(
-                    top: 12,
-                    left: 16,
-                    right: 16,
-                    child: Center(
-                      child: ConstrainedBox(
-                        constraints: const BoxConstraints(maxWidth: 440),
-                        child: topOverlay,
-                      ),
-                    ),
-                  ),
                 if (showDraftBar || showAutofillBar)
                   Positioned(
                     left: 16,
@@ -549,256 +575,11 @@ class _LoginViewState extends ConsumerState<LoginView>
       ],
     );
   }
-
-  Widget? _buildTopOverlay(
-    BuildContext context, {
-    required bool thirdParty,
-    required bool offSite,
-  }) {
-    final t = context.tokens;
-    final c = t.colors;
-
-    if (_loggedIn) {
-      return _FloatingCard(
-        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Container(
-              width: 8,
-              height: 8,
-              decoration: BoxDecoration(color: c.okFg, shape: BoxShape.circle),
-            ),
-            const SizedBox(width: 8),
-            Flexible(
-              child: Text(
-                _awaitingDraftDecision ? '已登录，选择是否保存密码后继续读取' : '已登录，正在读取…',
-                style: t.text.footnote.copyWith(
-                  color: c.textPrimary,
-                  fontWeight: FontWeight.w500,
-                ),
-              ),
-            ),
-          ],
-        ),
-      );
-    }
-
-    if (thirdParty) {
-      final isGoogle = _url.host.toLowerCase().contains('google');
-      final homepageUri = widget.platform.homepageUrl != null
-          ? Uri.tryParse(widget.platform.homepageUrl!)
-          : null;
-      return _FloatingCard(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Row(
-              crossAxisAlignment: CrossAxisAlignment.center,
-              children: [
-                Icon(
-                  Icons.info_outline_rounded,
-                  size: 16,
-                  color: c.textSecondary,
-                ),
-                const SizedBox(width: 8),
-                Expanded(
-                  child: Text(
-                    isGoogle
-                        ? '暂不支持内嵌 Google 登录，请直接用邮箱登录'
-                        : '暂不支持内嵌第三方登录，请直接用邮箱登录',
-                    style: t.text.footnote.copyWith(
-                      color: c.textPrimary,
-                      height: 1.35,
-                    ),
-                  ),
-                ),
-              ],
-            ),
-            const SizedBox(height: 10),
-            Wrap(
-              alignment: WrapAlignment.end,
-              spacing: 8,
-              runSpacing: 6,
-              children: [
-                if (homepageUri != null)
-                  _MiniCapsuleButton(
-                    label: '浏览器打开官网',
-                    onPressed: () => unawaited(
-                      DeepLinkBridge.openExternalBrowserUrl(homepageUri),
-                    ),
-                  ),
-                _MiniCapsuleButton(label: '手动填写', onPressed: widget.onManual),
-                _MiniCapsuleButton(
-                  label: '重新登录',
-                  primary: true,
-                  onPressed: widget.onRelogin,
-                ),
-              ],
-            ),
-          ],
-        ),
-      );
-    }
-
-    if (_blockedProviderHost != null) {
-      final isGoogle = _blockedProviderHost!.toLowerCase().contains('google');
-      final homepageUri = widget.platform.homepageUrl != null
-          ? Uri.tryParse(widget.platform.homepageUrl!)
-          : null;
-      return _FloatingCard(
-        key: const ValueKey('blocked_oauth_banner'),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Row(
-              crossAxisAlignment: CrossAxisAlignment.center,
-              children: [
-                Icon(
-                  Icons.info_outline_rounded,
-                  size: 16,
-                  color: c.textSecondary,
-                ),
-                const SizedBox(width: 8),
-                Expanded(
-                  child: Text(
-                    isGoogle
-                        ? '暂不支持内嵌 Google 登录，请直接用邮箱登录'
-                        : '暂不支持内嵌第三方登录，请直接用邮箱登录',
-                    style: t.text.footnote.copyWith(
-                      color: c.textPrimary,
-                      height: 1.35,
-                    ),
-                  ),
-                ),
-                const SizedBox(width: 4),
-                IconButton(
-                  tooltip: '关闭提示',
-                  visualDensity: VisualDensity.compact,
-                  padding: EdgeInsets.zero,
-                  constraints: const BoxConstraints(
-                    minWidth: 28,
-                    minHeight: 28,
-                  ),
-                  icon: Icon(
-                    Icons.close_rounded,
-                    size: 15,
-                    color: c.textTertiary,
-                  ),
-                  onPressed: () => setState(() => _blockedProviderHost = null),
-                ),
-              ],
-            ),
-            if (homepageUri != null) ...[
-              const SizedBox(height: 8),
-              Align(
-                alignment: AlignmentDirectional.centerEnd,
-                child: _MiniCapsuleButton(
-                  label: '浏览器打开官网',
-                  onPressed: () => unawaited(
-                    DeepLinkBridge.openExternalBrowserUrl(homepageUri),
-                  ),
-                ),
-              ),
-            ],
-          ],
-        ),
-      );
-    }
-
-    if (offSite) {
-      return _FloatingCard(
-        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Icon(Icons.info_outline_rounded, size: 15, color: c.warningFg),
-            const SizedBox(width: 8),
-            Flexible(
-              child: Text(
-                '你已离开 ${widget.platform.name} 官方页面',
-                style: t.text.footnote.copyWith(
-                  color: c.textPrimary,
-                  fontWeight: FontWeight.w500,
-                ),
-              ),
-            ),
-          ],
-        ),
-      );
-    }
-
-    return null;
-  }
-}
-
-class _FinishCapsuleButton extends StatelessWidget {
-  const _FinishCapsuleButton({
-    super.key,
-    required this.loggedIn,
-    required this.enabled,
-    required this.onPressed,
-  });
-
-  final bool loggedIn;
-  final bool enabled;
-  final VoidCallback? onPressed;
-
-  @override
-  Widget build(BuildContext context) {
-    final t = context.tokens;
-    final c = t.colors;
-    final bg = loggedIn ? c.accent : c.bgSubtle;
-    final fg = loggedIn ? c.textOnAccent : c.textPrimary;
-    final label = loggedIn ? '已登录，读取' : '完成';
-
-    return ConstrainedBox(
-      constraints: const BoxConstraints(minHeight: 44),
-      child: Center(
-        child: TactileScale(
-          enabled: enabled,
-          child: Opacity(
-            opacity: enabled ? 1.0 : 0.45,
-            child: Material(
-              color: bg,
-              borderRadius: BorderRadius.circular(999),
-              clipBehavior: Clip.antiAlias,
-              child: InkWell(
-                onTap: enabled ? onPressed : null,
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 12,
-                    vertical: 7,
-                  ),
-                  child: Text(
-                    label,
-                    style: t.text.subhead.copyWith(
-                      fontSize: 13,
-                      fontWeight: FontWeight.w600,
-                      color: fg,
-                    ),
-                  ),
-                ),
-              ),
-            ),
-          ),
-        ),
-      ),
-    );
-  }
 }
 
 class _FloatingCard extends StatelessWidget {
-  const _FloatingCard({
-    super.key,
-    required this.child,
-    this.padding = const EdgeInsets.all(14),
-  });
-
+  const _FloatingCard({required this.child});
   final Widget child;
-  final EdgeInsetsGeometry padding;
 
   @override
   Widget build(BuildContext context) {
@@ -816,7 +597,7 @@ class _FloatingCard extends StatelessWidget {
         color: Colors.transparent,
         borderRadius: radius,
         clipBehavior: Clip.antiAlias,
-        child: Padding(padding: padding, child: child),
+        child: Padding(padding: const EdgeInsets.all(14), child: child),
       ),
     );
   }

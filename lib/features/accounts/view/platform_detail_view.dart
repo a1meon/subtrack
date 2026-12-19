@@ -1,9 +1,6 @@
-import 'dart:async';
-
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
-import '../../../app/deep_link_bridge.dart';
 import '../../../app/di.dart';
 import '../../../app/theme/app_text_styles.dart';
 import '../../../app/theme/app_tokens.dart';
@@ -22,6 +19,8 @@ import '../../../shared/widgets/tactile_scale.dart';
 import '../../../shared/widgets/toast.dart';
 import '../../home/home_controller.dart';
 import '../../home/home_sections.dart';
+import '../../reader/view/browser_login_actions.dart';
+import '../../subscriptions/view/open_subscription_editor.dart';
 import '../accounts_controller.dart';
 import 'account_card.dart';
 import 'add_account_card.dart';
@@ -274,9 +273,6 @@ class _Header extends StatelessWidget {
   Widget build(BuildContext context) {
     final t = context.tokens;
     final c = t.colors;
-    final homepageUri = platform.homepageUrl != null
-        ? Uri.tryParse(platform.homepageUrl!)
-        : null;
     final monthly = sumMonthlyByCurrency(views).map(formatMoney).join(' + ');
     final subtitle = [
       '$accounts 个账号',
@@ -365,17 +361,16 @@ class _Header extends StatelessWidget {
               addButton,
             ],
           ),
-          if (homepageUri != null) ...[
-            SizedBox(height: t.space.s2),
-            AppButton(
-              key: const ValueKey('platform_open_browser_button'),
-              label: '浏览器打开官网',
-              icon: Icons.open_in_new_rounded,
-              variant: AppButtonVariant.text,
-              onPressed: () =>
-                  unawaited(DeepLinkBridge.openExternalBrowserUrl(homepageUri)),
+          if (platform.supportsWebReader)
+            BrowserLoginActions(
+              platform: platform,
+              onManual: () => openSubscriptionEditor(
+                context,
+                platformId: platform.id,
+                newAccount: true,
+              ),
+              buttonKey: const ValueKey('platform_open_browser_button'),
             ),
-          ],
         ],
       ),
     );

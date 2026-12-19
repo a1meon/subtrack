@@ -11,6 +11,7 @@ Widget fakeLoginWebView(
   LoginSpec spec,
   ValueChanged<Uri> onUrlChanged, {
   ValueChanged<int>? onViewCreated,
+  ValueChanged<String>? onNavigationStatus,
   ValueChanged<String>? onBlockedThirdPartyAuth,
   void Function(String origin, bool hasPasswordField)? onLoginFormDetected,
   void Function(String origin, String username, String password)?

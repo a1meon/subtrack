@@ -20,7 +20,7 @@ final class LoginSpec {
 
   final bool Function(Uri url) _isLoggedIn;
 
-  /// Whether [url] (a main-frame URL) means the user is logged in
+  /// Legacy rule hint only. Never sufficient to verify a session
   /// (`login.loggedInWhen` of the rule).
   bool isLoggedIn(Uri url) => _isLoggedIn(url);
 

@@ -18,7 +18,12 @@ enum ReadFlowExit {
 
 /// Popped by `ReadFlowPage`.
 class ReadFlowResult {
-  const ReadFlowResult(this.exit, {this.accountId, this.subscriptionId});
+  const ReadFlowResult(
+    this.exit, {
+    this.accountId,
+    this.subscriptionId,
+    this.suggestedLabel,
+  });
 
   final ReadFlowExit exit;
 
@@ -27,4 +32,5 @@ class ReadFlowResult {
 
   /// The account's subscription after「修改后保存」, if any.
   final String? subscriptionId;
+  final String? suggestedLabel;
 }

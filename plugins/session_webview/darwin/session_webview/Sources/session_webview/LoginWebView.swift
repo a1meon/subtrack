@@ -576,6 +576,8 @@ final class LoginWebViewController: NSObject, WKNavigationDelegate, WKUIDelegate
   private var urlObservation: NSKeyValueObservation?
   private var popups: [PopupOverlayView] = []
   private var isClosed = false
+  private var initialURL: URL?
+  private var deadlines: [ObjectIdentifier: Task<Void, Never>] = [:]
   weak var containerView: LoginContainerView?
 
   var activeWebView: WKWebView {
@@ -592,6 +594,7 @@ final class LoginWebViewController: NSObject, WKNavigationDelegate, WKUIDelegate
     self.viewId = viewId
     self.storeId = storeId
     self.allowlist = HostAllowlist(allowedHosts)
+    self.initialURL = initialURL
     self.events = events
 
     let config = SessionDataStores.configuration(for: storeId)
@@ -612,9 +615,15 @@ final class LoginWebViewController: NSObject, WKNavigationDelegate, WKUIDelegate
     webView.navigationDelegate = self
     webView.uiDelegate = self
     urlObservation = webView.observe(\.url, options: [.new]) { [weak self] webView, _ in
-      guard let url = webView.url?.absoluteString else { return }
+      guard let url = CanonicalOrigin.from(url: webView.url) else { return }
       Task { @MainActor in self?.reportUrl(url) }
     }
+  }
+
+  // Flutter has now installed the event handlers for this viewId.
+  func start() {
+    guard !isClosed else { return }
+    defer { initialURL = nil }
     if let initialURL {
       switch LoginNavigationPolicy.decide(
         url: initialURL,
@@ -627,9 +636,42 @@ final class LoginWebViewController: NSObject, WKNavigationDelegate, WKUIDelegate
       case .blockThirdParty(let host):
         reportBlockedThirdPartyAuth(host)
       case .cancel:
-        break
+        reportStatus("blocked")
       }
+    } else {
+      reportStatus("failed")
     }
+  }
+
+  private func reportStatus(_ status: String) {
+    guard !isClosed else { return }
+    Task { @MainActor [weak self] in
+      guard let self, !self.isClosed else { return }
+      try? await self.events.onNavigationStatus(viewId: self.viewId, status: status)
+    }
+  }
+
+  private func cancelDeadline(_ page: WKWebView) {
+    deadlines.removeValue(forKey: ObjectIdentifier(page))?.cancel()
+  }
+
+  // window.open() can start with an empty document and navigate later.
+  // Do not let its didFinish cancel the blank-window deadline.
+  private func watch(_ page: WKWebView, blank: Bool) {
+    cancelDeadline(page)
+    deadlines[ObjectIdentifier(page)] = Task { @MainActor [weak self, weak page] in
+      do { try await Task.sleep(nanoseconds: blank ? 6_000_000_000 : 25_000_000_000) }
+      catch { return }
+      guard let self, let page, !self.isClosed, !Task.isCancelled else { return }
+      self.failed(page, reason: blank ? "blank" : "timeout")
+      page.stopLoading()
+    }
+  }
+
+  private func failed(_ page: WKWebView, reason: String) {
+    cancelDeadline(page)
+    if page !== webView { closePopup(for: page) }
+    reportStatus(reason)
   }
 
   private func reportUrl(_ url: String) {
@@ -709,6 +751,8 @@ final class LoginWebViewController: NSObject, WKNavigationDelegate, WKUIDelegate
     guard !isClosed else { return }
     isClosed = true
     LoginWebViewRegistry.shared.unregister(viewId, controller: self)
+    for deadline in deadlines.values { deadline.cancel() }
+    deadlines.removeAll()
     closeAllPopups()
     urlObservation?.invalidate()
     urlObservation = nil
@@ -723,6 +767,7 @@ final class LoginWebViewController: NSObject, WKNavigationDelegate, WKUIDelegate
 
   private func closePopup(_ overlay: PopupOverlayView) {
     guard let idx = popups.firstIndex(where: { $0 === overlay }) else { return }
+    cancelDeadline(overlay.popupWebView)
     popups.remove(at: idx)
     overlay.tearDown()
     containerView?.focusActiveWebView()
@@ -770,6 +815,53 @@ final class LoginWebViewController: NSObject, WKNavigationDelegate, WKUIDelegate
 
   // MARK: WKNavigationDelegate
 
+  func webView(_ page: WKWebView, didStartProvisionalNavigation navigation: WKNavigation!) {
+    let blank = page !== webView && (page.url == nil || page.url?.scheme == "about")
+    watch(page, blank: blank)
+    reportStatus("loading")
+  }
+
+  func webView(_ page: WKWebView, didCommit navigation: WKNavigation!) {
+    if page.url?.scheme == "https" { watch(page, blank: false) }
+  }
+
+  func webView(_ page: WKWebView, didFinish navigation: WKNavigation!) {
+    guard page.url?.scheme == "https" else { return }
+    cancelDeadline(page)
+    reportStatus("loaded")
+  }
+
+  func webView(_ page: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!,
+    withError error: Error) {
+    handleFailure(page, error: error)
+  }
+
+  func webView(_ page: WKWebView, didFail navigation: WKNavigation!, withError error: Error) {
+    handleFailure(page, error: error)
+  }
+
+  private func handleFailure(_ page: WKWebView, error: Error) {
+    let ns = error as NSError
+    // A superseded load and a policy decision already have their own outcome.
+    if (ns.domain == NSURLErrorDomain && ns.code == NSURLErrorCancelled)
+      || (ns.domain == "WebKitErrorDomain" && ns.code == 102) { return }
+    failed(page, reason: "failed")
+  }
+
+  func webViewWebContentProcessDidTerminate(_ page: WKWebView) {
+    failed(page, reason: "failed")
+  }
+
+  func webView(_ page: WKWebView, decidePolicyFor response: WKNavigationResponse) async
+    -> WKNavigationResponsePolicy
+  {
+    if response.isForMainFrame,
+       let http = response.response as? HTTPURLResponse, http.statusCode >= 400 {
+      reportStatus("failed")
+    }
+    return .allow
+  }
+
   func webView(_ webView: WKWebView, decidePolicyFor navigationAction: WKNavigationAction) async
     -> WKNavigationActionPolicy
   {
@@ -785,8 +877,11 @@ final class LoginWebViewController: NSObject, WKNavigationDelegate, WKUIDelegate
     case .allow:
       return .allow
     case .cancel:
+      if hasTargetFrame { failed(webView, reason: "blocked") }
+      else { reportStatus("blocked") }
       return .cancel
     case .blockThirdParty(let providerHost):
+      if hasTargetFrame { cancelDeadline(webView) }
       reportBlockedThirdPartyAuth(providerHost)
       if webView !== self.webView {
         closePopup(for: webView)
@@ -814,12 +909,13 @@ final class LoginWebViewController: NSObject, WKNavigationDelegate, WKUIDelegate
       reportBlockedThirdPartyAuth(providerHost)
       return nil
     case .cancel:
+      reportStatus("blocked")
       return nil
     case .allow:
       break
     }
 
-    guard let container = containerView else { return nil }
+    guard let container = containerView else { reportStatus("failed"); return nil }
     // Initialize with the exact WebKit-supplied `configuration` to preserve
     // `window.opener` and the shared account `WKWebsiteDataStore`.
     let popup = WKWebView(frame: .zero, configuration: configuration)
@@ -831,6 +927,7 @@ final class LoginWebViewController: NSObject, WKNavigationDelegate, WKUIDelegate
         self?.closePopup(for: popup)
       }
     }
+    watch(popup, blank: true)
     popups.append(overlay)
     container.presentPopupOverlay(overlay)
     return popup
@@ -1083,7 +1180,8 @@ final class LoginContainerView: PlatformView {
         guard self.bounds.contains(pointInSelf) else { return event }
         // Only transfer firstResponder when the click lands inside the active
         // WKWebView (do not steal clicks on the pop-up overlay's Close button).
-        if let hit = self.hitTest(pointInSelf),
+        if let parent = self.superview,
+          let hit = self.hitTest(parent.convert(event.locationInWindow, from: nil)),
           let active = self.controller?.activeWebView,
           hit.isDescendant(of: active)
         {

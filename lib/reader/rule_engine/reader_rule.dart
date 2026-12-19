@@ -45,11 +45,22 @@ class ReaderRule {
 
   List<String> get allowedHosts => hostAllowlist.entries;
 
-  /// Evaluates `login.loggedInWhen` against [url], requiring the URL to stay
-  /// inside [hostAllowlist].
-  bool matchesLoggedInUrl(Uri url) =>
-      hostAllowlist.allows(url) &&
-      login.loggedInPattern.hasMatch(url.toString());
+  /// Legacy rule hint only. Never treat a redirect as authentication.
+  bool matchesLoggedInUrl(Uri url) {
+    if (!hostAllowlist.allows(url)) return false;
+    String route(Uri uri) {
+      final path = uri.normalizePath().path.replaceFirst(RegExp(r'/+$'), '');
+      if (path.isEmpty && uri.fragment.startsWith('/')) {
+        return uri.fragment.split('?').first.replaceFirst(RegExp(r'/+$'), '');
+      }
+      return path;
+    }
+
+    final candidate = route(url);
+    return candidate.isNotEmpty &&
+        candidate != route(login.url) &&
+        login.loggedInPattern.hasMatch(url.toString());
+  }
 
   /// Whether this rule can run on [appVersion] (`major.minor.patch`).
   bool isCompatibleWithApp(String appVersion) {
@@ -434,6 +445,8 @@ class RuleCondition {
     final ref = from!;
     final value = stepResults[ref.stepId]?[ref.field];
 
+    // An empty selector on a public page is not proof of a free plan.
+    if (value is String && value.trim().isEmpty) return false;
     if (isNull != null && (value == null) != isNull) return false;
     if (hasEquals && !_valuesMatch(value, equalsValue, ignoreCase)) {
       return false;

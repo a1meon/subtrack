@@ -86,6 +86,26 @@ class SessionWebViewHostApi {
 
   final String pigeonVar_messageChannelSuffix;
 
+  /// Start only after Flutter has registered the view's event listeners.
+  Future<void> startLogin(int viewId) async {
+    final pigeonVar_channelName =
+        'dev.flutter.pigeon.session_webview.SessionWebViewHostApi.startLogin$pigeonVar_messageChannelSuffix';
+    final pigeonVar_channel = BasicMessageChannel<Object?>(
+      pigeonVar_channelName,
+      pigeonChannelCodec,
+      binaryMessenger: pigeonVar_binaryMessenger,
+    );
+    final Future<Object?> pigeonVar_sendFuture = pigeonVar_channel.send(
+      <Object?>[viewId],
+    );
+    final pigeonVar_replyList = await pigeonVar_sendFuture as List<Object?>?;
+    _extractReplyValueOrThrow(
+      pigeonVar_replyList,
+      pigeonVar_channelName,
+      isNullValid: true,
+    );
+  }
+
   /// Runs declarative reader steps in an off-screen WKWebView bound to the
   /// `WKWebsiteDataStore(forIdentifier: sessionKey)` store.
   ///
@@ -293,7 +313,10 @@ class KeychainVaultHostApi {
 abstract class SessionWebViewEventsApi {
   static const MessageCodec<Object?> pigeonChannelCodec = _PigeonCodec();
 
-  /// Called by the visible login view whenever its main-frame URL changes.
+  /// Login page state, with no request or error details.
+  void onNavigationStatus(int viewId, String status);
+
+  /// Reports the HTTPS origin only, never authorization parameters.
   void onUrlChanged(int viewId, String url);
 
   /// Called when a main-frame navigation or pop-up targets a restricted
@@ -321,6 +344,32 @@ abstract class SessionWebViewEventsApi {
     messageChannelSuffix = messageChannelSuffix.isNotEmpty
         ? '.$messageChannelSuffix'
         : '';
+    {
+      final pigeonVar_channel = BasicMessageChannel<Object?>(
+        'dev.flutter.pigeon.session_webview.SessionWebViewEventsApi.onNavigationStatus$messageChannelSuffix',
+        pigeonChannelCodec,
+        binaryMessenger: binaryMessenger,
+      );
+      if (api == null) {
+        pigeonVar_channel.setMessageHandler(null);
+      } else {
+        pigeonVar_channel.setMessageHandler((Object? message) async {
+          final List<Object?> args = message! as List<Object?>;
+          final int arg_viewId = args[0]! as int;
+          final String arg_status = args[1]! as String;
+          try {
+            api.onNavigationStatus(arg_viewId, arg_status);
+            return wrapResponse(empty: true);
+          } on PlatformException catch (e) {
+            return wrapResponse(error: e);
+          } catch (e) {
+            return wrapResponse(
+              error: PlatformException(code: 'error', message: e.toString()),
+            );
+          }
+        });
+      }
+    }
     {
       final pigeonVar_channel = BasicMessageChannel<Object?>(
         'dev.flutter.pigeon.session_webview.SessionWebViewEventsApi.onUrlChanged$messageChannelSuffix',

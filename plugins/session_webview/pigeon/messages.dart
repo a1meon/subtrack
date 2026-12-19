@@ -13,6 +13,10 @@ import 'package:pigeon/pigeon.dart';
 )
 @HostApi()
 abstract class SessionWebViewHostApi {
+  /// Start only after Flutter has registered the view's event listeners.
+  @async
+  void startLogin(int viewId);
+
   /// Runs declarative reader steps in an off-screen WKWebView bound to the
   /// `WKWebsiteDataStore(forIdentifier: sessionKey)` store.
   ///
@@ -76,7 +80,10 @@ abstract class KeychainVaultHostApi {
 
 @FlutterApi()
 abstract class SessionWebViewEventsApi {
-  /// Called by the visible login view whenever its main-frame URL changes.
+  /// Login page state, with no request or error details.
+  void onNavigationStatus(int viewId, String status);
+
+  /// Reports the HTTPS origin only, never authorization parameters.
   void onUrlChanged(int viewId, String url);
 
   /// Called when a main-frame navigation or pop-up targets a restricted

@@ -1,13 +1,10 @@
-import 'dart:async';
-
 import 'package:material_ui/material_ui.dart';
 
-import '../../../app/deep_link_bridge.dart';
 import '../../../app/theme/app_tokens.dart';
 import '../../../domain/entities/account.dart';
 import '../../../domain/entities/platform.dart';
-import '../../../shared/widgets/app_button.dart';
 import '../../../shared/widgets/platform_avatar.dart';
+import 'browser_login_actions.dart';
 
 /// ① 连接准备页: minimal platform header, optional account label field,
 /// optional open-in-browser link, and primary CTA.
@@ -18,6 +15,7 @@ class ReadIntroView extends StatefulWidget {
     required this.account,
     required this.siblings,
     required this.onContinue,
+    required this.onManual,
     this.busy = false,
   });
 
@@ -31,6 +29,7 @@ class ReadIntroView extends StatefulWidget {
 
   /// [label] is null for an existing account; [hideIntro] is「不再显示」.
   final void Function({String? label, required bool hideIntro}) onContinue;
+  final ValueChanged<String> onManual;
   final bool busy;
 
   @override
@@ -67,9 +66,6 @@ class _ReadIntroViewState extends State<ReadIntroView> {
     final p = widget.platform;
     final isNew = widget.account == null;
     final hPad = t.isDesktop ? 28.0 : 20.0;
-    final homepageUri = p.homepageUrl != null
-        ? Uri.tryParse(p.homepageUrl!)
-        : null;
     final canContinue =
         !widget.busy &&
         (!isNew || (_label.text.trim().isNotEmpty && _labelError == null));
@@ -112,7 +108,7 @@ class _ReadIntroViewState extends State<ReadIntroView> {
                 SizedBox(height: t.space.s1 + 2),
                 TextField(
                   controller: _label,
-                  autofocus: true,
+                  enabled: !widget.busy,
                   maxLength: 60,
                   textInputAction: TextInputAction.done,
                   onSubmitted: (_) => canContinue ? _continue() : null,
@@ -168,21 +164,13 @@ class _ReadIntroViewState extends State<ReadIntroView> {
                   style: t.text.subhead.copyWith(color: c.textSecondary),
                 ),
               ),
-              if (homepageUri != null) ...[
-                SizedBox(height: t.space.s2),
-                Align(
-                  alignment: AlignmentDirectional.centerStart,
-                  child: AppButton(
-                    key: const ValueKey('read_intro_open_browser_button'),
-                    label: '浏览器打开官网',
-                    icon: Icons.open_in_new_rounded,
-                    variant: AppButtonVariant.text,
-                    onPressed: () => unawaited(
-                      DeepLinkBridge.openExternalBrowserUrl(homepageUri),
-                    ),
-                  ),
-                ),
-              ],
+              BrowserLoginActions(
+                platform: p,
+                buttonKey: const ValueKey('read_intro_open_browser_button'),
+                onManual: widget.busy
+                    ? null
+                    : () => widget.onManual(_label.text.trim()),
+              ),
             ],
           ),
         ),

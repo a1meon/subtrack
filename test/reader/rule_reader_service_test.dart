@@ -146,7 +146,7 @@ void main() {
         expect(spec.sessionKey, account.sessionKey);
         expect(spec.loginUrl, Uri.parse('https://chatgpt.test/auth/login'));
         expect(spec.allowedHosts, ['chatgpt.test']);
-        expect(spec.isLoggedIn(Uri.parse('https://chatgpt.test/')), isTrue);
+        expect(spec.isLoggedIn(Uri.parse('https://chatgpt.test/')), isFalse);
         expect(
           spec.isLoggedIn(Uri.parse('https://chatgpt.test/auth/login')),
           isFalse,

@@ -31,6 +31,7 @@ Future<void> openSubscriptionEditor(
   String? platformId,
   String? accountId,
   bool newAccount = false,
+  String? suggestedLabel,
 }) async {
   final t = context.tokens;
   final size = MediaQuery.sizeOf(context);
@@ -42,6 +43,7 @@ Future<void> openSubscriptionEditor(
     platformId: platformId,
     accountId: accountId,
     newAccount: newAccount,
+    suggestedLabel: suggestedLabel,
   );
 
   final Object? result = isMobile

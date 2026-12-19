@@ -1,0 +1,18 @@
+<!DOCTYPE html>
+<html lang="zh">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+body { margin: 18px; color: #263345; font: 16px system-ui; background: #f3f5f8; height: 155vh }
+button { display: block; color: inherit; background: white; width: 100%; margin: 6px 0; border: 1px solid #c4cdd8; border-radius: 9px; padding: 10px; font: inherit }
+button:focus { outline: 2px solid #476fa6 }
+</style>
+<strong id="status">离线测试 · 原生 WKWebView</strong>
+<button onclick="this.focus(); document.querySelector('#status').textContent='网页收到点击 · '+(document.activeElement===this?'已聚焦':'未聚焦')">点击与焦点</button>
+<button onclick="location.href='https://accounts.google.com/'">Continue with Google · 主窗</button>
+<button onclick="window.open('https://appleid.apple.com/')">Apple · 新窗</button>
+<button onclick="const w=window.open('about:blank');setTimeout(()=>{w.location='https://login.live.com/'},700)">Microsoft · 空白子窗后跳转</button>
+<button onclick="window.open('about:blank')">持续空白</button>
+<button onclick="location.href='https://other.invalid/'">站外跳转</button>
+<div style="margin-top: 120px">滚动可见</div>
+</html>

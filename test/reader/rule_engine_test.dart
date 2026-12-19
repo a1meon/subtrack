@@ -419,6 +419,18 @@ void main() {
       },
     });
 
+    test('public responses with only blank selectors cannot confirm a subscription', () async {
+      final adapter = RuleBasedReaderAdapter(
+        rule: apiRule(),
+        executor: _StubExecutor(
+          onRunSteps: (_, _, _) async => {
+            'sub': {'plan': ' ', 'expiresAt': null},
+          },
+        ),
+      );
+      expect(await adapter.read(_testAccount()), isA<ReadRuleError>());
+    });
+
     test('reads paid subscription using templated sensitive token', () async {
       final adapter = RuleBasedReaderAdapter(
         rule: apiRule(),
@@ -690,8 +702,7 @@ void main() {
           rule: validRule,
           executor: mapStub,
         ).read(_testAccount());
-        expect(mapRes, isA<ReadOk>());
-        expect((mapRes as ReadOk).snapshot.planName, isNull);
+        expect(mapRes, isA<ReadRuleError>());
 
         final listStub = _StubExecutor(
           onRunSteps: (_, _, _) async => {
@@ -704,8 +715,7 @@ void main() {
           rule: validRule,
           executor: listStub,
         ).read(_testAccount());
-        expect(listRes, isA<ReadOk>());
-        expect((listRes as ReadOk).snapshot.planName, isNull);
+        expect(listRes, isA<ReadRuleError>());
       },
     );
 

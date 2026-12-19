@@ -155,7 +155,7 @@ void main() {
         await tester.tap(find.text('ChatGPT').last);
         await tester.pumpAndSettle();
         expect(find.byType(MethodChoice), findsOneWidget);
-        expect(find.text('登录并自动读取'), findsOneWidget);
+        expect(find.text('在应用内登录并尝试读取'), findsOneWidget);
         expect(
           find.byKey(const ValueKey('editor_back_button')),
           findsOneWidget,
@@ -292,7 +292,7 @@ void main() {
     );
 
     testWidgets(
-      '3. Immediate back from "登录并自动读取" with slow/hanging WebView close & account delete never freezes',
+      '3. Immediate back from "在应用内登录并尝试读取" with slow/hanging WebView close & account delete never freezes',
       (tester) async {
         final slowWebView = _SlowWebViewController();
         late _HangingDeleteAccountRepo hangingAccounts;
@@ -305,6 +305,7 @@ void main() {
             spec,
             onUrlChanged, {
             onViewCreated,
+            onNavigationStatus,
             onBlockedThirdPartyAuth,
             onLoginFormDetected,
             onCredentialSubmitted,
@@ -319,12 +320,12 @@ void main() {
           ],
         );
 
-        // Open add sheet -> ChatGPT -> MethodChoice -> 登录并自动读取.
+        // Open add sheet -> ChatGPT -> MethodChoice -> 在应用内登录并尝试读取.
         await tester.tap(find.byTooltip('添加订阅'));
         await tester.pumpAndSettle();
         await tester.tap(find.text('ChatGPT').last);
         await tester.pumpAndSettle();
-        await tester.tap(find.text('登录并自动读取'));
+        await tester.tap(find.text('在应用内登录并尝试读取'));
         await tester.pumpAndSettle();
 
         // ReadFlowPage opens at IntroStep; enter a label and proceed to LoginView.
@@ -399,6 +400,7 @@ void main() {
             spec,
             onUrlChanged, {
             onViewCreated,
+            onNavigationStatus,
             onBlockedThirdPartyAuth,
             onLoginFormDetected,
             onCredentialSubmitted,
@@ -503,6 +505,7 @@ void main() {
             spec,
             onUrlChanged, {
             onViewCreated,
+            onNavigationStatus,
             onBlockedThirdPartyAuth,
             onLoginFormDetected,
             onCredentialSubmitted,
@@ -529,12 +532,12 @@ void main() {
         store.notify();
         await tester.pumpAndSettle();
 
-        // Open add sheet -> ChatGPT -> MethodChoice -> 登录并自动读取.
+        // Open add sheet -> ChatGPT -> MethodChoice -> 在应用内登录并尝试读取.
         await tester.tap(find.byTooltip('添加订阅'));
         await tester.pumpAndSettle();
         await tester.tap(find.text('ChatGPT').last);
         await tester.pumpAndSettle();
-        await tester.tap(find.text('登录并自动读取'));
+        await tester.tap(find.text('在应用内登录并尝试读取'));
         await tester.pumpAndSettle();
 
         // Create temporary account "主力" and enter LoginView (WebView active).
@@ -556,8 +559,8 @@ void main() {
         expect(find.byType(MethodChoice), findsOneWidget);
         expect(delayedAccounts.deleteCalls, 1);
 
-        // Immediately tap 登录并自动读取 again BEFORE previous delete finishes!
-        await tester.tap(find.text('登录并自动读取'));
+        // Immediately tap 在应用内登录并尝试读取 again BEFORE previous delete finishes!
+        await tester.tap(find.text('在应用内登录并尝试读取'));
         await tester.pumpAndSettle();
         await tester.enterText(find.byType(TextField), '主力');
         await tester.pump();

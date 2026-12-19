@@ -4,10 +4,11 @@ import 'package:session_webview/src/session_webview_events.dart';
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
-  test('all four events route to the listener of their view id only', () {
+  test('all five events route to the listener of their view id only', () {
     final events = SessionWebViewEvents.instance;
     final urlsA = <Uri>[];
     final urlsB = <Uri>[];
+    final statuses = <String>[];
     final blockedA = <String>[];
     final detectedA = <(String, bool)>[];
     final submittedA = <(String, String, String)>[];
@@ -17,6 +18,7 @@ void main() {
         1,
         SessionWebViewEventHandlers(
           onUrlChanged: urlsA.add,
+          onNavigationStatus: statuses.add,
           onBlockedThirdPartyAuth: blockedA.add,
           onLoginFormDetected: (origin, hasPwd) =>
               detectedA.add((origin, hasPwd)),
@@ -26,6 +28,9 @@ void main() {
       )
       ..register(2, SessionWebViewEventHandlers(onUrlChanged: urlsB.add))
       ..onUrlChanged(1, 'https://chatgpt.com/')
+      ..onNavigationStatus(1, 'loading')
+      ..onNavigationStatus(2, 'blocked')
+      ..onNavigationStatus(1, 'blank')
       ..onUrlChanged(3, 'https://other.example/')
       ..onBlockedThirdPartyAuth(1, 'accounts.google.com')
       ..onBlockedThirdPartyAuth(2, 'github.com')
@@ -47,11 +52,13 @@ void main() {
 
     events
       ..unregister(1)
+      ..onNavigationStatus(1, 'timeout')
       ..onUrlChanged(1, 'https://chatgpt.com/c')
       ..onBlockedThirdPartyAuth(1, 'appleid.apple.com')
       ..onLoginFormDetected(1, 'https://auth.openai.com', false)
       ..onCredentialSubmitted(1, 'https://auth.openai.com', 'bob', 'pw2');
 
+    expect(statuses, ['loading', 'blank']);
     expect(urlsA, hasLength(1));
     expect(blockedA, hasLength(1));
     expect(detectedA, hasLength(1));

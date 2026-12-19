@@ -36,10 +36,9 @@ final class LoginStep extends ReadFlowStep {
   final int attempt;
 }
 
-/// ③ 读取中: [stage] 0 验证登录, 1 打开账单页, 2 解析订阅.
+/// Waiting for an actual reader result.
 final class ReadingStep extends ReadFlowStep {
-  const ReadingStep(this.stage);
-  final int stage;
+  const ReadingStep();
 }
 
 /// ④ 确认结果. [previous] is the account's current subscription, if any
@@ -72,7 +71,6 @@ class ReadFlowController extends ChangeNotifier {
     this._account,
     required this._showIntro,
     this.readTimeout = const Duration(seconds: 30),
-    this.stageDelay = const Duration(milliseconds: 800),
   }) : _step = _showIntro ? const IntroStep() : const PreparingStep();
 
   final ReaderService _reader;
@@ -84,16 +82,12 @@ class ReadFlowController extends ChangeNotifier {
   /// Reads slower than this fail with [ReadFailure.timeout] (design: 30 s).
   final Duration readTimeout;
 
-  /// Time between the reading-progress stages.
-  final Duration stageDelay;
-
   Account? _account;
   ReadFlowStep _step;
   bool _disposed = false;
   bool _cancelled = false;
   bool _createdHere = false;
   int _run = 0;
-  Timer? _stageTimer;
   Timer? _timeoutTimer;
 
   /// Whether this flow started with an intro step (determines whether
@@ -119,7 +113,6 @@ class ReadFlowController extends ChangeNotifier {
   void cancel() {
     _cancelled = true;
     _run++;
-    _stageTimer?.cancel();
     _timeoutTimer?.cancel();
   }
 
@@ -176,29 +169,21 @@ class ReadFlowController extends ChangeNotifier {
   /// should close immediately.
   bool cancelLogin() {
     _run++;
-    _stageTimer?.cancel();
     if (!_showIntro) return false;
     _set = const IntroStep();
     return true;
   }
 
-  /// Login detected (rule) or confirmed with「完成」: read now.
+  /// Only an explicit request starts a read.
   Future<void> read() async {
-    if (_disposed || _cancelled) return;
+    if (_disposed || _cancelled || _step is ReadingStep) return;
     final run = ++_run;
-    _stageTimer?.cancel();
     _timeoutTimer?.cancel();
-    _set = const ReadingStep(1);
-    _stageTimer = Timer(stageDelay, () {
-      if (!_disposed && !_cancelled && run == _run && _step is ReadingStep) {
-        _set = const ReadingStep(2);
-      }
-    });
+    _set = const ReadingStep();
     ReadFlowStep next;
     try {
       final result = await _refreshWithCancellableTimeout(_account!.id);
       if (_disposed || _cancelled || run != _run) {
-        _stageTimer?.cancel();
         _timeoutTimer?.cancel();
         return;
       }
@@ -215,7 +200,6 @@ class ReadFlowController extends ChangeNotifier {
     } on Object catch (_) {
       next = const FailedStep(ReadFailure.timeout);
     }
-    _stageTimer?.cancel();
     _timeoutTimer?.cancel();
     if (!_disposed && !_cancelled && run == _run) _set = next;
   }
@@ -261,8 +245,7 @@ class ReadFlowController extends ChangeNotifier {
   Future<String?> savedSubscriptionId() async =>
       (await _previous())?.subscription.id;
 
-  /// Keeps the account although nothing was read (「仍保存账号」,
-  /// 「手动填写」).
+  /// Keeps the account although nothing was read (「仍保存账号」).
   void keepAccount() => _createdHere = false;
 
   /// Deletes the account when this flow created it and the user left
@@ -280,7 +263,6 @@ class ReadFlowController extends ChangeNotifier {
   void dispose() {
     _disposed = true;
     _cancelled = true;
-    _stageTimer?.cancel();
     _timeoutTimer?.cancel();
     super.dispose();
   }

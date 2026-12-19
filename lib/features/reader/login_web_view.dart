@@ -15,6 +15,7 @@ typedef LoginWebViewBuilder = Widget Function(
   LoginSpec spec,
   ValueChanged<Uri> onUrlChanged, {
   ValueChanged<int>? onViewCreated,
+  ValueChanged<String>? onNavigationStatus,
   ValueChanged<String>? onBlockedThirdPartyAuth,
   void Function(String origin, bool hasPasswordField)? onLoginFormDetected,
   void Function(String origin, String username, String password)?
@@ -33,6 +34,7 @@ Widget sessionLoginWebView(
   LoginSpec spec,
   ValueChanged<Uri> onUrlChanged, {
   ValueChanged<int>? onViewCreated,
+  ValueChanged<String>? onNavigationStatus,
   ValueChanged<String>? onBlockedThirdPartyAuth,
   void Function(String origin, bool hasPasswordField)? onLoginFormDetected,
   void Function(String origin, String username, String password)?
@@ -43,6 +45,7 @@ Widget sessionLoginWebView(
   allowedHosts: spec.allowedHosts,
   onUrlChanged: onUrlChanged,
   onViewCreated: onViewCreated,
+  onNavigationStatus: onNavigationStatus,
   onBlockedThirdPartyAuth: onBlockedThirdPartyAuth,
   onLoginFormDetected: onLoginFormDetected,
   onCredentialSubmitted: onCredentialSubmitted,

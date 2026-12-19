@@ -1,8 +1,11 @@
+import 'dart:async';
+
 import 'package:flutter/foundation.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 
+import 'messages.g.dart';
 import 'session_webview_events.dart';
 
 /// Platform view type; must match `sessionWebViewViewType` on the native side.
@@ -21,6 +24,7 @@ class SessionWebView extends StatefulWidget {
     required this.initialUrl,
     required this.allowedHosts,
     this.onUrlChanged,
+    this.onNavigationStatus,
     this.onViewCreated,
     this.onBlockedThirdPartyAuth,
     this.onLoginFormDetected,
@@ -32,8 +36,9 @@ class SessionWebView extends StatefulWidget {
   final Uri initialUrl;
   final List<String> allowedHosts;
 
-  /// Main-frame URL changes, used to evaluate `login.loggedInWhen`.
+  /// Main-frame HTTPS origin only. This does not establish login.
   final ValueChanged<Uri>? onUrlChanged;
+  final ValueChanged<String>? onNavigationStatus;
 
   /// Invoked once the underlying native platform view is created, providing
   /// the `viewId` needed for [SessionWebViewClient.fillCredential].
@@ -69,6 +74,7 @@ class _SessionWebViewState extends State<SessionWebView> {
     SessionWebViewEvents.instance.register(
       id,
       SessionWebViewEventHandlers(
+        onNavigationStatus: (status) => widget.onNavigationStatus?.call(status),
         onUrlChanged: (uri) => widget.onUrlChanged?.call(uri),
         onBlockedThirdPartyAuth: (host) =>
             widget.onBlockedThirdPartyAuth?.call(host),
@@ -81,9 +87,19 @@ class _SessionWebViewState extends State<SessionWebView> {
   }
 
   void _onCreated(int id) {
+    if (!mounted) return;
     _viewId = id;
     _registerListeners(id);
     widget.onViewCreated?.call(id);
+    unawaited(_start(id));
+  }
+
+  Future<void> _start(int id) async {
+    try {
+      await SessionWebViewHostApi().startLogin(id);
+    } on Object {
+      if (mounted && _viewId == id) widget.onNavigationStatus?.call('failed');
+    }
   }
 
   @override

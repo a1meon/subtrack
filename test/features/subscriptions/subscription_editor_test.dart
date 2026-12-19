@@ -23,7 +23,7 @@ void main() {
     await tester.tap(find.text('Claude'));
     await tester.pumpAndSettle();
     // Readable platform: method step offers the read flow (F5).
-    expect(find.text('登录并自动读取'), findsOneWidget);
+    expect(find.text('在应用内登录并尝试读取'), findsOneWidget);
     await tester.tap(find.text('手动填写'));
     await tester.pumpAndSettle();
 

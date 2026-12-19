@@ -1,19 +1,16 @@
-import 'dart:async';
-
 import 'package:material_ui/material_ui.dart';
 
-import '../../../app/deep_link_bridge.dart';
 import '../../../app/theme/app_tokens.dart';
 import '../../../domain/entities/platform.dart';
 import '../../../domain/entities/read_channel.dart';
 import '../../../shared/quota_format.dart';
-import '../../../shared/widgets/app_button.dart';
 import '../../../shared/widgets/platform_avatar.dart';
 import '../../../shared/widgets/tactile_scale.dart';
+import '../../reader/view/browser_login_actions.dart';
 
 /// How the user wants to add an account.
 enum AddMethod {
-  /// 「登录并自动读取」: the WebView read flow (F5).
+  /// 「在应用内登录并尝试读取」: the WebView read flow (F5).
   read,
 
   /// 「配置订阅链接 / API Key 并自动读取」: L1 direct secret read (V2).
@@ -31,12 +28,14 @@ class MethodChoice extends StatelessWidget {
     required this.onRead,
     required this.onManual,
     this.onDirectSecret,
+    this.onBrowserRequested,
   });
 
   final Platform platform;
   final VoidCallback onRead;
   final VoidCallback onManual;
   final VoidCallback? onDirectSecret;
+  final VoidCallback? onBrowserRequested;
 
   @override
   Widget build(BuildContext context) {
@@ -46,9 +45,6 @@ class MethodChoice extends StatelessWidget {
     final directTitle = directChannel == ReadChannel.subUrl
         ? '配置订阅链接并自动读取'
         : '配置 API Key 并自动读取';
-    final homepageUri = platform.homepageUrl != null
-        ? Uri.tryParse(platform.homepageUrl!)
-        : null;
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -83,30 +79,21 @@ class MethodChoice extends StatelessWidget {
           ),
           SizedBox(height: t.space.s3),
         ],
-        if (platform.supportsWebReader || !hasDirect) ...[
+        if (platform.supportsWebReader) ...[
+          BrowserLoginActions(
+            platform: platform,
+            onBrowserRequested: onBrowserRequested,
+            buttonKey: const ValueKey('method_choice_open_browser_button'),
+          ),
+          SizedBox(height: t.space.s3),
           _Option(
             icon: Icons.lock_outline_rounded,
-            title: '登录并自动读取',
-            tag: hasDirect ? null : '推荐',
+            title: '在应用内登录并尝试读取',
             onTap: onRead,
           ),
           SizedBox(height: t.space.s3),
         ],
         _Option(icon: Icons.edit_outlined, title: '手动填写', onTap: onManual),
-        if (homepageUri != null) ...[
-          SizedBox(height: t.space.s4),
-          Align(
-            alignment: AlignmentDirectional.centerStart,
-            child: AppButton(
-              key: const ValueKey('method_choice_open_browser_button'),
-              label: '浏览器打开官网',
-              icon: Icons.open_in_new_rounded,
-              variant: AppButtonVariant.text,
-              onPressed: () =>
-                  unawaited(DeepLinkBridge.openExternalBrowserUrl(homepageUri)),
-            ),
-          ),
-        ],
       ],
     );
   }

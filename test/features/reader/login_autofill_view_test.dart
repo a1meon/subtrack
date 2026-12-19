@@ -33,7 +33,7 @@ Future<void> _pumpLogin(
   required InMemoryCredentialVault vault,
   required Platform platform,
   required LoginSpec spec,
-  required VoidCallback onLoggedIn,
+  required VoidCallback onTryRead,
   required void Function(
     ValueChanged<Uri> url,
     void Function(String, String, String) submit,
@@ -56,6 +56,7 @@ Future<void> _pumpLogin(
           s,
           onUrl, {
           onViewCreated,
+          onNavigationStatus,
           onBlockedThirdPartyAuth,
           onLoginFormDetected,
           onCredentialSubmitted,
@@ -72,7 +73,7 @@ Future<void> _pumpLogin(
         spec: spec,
         autofillBridge: bridge,
         onCancel: () {},
-        onLoggedIn: onLoggedIn,
+        onTryRead: onTryRead,
         onRelogin: () {},
         onManual: () {},
       ),
@@ -115,6 +116,7 @@ void main() {
                 s,
                 onUrl, {
                 onViewCreated,
+                onNavigationStatus,
                 onBlockedThirdPartyAuth,
                 onLoginFormDetected,
                 onCredentialSubmitted,
@@ -129,7 +131,7 @@ void main() {
               spec: spec,
               accountId: 'acc-1',
               onCancel: () {},
-              onLoggedIn: () {},
+              onTryRead: () {},
               onRelogin: () {},
               onManual: () {},
             ),
@@ -143,7 +145,7 @@ void main() {
           find.byKey(const ValueKey('blocked_oauth_banner')),
           findsOneWidget,
         );
-        expect(find.text('暂不支持内嵌 Google 登录，请直接用邮箱登录'), findsOneWidget);
+        expect(find.text('内嵌网页无法继续 Google 登录，请在浏览器中打开。'), findsOneWidget);
         await tester.tap(find.byTooltip('关闭提示'));
         await tester.pumpAndSettle();
         expect(
@@ -216,6 +218,7 @@ void main() {
                 s,
                 onUrl, {
                 onViewCreated,
+                onNavigationStatus,
                 onBlockedThirdPartyAuth,
                 onLoginFormDetected,
                 onCredentialSubmitted,
@@ -228,7 +231,7 @@ void main() {
               platform: platform,
               spec: spec,
               onCancel: () {},
-              onLoggedIn: () {},
+              onTryRead: () {},
               onRelogin: () {},
               onManual: () {},
             ),
@@ -292,6 +295,7 @@ void main() {
                 s,
                 onUrl, {
                 onViewCreated,
+                onNavigationStatus,
                 onBlockedThirdPartyAuth,
                 onLoginFormDetected,
                 onCredentialSubmitted,
@@ -307,7 +311,7 @@ void main() {
               accountId: 'acc-work',
               autofillBridge: bridge,
               onCancel: () {},
-              onLoggedIn: () {},
+              onTryRead: () {},
               onRelogin: () {},
               onManual: () {},
             ),
@@ -350,7 +354,7 @@ void main() {
           vault: vault,
           platform: platform,
           spec: spec,
-          onLoggedIn: () => continued++,
+          onTryRead: () => continued++,
           onReady: (url, submit, _, _) {
             emitUrl = url;
             emitSubmit = submit;
@@ -365,11 +369,20 @@ void main() {
         // Still on the page with the question open, nothing written.
         expect(continued, 0);
         expect(find.byKey(const ValueKey('credential_save_bar')), findsOne);
-        expect(find.textContaining('选择是否保存密码'), findsOneWidget);
+        expect(
+          tester
+              .widget<TextButton>(
+                find.byKey(const ValueKey('login_view_finish_button')),
+              )
+              .onPressed,
+          isNull,
+        );
         expect(await vault.listAll(), isEmpty);
 
         await tester.tap(find.text('暂不'));
         await tester.pump(const Duration(seconds: 1));
+        expect(continued, 0);
+        await tester.tap(find.text('尝试读取'));
         expect(continued, 1);
         expect(await vault.listAll(), isEmpty);
         await tester.pumpAndSettle();
@@ -377,7 +390,7 @@ void main() {
     );
 
     testWidgets('a draft captured just after login detection also waits; '
-        '保存 stores it, then continues once', (tester) async {
+        '保存 stores it, then allows explicit reading', (tester) async {
       final vault = InMemoryCredentialVault(clock: FixedClock(testNow));
       var continued = 0;
       late void Function(String, String, String) emitSubmit;
@@ -387,7 +400,7 @@ void main() {
         vault: vault,
         platform: platform,
         spec: spec,
-        onLoggedIn: () => continued++,
+        onTryRead: () => continued++,
         onReady: (url, submit, _, _) {
           emitUrl = url;
           emitSubmit = submit;
@@ -405,6 +418,8 @@ void main() {
       await tester.pump();
       await tester.pump(const Duration(seconds: 2));
       expect(await vault.listAll(), hasLength(1));
+      expect(continued, 0);
+      await tester.tap(find.text('尝试读取'));
       expect(continued, 1);
       await tester.pumpAndSettle();
     });
@@ -430,7 +445,7 @@ void main() {
         platform: platform,
         spec: spec,
         bridge: bridge,
-        onLoggedIn: () {},
+        onTryRead: () {},
         onReady: (_, submit, created, form) {
           emitSubmit = submit;
           created(1);
@@ -462,7 +477,7 @@ void main() {
         vault: vault,
         platform: platform,
         spec: spec,
-        onLoggedIn: () => continued++,
+        onTryRead: () => continued++,
         onReady: (url, submit, _, _) {
           emitUrl = url;
           emitSubmit = submit;
@@ -475,6 +490,8 @@ void main() {
       await tester.pump();
       await tester.pump(const Duration(seconds: 1));
       expect(find.textContaining('没有保存'), findsOneWidget);
+      expect(continued, 0);
+      await tester.tap(find.text('尝试读取'));
       expect(continued, 1);
       await tester.pumpAndSettle();
     });

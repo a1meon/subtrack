@@ -77,7 +77,9 @@ class _SubscriptionFormState extends ConsumerState<SubscriptionForm> {
   late final _quotaTotal = TextEditingController(
     text: widget.model.quotaTotalText,
   );
-  late bool _moreExpanded = _shouldAutoExpand(widget.model);
+  late bool _moreExpanded =
+      _shouldAutoExpand(widget.model) ||
+      (widget.model.newAccount && widget.accounts.isNotEmpty);
 
   static bool _shouldAutoExpand(SubscriptionFormModel m) {
     if (!m.isEdit) return false;

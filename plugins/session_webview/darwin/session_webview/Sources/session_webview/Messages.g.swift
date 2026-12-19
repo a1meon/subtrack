@@ -102,6 +102,8 @@ class MessagesPigeonCodec: FlutterStandardMessageCodec, @unchecked Sendable {
 
 /// Generated protocol from Pigeon that represents a handler of messages from Flutter.
 protocol SessionWebViewHostApi {
+  /// Start only after Flutter has registered the view's event listeners.
+  func startLogin(viewId: Int64) async throws
   /// Runs declarative reader steps in an off-screen WKWebView bound to the
   /// `WKWebsiteDataStore(forIdentifier: sessionKey)` store.
   ///
@@ -129,6 +131,24 @@ class SessionWebViewHostApiSetup {
   /// Sets up an instance of `SessionWebViewHostApi` to handle messages through the `binaryMessenger`.
   static func setUp(binaryMessenger: FlutterBinaryMessenger, api: SessionWebViewHostApi?, messageChannelSuffix: String = "") {
     let channelSuffix = messageChannelSuffix.count > 0 ? ".\(messageChannelSuffix)" : ""
+    /// Start only after Flutter has registered the view's event listeners.
+    let startLoginChannel = FlutterBasicMessageChannel(name: "dev.flutter.pigeon.session_webview.SessionWebViewHostApi.startLogin\(channelSuffix)", binaryMessenger: binaryMessenger, codec: codec)
+    if let api = api {
+      startLoginChannel.setMessageHandler { message, reply in
+        let args = message as! [Any?]
+        let viewIdArg = args[0] as! Int64
+        Task { @MainActor in
+          do {
+            try await api.startLogin(viewId: viewIdArg)
+            reply(wrapResult(nil))
+          } catch {
+            reply(wrapError(error))
+          }
+        }
+      }
+    } else {
+      startLoginChannel.setMessageHandler(nil)
+    }
     /// Runs declarative reader steps in an off-screen WKWebView bound to the
     /// `WKWebsiteDataStore(forIdentifier: sessionKey)` store.
     ///
@@ -321,7 +341,9 @@ class KeychainVaultHostApiSetup {
 
 /// Generated protocol from Pigeon that represents Flutter messages that can be called from Swift.
 protocol SessionWebViewEventsApiProtocol {
-  /// Called by the visible login view whenever its main-frame URL changes.
+  /// Login page state, with no request or error details.
+  @MainActor func onNavigationStatus(viewId viewIdArg: Int64, status statusArg: String) async throws
+  /// Reports the HTTPS origin only, never authorization parameters.
   @MainActor func onUrlChanged(viewId viewIdArg: Int64, url urlArg: String) async throws
   /// Called when a main-frame navigation or pop-up targets a restricted
   /// third-party OAuth host and has been blocked natively.
@@ -343,7 +365,28 @@ class SessionWebViewEventsApi: SessionWebViewEventsApiProtocol {
   var codec: MessagesPigeonCodec {
     return MessagesPigeonCodec.shared
   }
-  /// Called by the visible login view whenever its main-frame URL changes.
+  /// Login page state, with no request or error details.
+  @MainActor func onNavigationStatus(viewId viewIdArg: Int64, status statusArg: String) async throws {
+    return try await withCheckedThrowingContinuation { continuation in
+      let channelName: String = "dev.flutter.pigeon.session_webview.SessionWebViewEventsApi.onNavigationStatus\(messageChannelSuffix)"
+      let channel = FlutterBasicMessageChannel(name: channelName, binaryMessenger: binaryMessenger, codec: codec)
+      channel.sendMessage([viewIdArg, statusArg] as [Any?]) { response in
+        guard let listResponse = response as? [Any?] else {
+          continuation.resume(throwing: createConnectionError(withChannelName: channelName))
+          return
+        }
+        if listResponse.count > 1 {
+          let code: String = listResponse[0] as! String
+          let message: String? = nilOrValue(listResponse[1])
+          let details: String? = nilOrValue(listResponse[2])
+          continuation.resume(throwing: PigeonError(code: code, message: message, details: details))
+        } else {
+          continuation.resume()
+        }
+      }
+    }
+  }
+  /// Reports the HTTPS origin only, never authorization parameters.
   @MainActor func onUrlChanged(viewId viewIdArg: Int64, url urlArg: String) async throws {
     return try await withCheckedThrowingContinuation { continuation in
       let channelName: String = "dev.flutter.pigeon.session_webview.SessionWebViewEventsApi.onUrlChanged\(messageChannelSuffix)"

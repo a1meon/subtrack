@@ -45,6 +45,10 @@ Future<ReadFlowResult?> openReadFlow(
         backgroundColor: Colors.transparent,
         surfaceTintColor: Colors.transparent,
         elevation: 0,
+        // The themed ShapeBorder paints a full-size foreground layer.
+        // Flutter's macOS compositor then routes clicks to FlutterView
+        // instead of WKWebView. Paint the border behind the page below.
+        shape: const RoundedRectangleBorder(),
         insetPadding: EdgeInsets.all(t.space.s6),
         // Avoid anti-aliased ClipRRect layers over native PlatformView
         // (AppKitView / UiKitView), which break macOS WebView hit-testing.
@@ -86,6 +90,8 @@ Future<ReadFlowResult?> openReadFlow(
         subscriptionId: subscriptionId,
         platformId: subscriptionId == null ? platformId : null,
         accountId: subscriptionId == null ? result.accountId : null,
+        newAccount: result.accountId == null,
+        suggestedLabel: result.suggestedLabel,
       );
   }
   return result;

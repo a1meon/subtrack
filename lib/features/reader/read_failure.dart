@@ -26,10 +26,7 @@ enum ReadFailure {
   String platformName,
 ) => switch (failure) {
   ReadFailure.timeout => ('连接超时', '连接超时，请检查网络'),
-  ReadFailure.ruleError => (
-    '暂时无法自动读取',
-    '$platformName 页面有变化，暂时无法自动读取。我们会更新读取规则。',
-  ),
+  ReadFailure.ruleError => ('暂时无法自动读取', '未能确认 $platformName 的订阅信息，可先手动填写。'),
   ReadFailure.noSubscription => ('没有付费订阅', '这个账号目前没有付费订阅'),
   ReadFailure.needsLogin => ('登录没有完成', '没有检测到有效的登录，请重新登录'),
   ReadFailure.unsupported => ('暂不支持自动读取', '$platformName 暂不支持自动读取，可以手动填写'),
