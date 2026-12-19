@@ -4,8 +4,10 @@ import '../../app/theme/app_tokens.dart';
 import '../../domain/entities/platform.dart';
 import 'platform_icons.dart';
 
-/// Platform avatar rendering brand-authentic vector emblems for all 36 built-in
-/// platforms and selectable vector icons / swatches for custom subscriptions.
+/// Platform avatar rendering pure monochrome official vector marks for all 36
+/// built-in platforms and unmatched defaults (black on light theme, white on
+/// dark theme, transparent background with zero decoration), while preserving
+/// explicit user-selected custom icons, swatches, and emojis.
 class PlatformAvatar extends StatelessWidget {
   const PlatformAvatar({
     super.key,
@@ -38,28 +40,30 @@ class PlatformAvatar extends StatelessWidget {
         brightness: brightness,
       );
     } else {
-      final emoji = platform.iconEmoji;
-      final text = emoji ?? platform.monogram;
-      final fontSize = size * (text.characters.length > 1 ? 0.36 : 0.41);
-      final bg = avatarColor(platform, context);
-      final fg = emoji != null
-          ? c.textPrimary
-          : (bg.computeLuminance() > 0.55 ? c.textPrimary : Colors.white);
-      avatar = Container(
+      // Explicit plain emoji chosen/saved on a custom platform: render cleanly
+      // without adding a synthetic colored background box.
+      final emoji = platform.iconEmoji?.trim();
+      final text = (emoji != null && emoji.isNotEmpty)
+          ? emoji
+          : platform.monogram;
+      avatar = SizedBox(
         width: size,
         height: size,
-        alignment: Alignment.center,
-        decoration: BoxDecoration(color: bg, borderRadius: radius),
-        child: Text(
-          text,
-          maxLines: 1,
-          textScaler: TextScaler.noScaling,
-          style: TextStyle(
-            color: fg,
-            fontWeight: FontWeight.w600,
-            letterSpacing: -0.02 * fontSize,
-            fontSize: emoji != null ? size * 0.48 : fontSize,
-            height: 1,
+        child: Center(
+          child: Text(
+            text,
+            maxLines: 1,
+            textScaler: TextScaler.noScaling,
+            style: TextStyle(
+              color: brightness == Brightness.dark
+                  ? const Color(0xFFFFFFFF)
+                  : const Color(0xFF000000),
+              fontWeight: FontWeight.w600,
+              fontSize: emoji != null && emoji.isNotEmpty
+                  ? size * 0.62
+                  : size * 0.44,
+              height: 1,
+            ),
           ),
         ),
       );
@@ -102,15 +106,13 @@ class PlatformAvatar extends StatelessWidget {
     return ExcludeSemantics(child: result);
   }
 
-  /// Resolves the brand or hashed background color for [platform].
+  /// Resolves the background color for [platform] (`Colors.transparent` for
+  /// monochrome default marks; user-selected swatch color for custom icons).
   static Color avatarColor(Platform platform, BuildContext context) {
     final brightness = Theme.of(context).brightness;
     final spec = PlatformIconRegistry.resolveForPlatform(platform);
     if (spec != null) return spec.backgroundFor(brightness);
-    final hex = brightness == Brightness.dark
-        ? platform.colorDark
-        : platform.colorLight;
-    return parseHexColor(hex) ?? context.tokens.colors.bgSubtle;
+    return Colors.transparent;
   }
 
   /// FNV-1a over UTF-16 code units.
@@ -131,7 +133,10 @@ class PlatformAvatar extends StatelessWidget {
   }
 }
 
-/// Renders a resolved [PlatformIconSpec] inside a squircle badge.
+/// Renders a resolved [PlatformIconSpec]:
+/// - Bare transparent monochrome vector when [PlatformIconSpec.isMonochromeDefault]
+///   is true (black on light theme, white on dark theme, zero container fill).
+/// - Colored squircle badge when the user explicitly chose a custom icon & swatch.
 class PlatformIconBadge extends StatelessWidget {
   const PlatformIconBadge({
     super.key,
@@ -150,25 +155,38 @@ class PlatformIconBadge extends StatelessWidget {
   Widget build(BuildContext context) {
     final bg = spec.backgroundFor(brightness);
     final fg = spec.foregroundFor(brightness);
+    final isBareMonochrome =
+        spec.isMonochromeDefault && bg == Colors.transparent;
+
+    final Widget glyph = spec.brandGlyph != null
+        ? CustomPaint(
+            size: Size.square(size),
+            painter: BrandGlyphPainter(
+              glyph: spec.brandGlyph!,
+              color: fg,
+              contained: !isBareMonochrome,
+            ),
+          )
+        : Icon(
+            spec.iconData ?? Icons.apps_rounded,
+            size: size * (isBareMonochrome ? 0.68 : 0.54),
+            color: fg,
+          );
+
+    if (isBareMonochrome) {
+      return SizedBox(
+        width: size,
+        height: size,
+        child: Center(child: glyph),
+      );
+    }
+
     return Container(
       width: size,
       height: size,
       alignment: Alignment.center,
       decoration: BoxDecoration(color: bg, borderRadius: radius),
-      child: spec.brandGlyph != null
-          ? CustomPaint(
-              size: Size.square(size),
-              painter: BrandGlyphPainter(
-                glyph: spec.brandGlyph!,
-                color: fg,
-                secondary: spec.accentSecondary,
-              ),
-            )
-          : Icon(
-              spec.iconData ?? Icons.apps_rounded,
-              size: size * 0.54,
-              color: fg,
-            ),
+      child: glyph,
     );
   }
 }

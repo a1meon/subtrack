@@ -13,7 +13,6 @@ import '../../../shared/widgets/empty_state.dart';
 import '../../../shared/widgets/grouped_section.dart';
 import '../../../shared/widgets/platform_avatar.dart';
 import '../../../shared/widgets/platform_icon_picker.dart';
-import '../../../shared/widgets/platform_icons.dart';
 import '../../../shared/widgets/spring_segmented_control.dart';
 import '../../../shared/widgets/tactile_scale.dart';
 import '../../accounts/accounts_controller.dart';
@@ -103,7 +102,6 @@ class _PlatformPickerState extends ConsumerState<PlatformPicker> {
     setState(() {
       _customChannel = ReadChannel.tplV2board;
       _customCategory = PlatformCategory.vpn;
-      _customIconEmoji ??= encodePlatformIcon('net_plane', swatchId: 'indigo');
       _panelError = null;
       _customError = null;
     });
@@ -137,7 +135,7 @@ class _PlatformPickerState extends ConsumerState<PlatformPicker> {
       initialEncoded: _customIconEmoji,
     );
     if (picked != null && mounted) {
-      setState(() => _customIconEmoji = picked);
+      setState(() => _customIconEmoji = picked.isEmpty ? null : picked);
     }
   }
 

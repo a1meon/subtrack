@@ -56,12 +56,15 @@ class InMemoryPlatformRepository implements PlatformRepository {
     }
     final current = _store.platforms[idx];
     final nextName = name?.trim();
+    final nextIconEmoji = iconEmoji == null
+        ? current.iconEmoji
+        : (iconEmoji.trim().isEmpty ? null : iconEmoji.trim());
     final updated = current.copyWith(
       name: (nextName != null && nextName.isNotEmpty) ? nextName : current.name,
       monogram: (nextName != null && nextName.isNotEmpty)
           ? String.fromCharCode(nextName.runes.first).toUpperCase()
           : current.monogram,
-      iconEmoji: iconEmoji ?? current.iconEmoji,
+      iconEmoji: nextIconEmoji,
       category: category ?? current.category,
     );
     _store.platforms[idx] = updated;

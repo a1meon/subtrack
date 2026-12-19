@@ -8,7 +8,8 @@ import 'tactile_scale.dart';
 /// Opens the categorized 64-icon + 10-color Icon Picker for custom platforms.
 ///
 /// Returns an encoded `ico:<iconId>@<swatchId>` string (always `<= 32` chars)
-/// when the user confirms a choice, or `null` when dismissed.
+/// when the user confirms a choice, an empty string `''` when the user resets
+/// back to the system monochrome default, or `null` when dismissed.
 Future<String?> showPlatformIconPicker(
   BuildContext context, {
   String? initialEncoded,
@@ -119,6 +120,16 @@ class _PlatformIconPickerSheetState extends State<_PlatformIconPickerSheet> {
                   style: t.text.title2.copyWith(fontWeight: FontWeight.w600),
                 ),
               ),
+              if (widget.initialEncoded != null &&
+                  widget.initialEncoded!.trim().isNotEmpty)
+                TextButton(
+                  key: const ValueKey('icon_picker_reset_default'),
+                  onPressed: () => Navigator.of(context).pop(''),
+                  child: Text(
+                    '默认',
+                    style: t.text.body.copyWith(color: c.textSecondary),
+                  ),
+                ),
               TextButton(
                 key: const ValueKey('icon_picker_confirm'),
                 onPressed: () => Navigator.of(context).pop(previewEncoded),

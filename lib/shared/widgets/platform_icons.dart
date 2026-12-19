@@ -1,50 +1,21 @@
-import 'dart:math' as math;
-
 import 'package:material_ui/material_ui.dart';
 
 import '../../domain/entities/platform.dart';
+import 'platform_vector_paths.dart';
+import 'svg_path_parser.dart';
 
-/// Signature brand vector emblems covering all 36 built-in platforms.
-enum PlatformBrandGlyph {
-  chatgpt,
-  claude,
-  runninghub,
-  cursor,
-  midjourney,
-  perplexity,
-  deepseek,
-  githubCopilot,
-  gemini,
-  poe,
-  netflix,
-  bilibili,
-  youtube,
-  disneyPlus,
-  appleTv,
-  tencentVideo,
-  iqiyi,
-  youku,
-  spotify,
-  appleMusic,
-  neteaseMusic,
-  qqMusic,
-  vpnSubUrl,
-  v2board,
-  mullvad,
-  tailscale,
-  expressvpn,
-  icloud,
-  appleOne,
-  taobao88vip,
-  jdPlus,
-  notion,
-  onePassword,
-  microsoft365,
-  setapp,
-  baiduNetdisk,
-}
+export 'platform_vector_paths.dart'
+    show PlatformBrandGlyph, kPlatformBrandVectors;
 
 /// Resolved visual specification for rendering a platform icon.
+///
+/// Built-in platform defaults and unmatched fallbacks use pure monochrome
+/// rendering ([isMonochromeDefault] == `true`): solid black (`#000000`) on light
+/// theme, solid white (`#FFFFFF`) on dark theme, with transparent background and
+/// no gradients, colored fills, borders, or extra decoration.
+///
+/// Explicit user-selected custom icons (`ico:<id>@<swatch>`) preserve the user's
+/// chosen icon and color swatch ([isMonochromeDefault] == `false`).
 @immutable
 class PlatformIconSpec {
   const PlatformIconSpec({
@@ -55,8 +26,20 @@ class PlatformIconSpec {
     required this.foregroundDark,
     this.brandGlyph,
     this.iconData,
-    this.accentSecondary,
+    this.isMonochromeDefault = false,
   });
+
+  /// Constructs a pure monochrome default spec: `#000000` in light mode,
+  /// `#FFFFFF` in dark mode, with a transparent background.
+  const PlatformIconSpec.monochrome({
+    required this.id,
+    required PlatformBrandGlyph this.brandGlyph,
+  }) : backgroundLight = Colors.transparent,
+       backgroundDark = Colors.transparent,
+       foregroundLight = const Color(0xFF000000),
+       foregroundDark = const Color(0xFFFFFFFF),
+       iconData = null,
+       isMonochromeDefault = true;
 
   final String id;
   final Color backgroundLight;
@@ -65,7 +48,7 @@ class PlatformIconSpec {
   final Color foregroundDark;
   final PlatformBrandGlyph? brandGlyph;
   final IconData? iconData;
-  final Color? accentSecondary;
+  final bool isMonochromeDefault;
 
   Color backgroundFor(Brightness brightness) =>
       brightness == Brightness.dark ? backgroundDark : backgroundLight;
@@ -74,7 +57,7 @@ class PlatformIconSpec {
       brightness == Brightness.dark ? foregroundDark : foregroundLight;
 }
 
-/// Palette swatch for custom platform icons.
+/// Palette swatch for explicit user-customized platform icons.
 @immutable
 class PlatformColorSwatch {
   const PlatformColorSwatch({
@@ -97,7 +80,8 @@ class PlatformColorSwatch {
   Color fgFor(Brightness b) => b == Brightness.dark ? fgDark : fgLight;
 }
 
-/// 10 curated, low-glare brand-grade swatches for custom subscriptions.
+/// 10 curated, low-glare swatches available when a user explicitly customizes
+/// a custom subscription's icon color.
 const List<PlatformColorSwatch> kPlatformIconSwatches = [
   PlatformColorSwatch(
     id: 'slate',
@@ -701,8 +685,9 @@ String encodePlatformIcon(String iconId, {String? swatchId}) {
   return (iconId: iconId, swatchId: swatchId.isEmpty ? null : swatchId);
 }
 
-/// Central registry resolving brand-authentic specs for all 36 built-in
-/// platforms and encoded custom icons from the 64-icon library.
+/// Central registry resolving monochrome brand-authentic specs for all 36
+/// built-in platforms, the monochrome fallback for unmatched/default custom
+/// platforms, and explicitly user-chosen icons from the 64-icon library.
 abstract final class PlatformIconRegistry {
   static final Map<String, SelectablePlatformIcon> _selectableById = {
     for (final icon in kSelectablePlatformIcons) icon.id: icon,
@@ -712,313 +697,172 @@ abstract final class PlatformIconRegistry {
     for (final s in kPlatformIconSwatches) s.id: s,
   };
 
+  /// System monochrome fallback for unmatched platforms or custom platforms
+  /// without an explicit user-chosen icon.
+  static const PlatformIconSpec defaultFallbackSpec =
+      PlatformIconSpec.monochrome(
+        id: '__default__',
+        brandGlyph: PlatformBrandGlyph.genericDefault,
+      );
+
+  /// Pure monochrome default vector specs for all 36 built-in platforms.
   static const Map<String, PlatformIconSpec> builtInSpecs = {
     // AI Tools (10)
-    'chatgpt': PlatformIconSpec(
+    'chatgpt': PlatformIconSpec.monochrome(
       id: 'chatgpt',
-      backgroundLight: Color(0xFF10A37F),
-      backgroundDark: Color(0xFF0E8F70),
-      foregroundLight: Color(0xFFFFFFFF),
-      foregroundDark: Color(0xFFFFFFFF),
       brandGlyph: PlatformBrandGlyph.chatgpt,
     ),
-    'claude': PlatformIconSpec(
+    'claude': PlatformIconSpec.monochrome(
       id: 'claude',
-      backgroundLight: Color(0xFFD97757),
-      backgroundDark: Color(0xFFC4694B),
-      foregroundLight: Color(0xFFFFFFFF),
-      foregroundDark: Color(0xFFFFFFFF),
       brandGlyph: PlatformBrandGlyph.claude,
     ),
-    'runninghub': PlatformIconSpec(
+    'runninghub': PlatformIconSpec.monochrome(
       id: 'runninghub',
-      backgroundLight: Color(0xFF2563EB),
-      backgroundDark: Color(0xFF2E5FD8),
-      foregroundLight: Color(0xFFFFFFFF),
-      foregroundDark: Color(0xFFFFFFFF),
       brandGlyph: PlatformBrandGlyph.runninghub,
     ),
-    'cursor': PlatformIconSpec(
+    'cursor': PlatformIconSpec.monochrome(
       id: 'cursor',
-      backgroundLight: Color(0xFF18181B),
-      backgroundDark: Color(0xFF2C2C32),
-      foregroundLight: Color(0xFFFFFFFF),
-      foregroundDark: Color(0xFFF4F4F6),
       brandGlyph: PlatformBrandGlyph.cursor,
     ),
-    'midjourney': PlatformIconSpec(
+    'midjourney': PlatformIconSpec.monochrome(
       id: 'midjourney',
-      backgroundLight: Color(0xFF232258),
-      backgroundDark: Color(0xFF312E81),
-      foregroundLight: Color(0xFFFFFFFF),
-      foregroundDark: Color(0xFFFFFFFF),
       brandGlyph: PlatformBrandGlyph.midjourney,
     ),
-    'perplexity': PlatformIconSpec(
+    'perplexity': PlatformIconSpec.monochrome(
       id: 'perplexity',
-      backgroundLight: Color(0xFF0F766E),
-      backgroundDark: Color(0xFF115E59),
-      foregroundLight: Color(0xFFFFFFFF),
-      foregroundDark: Color(0xFFCCFBF1),
       brandGlyph: PlatformBrandGlyph.perplexity,
     ),
-    'deepseek': PlatformIconSpec(
+    'deepseek': PlatformIconSpec.monochrome(
       id: 'deepseek',
-      backgroundLight: Color(0xFF3B5BFF),
-      backgroundDark: Color(0xFF3350E8),
-      foregroundLight: Color(0xFFFFFFFF),
-      foregroundDark: Color(0xFFFFFFFF),
       brandGlyph: PlatformBrandGlyph.deepseek,
     ),
-    'github_copilot': PlatformIconSpec(
+    'github_copilot': PlatformIconSpec.monochrome(
       id: 'github_copilot',
-      backgroundLight: Color(0xFF24292F),
-      backgroundDark: Color(0xFF323842),
-      foregroundLight: Color(0xFFFFFFFF),
-      foregroundDark: Color(0xFFF4F4F6),
       brandGlyph: PlatformBrandGlyph.githubCopilot,
     ),
-    'gemini': PlatformIconSpec(
+    'gemini': PlatformIconSpec.monochrome(
       id: 'gemini',
-      backgroundLight: Color(0xFF1A73E8),
-      backgroundDark: Color(0xFF2563EB),
-      foregroundLight: Color(0xFFFFFFFF),
-      foregroundDark: Color(0xFFFFFFFF),
-      accentSecondary: Color(0xFF93C5FD),
       brandGlyph: PlatformBrandGlyph.gemini,
     ),
-    'poe': PlatformIconSpec(
+    'poe': PlatformIconSpec.monochrome(
       id: 'poe',
-      backgroundLight: Color(0xFF6D28D9),
-      backgroundDark: Color(0xFF7C3AED),
-      foregroundLight: Color(0xFFFFFFFF),
-      foregroundDark: Color(0xFFFFFFFF),
       brandGlyph: PlatformBrandGlyph.poe,
     ),
 
     // Video (8)
-    'netflix': PlatformIconSpec(
+    'netflix': PlatformIconSpec.monochrome(
       id: 'netflix',
-      backgroundLight: Color(0xFF141414),
-      backgroundDark: Color(0xFF1C1C20),
-      foregroundLight: Color(0xFFE50914),
-      foregroundDark: Color(0xFFEF233C),
-      accentSecondary: Color(0xFFB20710),
       brandGlyph: PlatformBrandGlyph.netflix,
     ),
-    'bilibili': PlatformIconSpec(
+    'bilibili': PlatformIconSpec.monochrome(
       id: 'bilibili',
-      backgroundLight: Color(0xFFFB7299),
-      backgroundDark: Color(0xFFE15B83),
-      foregroundLight: Color(0xFFFFFFFF),
-      foregroundDark: Color(0xFFFFFFFF),
       brandGlyph: PlatformBrandGlyph.bilibili,
     ),
-    'youtube_premium': PlatformIconSpec(
+    'youtube_premium': PlatformIconSpec.monochrome(
       id: 'youtube_premium',
-      backgroundLight: Color(0xFFFF0000),
-      backgroundDark: Color(0xFFDC2626),
-      foregroundLight: Color(0xFFFFFFFF),
-      foregroundDark: Color(0xFFFFFFFF),
       brandGlyph: PlatformBrandGlyph.youtube,
     ),
-    'disney_plus': PlatformIconSpec(
+    'disney_plus': PlatformIconSpec.monochrome(
       id: 'disney_plus',
-      backgroundLight: Color(0xFF113CCF),
-      backgroundDark: Color(0xFF1D4ED8),
-      foregroundLight: Color(0xFFFFFFFF),
-      foregroundDark: Color(0xFFFFFFFF),
       brandGlyph: PlatformBrandGlyph.disneyPlus,
     ),
-    'apple_tv_plus': PlatformIconSpec(
+    'apple_tv_plus': PlatformIconSpec.monochrome(
       id: 'apple_tv_plus',
-      backgroundLight: Color(0xFF1C1C1E),
-      backgroundDark: Color(0xFF2E2E34),
-      foregroundLight: Color(0xFFFFFFFF),
-      foregroundDark: Color(0xFFF4F4F6),
       brandGlyph: PlatformBrandGlyph.appleTv,
     ),
-    'tencent_video': PlatformIconSpec(
+    'tencent_video': PlatformIconSpec.monochrome(
       id: 'tencent_video',
-      backgroundLight: Color(0xFFFF6A00),
-      backgroundDark: Color(0xFFEA580C),
-      foregroundLight: Color(0xFFFFFFFF),
-      foregroundDark: Color(0xFFFFFFFF),
-      accentSecondary: Color(0xFF38BDF8),
       brandGlyph: PlatformBrandGlyph.tencentVideo,
     ),
-    'iqiyi': PlatformIconSpec(
+    'iqiyi': PlatformIconSpec.monochrome(
       id: 'iqiyi',
-      backgroundLight: Color(0xFF00BE06),
-      backgroundDark: Color(0xFF16A34A),
-      foregroundLight: Color(0xFFFFFFFF),
-      foregroundDark: Color(0xFFFFFFFF),
       brandGlyph: PlatformBrandGlyph.iqiyi,
     ),
-    'youku': PlatformIconSpec(
+    'youku': PlatformIconSpec.monochrome(
       id: 'youku',
-      backgroundLight: Color(0xFF00A3FF),
-      backgroundDark: Color(0xFF0284C7),
-      foregroundLight: Color(0xFFFFFFFF),
-      foregroundDark: Color(0xFFFFFFFF),
-      accentSecondary: Color(0xFFFF4D6D),
       brandGlyph: PlatformBrandGlyph.youku,
     ),
 
     // Music (4)
-    'spotify': PlatformIconSpec(
+    'spotify': PlatformIconSpec.monochrome(
       id: 'spotify',
-      backgroundLight: Color(0xFF1DB954),
-      backgroundDark: Color(0xFF16A34A),
-      foregroundLight: Color(0xFFFFFFFF),
-      foregroundDark: Color(0xFFFFFFFF),
       brandGlyph: PlatformBrandGlyph.spotify,
     ),
-    'apple_music': PlatformIconSpec(
+    'apple_music': PlatformIconSpec.monochrome(
       id: 'apple_music',
-      backgroundLight: Color(0xFFFA243C),
-      backgroundDark: Color(0xFFE11D48),
-      foregroundLight: Color(0xFFFFFFFF),
-      foregroundDark: Color(0xFFFFFFFF),
       brandGlyph: PlatformBrandGlyph.appleMusic,
     ),
-    'netease_music': PlatformIconSpec(
+    'netease_music': PlatformIconSpec.monochrome(
       id: 'netease_music',
-      backgroundLight: Color(0xFFC20C0C),
-      backgroundDark: Color(0xFFDC2626),
-      foregroundLight: Color(0xFFFFFFFF),
-      foregroundDark: Color(0xFFFFFFFF),
       brandGlyph: PlatformBrandGlyph.neteaseMusic,
     ),
-    'qq_music': PlatformIconSpec(
+    'qq_music': PlatformIconSpec.monochrome(
       id: 'qq_music',
-      backgroundLight: Color(0xFF31C27C),
-      backgroundDark: Color(0xFF16A34A),
-      foregroundLight: Color(0xFFFFFFFF),
-      foregroundDark: Color(0xFFFFFFFF),
-      accentSecondary: Color(0xFFFDE047),
       brandGlyph: PlatformBrandGlyph.qqMusic,
     ),
 
     // VPN & Network (5)
-    'vpn_sub_url': PlatformIconSpec(
+    'vpn_sub_url': PlatformIconSpec.monochrome(
       id: 'vpn_sub_url',
-      backgroundLight: Color(0xFF0EA5E9),
-      backgroundDark: Color(0xFF0284C7),
-      foregroundLight: Color(0xFFFFFFFF),
-      foregroundDark: Color(0xFFFFFFFF),
       brandGlyph: PlatformBrandGlyph.vpnSubUrl,
     ),
-    'v2board_panel': PlatformIconSpec(
+    'v2board_panel': PlatformIconSpec.monochrome(
       id: 'v2board_panel',
-      backgroundLight: Color(0xFF4F46E5),
-      backgroundDark: Color(0xFF4338CA),
-      foregroundLight: Color(0xFFFFFFFF),
-      foregroundDark: Color(0xFFFFFFFF),
       brandGlyph: PlatformBrandGlyph.v2board,
     ),
-    'mullvad': PlatformIconSpec(
+    'mullvad': PlatformIconSpec.monochrome(
       id: 'mullvad',
-      backgroundLight: Color(0xFF294D73),
-      backgroundDark: Color(0xFF1E3A5F),
-      foregroundLight: Color(0xFFFFD524),
-      foregroundDark: Color(0xFFFACC15),
       brandGlyph: PlatformBrandGlyph.mullvad,
     ),
-    'tailscale': PlatformIconSpec(
+    'tailscale': PlatformIconSpec.monochrome(
       id: 'tailscale',
-      backgroundLight: Color(0xFF242424),
-      backgroundDark: Color(0xFF2F2F35),
-      foregroundLight: Color(0xFFFFFFFF),
-      foregroundDark: Color(0xFFFFFFFF),
-      accentSecondary: Color(0xFF71717A),
       brandGlyph: PlatformBrandGlyph.tailscale,
     ),
-    'expressvpn': PlatformIconSpec(
+    'expressvpn': PlatformIconSpec.monochrome(
       id: 'expressvpn',
-      backgroundLight: Color(0xFFDA3940),
-      backgroundDark: Color(0xFFDC2626),
-      foregroundLight: Color(0xFFFFFFFF),
-      foregroundDark: Color(0xFFFFFFFF),
       brandGlyph: PlatformBrandGlyph.expressvpn,
     ),
 
-    // Productivity & Membership (9)
-    'icloud_plus': PlatformIconSpec(
+    // Productivity, Cloud & Membership (9)
+    'icloud_plus': PlatformIconSpec.monochrome(
       id: 'icloud_plus',
-      backgroundLight: Color(0xFF007AFF),
-      backgroundDark: Color(0xFF2563EB),
-      foregroundLight: Color(0xFFFFFFFF),
-      foregroundDark: Color(0xFFFFFFFF),
       brandGlyph: PlatformBrandGlyph.icloud,
     ),
-    'apple_one': PlatformIconSpec(
+    'apple_one': PlatformIconSpec.monochrome(
       id: 'apple_one',
-      backgroundLight: Color(0xFF1C1C1E),
-      backgroundDark: Color(0xFF2E2E34),
-      foregroundLight: Color(0xFFFFFFFF),
-      foregroundDark: Color(0xFFF4F4F6),
       brandGlyph: PlatformBrandGlyph.appleOne,
     ),
-    'taobao_88vip': PlatformIconSpec(
+    'taobao_88vip': PlatformIconSpec.monochrome(
       id: 'taobao_88vip',
-      backgroundLight: Color(0xFF1F1A14),
-      backgroundDark: Color(0xFF292118),
-      foregroundLight: Color(0xFFF2C97D),
-      foregroundDark: Color(0xFFF5D08A),
       brandGlyph: PlatformBrandGlyph.taobao88vip,
     ),
-    'jd_plus': PlatformIconSpec(
+    'jd_plus': PlatformIconSpec.monochrome(
       id: 'jd_plus',
-      backgroundLight: Color(0xFFE1251B),
-      backgroundDark: Color(0xFFDC2626),
-      foregroundLight: Color(0xFFFDE68A),
-      foregroundDark: Color(0xFFFEF08A),
       brandGlyph: PlatformBrandGlyph.jdPlus,
     ),
-    'notion': PlatformIconSpec(
+    'notion': PlatformIconSpec.monochrome(
       id: 'notion',
-      backgroundLight: Color(0xFF1F1F1F),
-      backgroundDark: Color(0xFF2D2D33),
-      foregroundLight: Color(0xFFFFFFFF),
-      foregroundDark: Color(0xFFF4F4F6),
       brandGlyph: PlatformBrandGlyph.notion,
     ),
-    '1password': PlatformIconSpec(
+    '1password': PlatformIconSpec.monochrome(
       id: '1password',
-      backgroundLight: Color(0xFF0572EC),
-      backgroundDark: Color(0xFF1D6FE0),
-      foregroundLight: Color(0xFFFFFFFF),
-      foregroundDark: Color(0xFFFFFFFF),
       brandGlyph: PlatformBrandGlyph.onePassword,
     ),
-    'microsoft_365': PlatformIconSpec(
+    'microsoft_365': PlatformIconSpec.monochrome(
       id: 'microsoft_365',
-      backgroundLight: Color(0xFF1F2329),
-      backgroundDark: Color(0xFF2B3038),
-      foregroundLight: Color(0xFFFFFFFF),
-      foregroundDark: Color(0xFFFFFFFF),
       brandGlyph: PlatformBrandGlyph.microsoft365,
     ),
-    'setapp': PlatformIconSpec(
+    'setapp': PlatformIconSpec.monochrome(
       id: 'setapp',
-      backgroundLight: Color(0xFF242220),
-      backgroundDark: Color(0xFF2F2C29),
-      foregroundLight: Color(0xFFE6A972),
-      foregroundDark: Color(0xFFF0B884),
       brandGlyph: PlatformBrandGlyph.setapp,
     ),
-    'baidu_netdisk': PlatformIconSpec(
+    'baidu_netdisk': PlatformIconSpec.monochrome(
       id: 'baidu_netdisk',
-      backgroundLight: Color(0xFF06A7FF),
-      backgroundDark: Color(0xFF0284C7),
-      foregroundLight: Color(0xFFFFFFFF),
-      foregroundDark: Color(0xFFFFFFFF),
       brandGlyph: PlatformBrandGlyph.baiduNetdisk,
     ),
   };
 
-  /// Looks up the built-in brand spec by [platformId].
+  /// Looks up the built-in monochrome brand spec by [platformId].
   static PlatformIconSpec? resolveBuiltIn(String platformId) =>
       builtInSpecs[platformId];
 
@@ -1030,7 +874,8 @@ abstract final class PlatformIconRegistry {
   static PlatformColorSwatch swatchById(String? swatchId) =>
       _swatchById[swatchId] ?? kPlatformIconSwatches.first;
 
-  /// Resolves a [PlatformIconSpec] from an encoded `ico:<id>@<swatch>` string.
+  /// Resolves an explicit user-chosen [PlatformIconSpec] from an encoded
+  /// `ico:<id>@<swatch>` string. Returns `null` when not encoded or unknown.
   static PlatformIconSpec? resolveEncoded(String? encoded) {
     final decoded = decodePlatformIcon(encoded);
     if (decoded == null) return null;
@@ -1045,917 +890,63 @@ abstract final class PlatformIconRegistry {
       foregroundDark: swatch.fgDark,
       brandGlyph: item.brandGlyph,
       iconData: item.iconData,
+      isMonochromeDefault: false,
     );
   }
 
-  /// Resolves the vector icon spec for any [platform] (encoded custom icon first,
-  /// then built-in 36-platform brand map). Returns `null` only for custom
-  /// platforms without a selected vector icon.
+  /// Resolves the vector icon spec for any [platform]:
+  /// 1. Explicit user-chosen encoded icon (`ico:<id>@<swatch>`) — preserves
+  ///    custom icon and swatch color.
+  /// 2. Built-in 36-platform monochrome brand emblem.
+  /// 3. Plain user-entered emoji (`iconEmoji != null`) — returns `null` so
+  ///    [PlatformAvatar] renders the user's emoji cleanly.
+  /// 4. Unmatched / system-default custom platform — returns
+  ///    [defaultFallbackSpec] (monochrome black/white without colored fill).
   static PlatformIconSpec? resolveForPlatform(Platform platform) {
     final encoded = resolveEncoded(platform.iconEmoji);
     if (encoded != null) return encoded;
-    return resolveBuiltIn(platform.id);
+    final builtIn = resolveBuiltIn(platform.id);
+    if (builtIn != null) return builtIn;
+    final rawEmoji = platform.iconEmoji?.trim();
+    if (rawEmoji != null && rawEmoji.isNotEmpty) {
+      return null;
+    }
+    return defaultFallbackSpec;
   }
 }
 
-/// Renders a [PlatformBrandGlyph] vector emblem cleanly at any square size.
+/// Renders a [PlatformBrandGlyph] offline SVG vector cleanly at any square size.
 class BrandGlyphPainter extends CustomPainter {
   const BrandGlyphPainter({
     required this.glyph,
     required this.color,
-    this.secondary,
+    this.contained = false,
   });
 
   final PlatformBrandGlyph glyph;
   final Color color;
-  final Color? secondary;
+
+  /// True when drawn inside a filled swatch tile (adds breathing room inside
+  /// the squircle). False for bare monochrome default icons.
+  final bool contained;
 
   @override
   void paint(Canvas canvas, Size size) {
-    final s = size.shortestSide;
-    final c = Offset(size.width / 2, size.height / 2);
-    final fill = Paint()
-      ..color = color
-      ..style = PaintingStyle.fill
-      ..isAntiAlias = true;
-    final stroke = Paint()
-      ..color = color
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = (s * 0.085).clamp(1.2, 3.4)
-      ..strokeCap = StrokeCap.round
-      ..strokeJoin = StrokeJoin.round
-      ..isAntiAlias = true;
-
-    switch (glyph) {
-      case PlatformBrandGlyph.chatgpt:
-        // 6-petal interlocking rosette knot.
-        final r = s * 0.21;
-        final orbit = s * 0.145;
-        stroke.strokeWidth = (s * 0.072).clamp(1.1, 2.8);
-        for (var i = 0; i < 6; i++) {
-          final a = i * math.pi / 3 - math.pi / 6;
-          final pc = Offset(
-            c.dx + orbit * math.cos(a),
-            c.dy + orbit * math.sin(a),
-          );
-          canvas.drawArc(
-            Rect.fromCircle(center: pc, radius: r),
-            a - 1.15,
-            3.3,
-            false,
-            stroke,
-          );
-        }
-
-      case PlatformBrandGlyph.claude:
-        // 12-ray organic starburst.
-        stroke.strokeWidth = (s * 0.085).clamp(1.3, 3.2);
-        const rays = 12;
-        for (var i = 0; i < rays; i++) {
-          final a = i * 2 * math.pi / rays;
-          final inner = s * 0.09;
-          final outer = i.isEven ? s * 0.36 : s * 0.28;
-          canvas.drawLine(
-            Offset(c.dx + inner * math.cos(a), c.dy + inner * math.sin(a)),
-            Offset(c.dx + outer * math.cos(a), c.dy + outer * math.sin(a)),
-            stroke,
-          );
-        }
-
-      case PlatformBrandGlyph.cursor:
-        // 3D isometric faceted cube with lit top/right planes.
-        final r = s * 0.34;
-        Offset pt(double deg) {
-          final rad = deg * math.pi / 180;
-          return Offset(c.dx + r * math.cos(rad), c.dy + r * math.sin(rad));
-        }
-        final top = Path()
-          ..moveTo(c.dx, c.dy)
-          ..lineTo(pt(-150).dx, pt(-150).dy)
-          ..lineTo(pt(-90).dx, pt(-90).dy)
-          ..lineTo(pt(-30).dx, pt(-30).dy)
-          ..close();
-        final left = Path()
-          ..moveTo(c.dx, c.dy)
-          ..lineTo(pt(-150).dx, pt(-150).dy)
-          ..lineTo(pt(150).dx, pt(150).dy)
-          ..lineTo(pt(90).dx, pt(90).dy)
-          ..close();
-        final right = Path()
-          ..moveTo(c.dx, c.dy)
-          ..lineTo(pt(-30).dx, pt(-30).dy)
-          ..lineTo(pt(30).dx, pt(30).dy)
-          ..lineTo(pt(90).dx, pt(90).dy)
-          ..close();
-        canvas.drawPath(top, Paint()..color = color);
-        canvas.drawPath(left, Paint()..color = color.withValues(alpha: 0.45));
-        canvas.drawPath(right, Paint()..color = color.withValues(alpha: 0.72));
-
-      case PlatformBrandGlyph.deepseek:
-        // Stylized whale silhouette.
-        final path = Path()
-          ..moveTo(c.dx - s * 0.32, c.dy + s * 0.04)
-          ..cubicTo(
-            c.dx - s * 0.32,
-            c.dy - s * 0.22,
-            c.dx + s * 0.06,
-            c.dy - s * 0.28,
-            c.dx + s * 0.22,
-            c.dy - s * 0.06,
-          )
-          ..quadraticBezierTo(
-            c.dx + s * 0.33,
-            c.dy - s * 0.16,
-            c.dx + s * 0.35,
-            c.dy - s * 0.22,
-          )
-          ..quadraticBezierTo(
-            c.dx + s * 0.35,
-            c.dy + s * 0.02,
-            c.dx + s * 0.24,
-            c.dy + s * 0.10,
-          )
-          ..cubicTo(
-            c.dx + s * 0.10,
-            c.dy + s * 0.28,
-            c.dx - s * 0.28,
-            c.dy + s * 0.24,
-            c.dx - s * 0.32,
-            c.dy + s * 0.04,
-          )
-          ..close();
-        canvas.drawPath(path, fill);
-        canvas.drawCircle(
-          Offset(c.dx - s * 0.14, c.dy - s * 0.02),
-          s * 0.042,
-          Paint()..color = const Color(0xFF3B5BFF),
-        );
-
-      case PlatformBrandGlyph.midjourney:
-        // Minimalist twin sailboat lines over gentle wave.
-        stroke.strokeWidth = (s * 0.072).clamp(1.2, 2.6);
-        final sail1 = Path()
-          ..moveTo(c.dx - s * 0.02, c.dy - s * 0.30)
-          ..quadraticBezierTo(
-            c.dx + s * 0.22,
-            c.dy - s * 0.06,
-            c.dx + s * 0.26,
-            c.dy + s * 0.12,
-          )
-          ..lineTo(c.dx - s * 0.06, c.dy + s * 0.12)
-          ..close();
-        final sail2 = Path()
-          ..moveTo(c.dx - s * 0.12, c.dy - s * 0.18)
-          ..quadraticBezierTo(
-            c.dx - s * 0.26,
-            c.dy - s * 0.02,
-            c.dx - s * 0.28,
-            c.dy + s * 0.12,
-          )
-          ..lineTo(c.dx - s * 0.12, c.dy + s * 0.12)
-          ..close();
-        canvas.drawPath(sail1, fill);
-        canvas.drawPath(sail2, Paint()..color = color.withValues(alpha: 0.72));
-        final wave = Path()
-          ..moveTo(c.dx - s * 0.32, c.dy + s * 0.23)
-          ..quadraticBezierTo(
-            c.dx - s * 0.14,
-            c.dy + s * 0.18,
-            c.dx,
-            c.dy + s * 0.23,
-          )
-          ..quadraticBezierTo(
-            c.dx + s * 0.16,
-            c.dy + s * 0.28,
-            c.dx + s * 0.32,
-            c.dy + s * 0.22,
-          );
-        canvas.drawPath(wave, stroke);
-
-      case PlatformBrandGlyph.perplexity:
-        // 8-point geometric star-prism lattice.
-        stroke.strokeWidth = (s * 0.072).clamp(1.1, 2.6);
-        canvas.drawLine(
-          Offset(c.dx, c.dy - s * 0.32),
-          Offset(c.dx, c.dy + s * 0.32),
-          stroke,
-        );
-        canvas.drawLine(
-          Offset(c.dx - s * 0.26, c.dy - s * 0.20),
-          Offset(c.dx + s * 0.26, c.dy + s * 0.20),
-          stroke,
-        );
-        canvas.drawLine(
-          Offset(c.dx + s * 0.26, c.dy - s * 0.20),
-          Offset(c.dx - s * 0.26, c.dy + s * 0.20),
-          stroke,
-        );
-        final rect = Rect.fromCenter(
-          center: c,
-          width: s * 0.44,
-          height: s * 0.28,
-        );
-        canvas.drawRect(rect, stroke);
-
-      case PlatformBrandGlyph.runninghub:
-        // Connected pulse nodes (central hub + 3 satellite nodes).
-        stroke.strokeWidth = (s * 0.075).clamp(1.2, 2.8);
-        final n1 = Offset(c.dx - s * 0.22, c.dy - s * 0.18);
-        final n2 = Offset(c.dx + s * 0.24, c.dy - s * 0.12);
-        final n3 = Offset(c.dx - s * 0.16, c.dy + s * 0.22);
-        final n4 = Offset(c.dx + s * 0.22, c.dy + s * 0.20);
-        canvas.drawLine(n1, c, stroke);
-        canvas.drawLine(n2, c, stroke);
-        canvas.drawLine(n3, c, stroke);
-        canvas.drawLine(n4, c, stroke);
-        canvas.drawCircle(c, s * 0.10, fill);
-        for (final n in [n1, n2, n3, n4]) {
-          canvas.drawCircle(n, s * 0.065, fill);
-        }
-
-      case PlatformBrandGlyph.githubCopilot:
-        // Iconic aviator visor goggles silhouette.
-        final visor = RRect.fromRectAndRadius(
-          Rect.fromCenter(
-            center: Offset(c.dx, c.dy + s * 0.02),
-            width: s * 0.66,
-            height: s * 0.34,
-          ),
-          Radius.circular(s * 0.14),
-        );
-        canvas.drawRRect(visor, stroke);
-        canvas.drawLine(
-          Offset(c.dx, c.dy - s * 0.15),
-          Offset(c.dx, c.dy + s * 0.19),
-          stroke,
-        );
-        canvas.drawCircle(
-          Offset(c.dx - s * 0.15, c.dy + s * 0.02),
-          s * 0.055,
-          fill,
-        );
-        canvas.drawCircle(
-          Offset(c.dx + s * 0.15, c.dy + s * 0.02),
-          s * 0.055,
-          fill,
-        );
-        // Top headband arc.
-        canvas.drawArc(
-          Rect.fromCenter(
-            center: Offset(c.dx, c.dy - s * 0.04),
-            width: s * 0.46,
-            height: s * 0.42,
-          ),
-          math.pi,
-          math.pi,
-          false,
-          stroke,
-        );
-
-      case PlatformBrandGlyph.gemini:
-        // Concave 4-point sparkle star + tiny accent star.
-        _drawFourPointStar(canvas, c, s * 0.34, fill);
-        if (secondary != null) {
-          _drawFourPointStar(
-            canvas,
-            Offset(c.dx + s * 0.24, c.dy - s * 0.24),
-            s * 0.10,
-            Paint()..color = secondary!,
-          );
-        }
-
-      case PlatformBrandGlyph.poe:
-        // Rounded speech bubble with electric bolt cutout/glyph.
-        final bubble = Path()
-          ..addRRect(
-            RRect.fromRectAndRadius(
-              Rect.fromCenter(
-                center: Offset(c.dx, c.dy - s * 0.03),
-                width: s * 0.60,
-                height: s * 0.48,
-              ),
-              Radius.circular(s * 0.16),
-            ),
-          )
-          ..moveTo(c.dx - s * 0.14, c.dy + s * 0.18)
-          ..lineTo(c.dx - s * 0.22, c.dy + s * 0.32)
-          ..lineTo(c.dx + s * 0.02, c.dy + s * 0.18)
-          ..close();
-        canvas.drawPath(bubble, stroke);
-        final bolt = Path()
-          ..moveTo(c.dx + s * 0.03, c.dy - s * 0.18)
-          ..lineTo(c.dx - s * 0.09, c.dy + s * 0.01)
-          ..lineTo(c.dx, c.dy + s * 0.01)
-          ..lineTo(c.dx - s * 0.03, c.dy + s * 0.14)
-          ..lineTo(c.dx + s * 0.10, c.dy - s * 0.04)
-          ..lineTo(c.dx + s * 0.01, c.dy - s * 0.04)
-          ..close();
-        canvas.drawPath(bolt, fill);
-
-      case PlatformBrandGlyph.netflix:
-        // Folded crimson N ribbon.
-        final leftBar = Rect.fromLTWH(
-          c.dx - s * 0.22,
-          c.dy - s * 0.30,
-          s * 0.13,
-          s * 0.60,
-        );
-        final rightBar = Rect.fromLTWH(
-          c.dx + s * 0.09,
-          c.dy - s * 0.30,
-          s * 0.13,
-          s * 0.60,
-        );
-        final darkPaint = Paint()
-          ..color = secondary ?? color.withValues(alpha: 0.72);
-        canvas.drawRect(leftBar, darkPaint);
-        canvas.drawRect(rightBar, darkPaint);
-        final diag = Path()
-          ..moveTo(leftBar.left, leftBar.top)
-          ..lineTo(leftBar.right, leftBar.top)
-          ..lineTo(rightBar.right, rightBar.bottom)
-          ..lineTo(rightBar.left, rightBar.bottom)
-          ..close();
-        canvas.drawPath(diag, fill);
-
-      case PlatformBrandGlyph.bilibili:
-        // Iconic twin-antenna TV face.
-        stroke.strokeWidth = (s * 0.075).clamp(1.2, 2.8);
-        canvas.drawLine(
-          Offset(c.dx - s * 0.18, c.dy - s * 0.29),
-          Offset(c.dx - s * 0.07, c.dy - s * 0.16),
-          stroke,
-        );
-        canvas.drawLine(
-          Offset(c.dx + s * 0.18, c.dy - s * 0.29),
-          Offset(c.dx + s * 0.07, c.dy - s * 0.16),
-          stroke,
-        );
-        canvas.drawRRect(
-          RRect.fromRectAndRadius(
-            Rect.fromCenter(
-              center: Offset(c.dx, c.dy + s * 0.06),
-              width: s * 0.62,
-              height: s * 0.44,
-            ),
-            Radius.circular(s * 0.11),
-          ),
-          stroke,
-        );
-        // Cute tilted eyes.
-        canvas.drawLine(
-          Offset(c.dx - s * 0.16, c.dy + s * 0.04),
-          Offset(c.dx - s * 0.08, c.dy + s * 0.01),
-          stroke,
-        );
-        canvas.drawLine(
-          Offset(c.dx + s * 0.08, c.dy + s * 0.01),
-          Offset(c.dx + s * 0.16, c.dy + s * 0.04),
-          stroke,
-        );
-
-      case PlatformBrandGlyph.youtube:
-        // Clean centered play triangle inside rounded pill contour.
-        final tri = Path()
-          ..moveTo(c.dx - s * 0.14, c.dy - s * 0.20)
-          ..lineTo(c.dx + s * 0.22, c.dy)
-          ..lineTo(c.dx - s * 0.14, c.dy + s * 0.20)
-          ..close();
-        canvas.drawPath(tri, fill);
-
-      case PlatformBrandGlyph.disneyPlus:
-        // Sweeping starlight arc + crisp `+` mark.
-        stroke.strokeWidth = (s * 0.072).clamp(1.2, 2.6);
-        final arc = Path()
-          ..moveTo(c.dx - s * 0.30, c.dy + s * 0.06)
-          ..quadraticBezierTo(
-            c.dx - s * 0.02,
-            c.dy - s * 0.32,
-            c.dx + s * 0.28,
-            c.dy - s * 0.02,
-          );
-        canvas.drawPath(arc, stroke);
-        // Plus sign at lower right.
-        final px = c.dx + s * 0.04;
-        final py = c.dy + s * 0.14;
-        canvas.drawLine(
-          Offset(px - s * 0.12, py),
-          Offset(px + s * 0.12, py),
-          stroke,
-        );
-        canvas.drawLine(
-          Offset(px, py - s * 0.12),
-          Offset(px, py + s * 0.12),
-          stroke,
-        );
-
-      case PlatformBrandGlyph.appleTv:
-        // Minimalist TV screen + apple leaf dot above.
-        stroke.strokeWidth = (s * 0.072).clamp(1.2, 2.6);
-        canvas.drawRRect(
-          RRect.fromRectAndRadius(
-            Rect.fromCenter(
-              center: Offset(c.dx, c.dy + s * 0.02),
-              width: s * 0.62,
-              height: s * 0.42,
-            ),
-            Radius.circular(s * 0.09),
-          ),
-          stroke,
-        );
-        final tri = Path()
-          ..moveTo(c.dx - s * 0.07, c.dy - s * 0.08)
-          ..lineTo(c.dx + s * 0.11, c.dy + s * 0.02)
-          ..lineTo(c.dx - s * 0.07, c.dy + s * 0.12)
-          ..close();
-        canvas.drawPath(tri, fill);
-        canvas.drawLine(
-          Offset(c.dx - s * 0.14, c.dy + s * 0.31),
-          Offset(c.dx + s * 0.14, c.dy + s * 0.31),
-          stroke,
-        );
-
-      case PlatformBrandGlyph.tencentVideo:
-        // Layered ribbon play triangle.
-        final back = Path()
-          ..moveTo(c.dx - s * 0.20, c.dy - s * 0.24)
-          ..lineTo(c.dx + s * 0.24, c.dy + s * 0.02)
-          ..lineTo(c.dx - s * 0.20, c.dy + s * 0.26)
-          ..close();
-        canvas.drawPath(back, fill);
-        final rib = Path()
-          ..moveTo(c.dx - s * 0.20, c.dy + s * 0.04)
-          ..lineTo(c.dx + s * 0.10, c.dy - s * 0.07)
-          ..lineTo(c.dx - s * 0.20, c.dy + s * 0.26)
-          ..close();
-        canvas.drawPath(
-          rib,
-          Paint()..color = secondary ?? color.withValues(alpha: 0.55),
-        );
-
-      case PlatformBrandGlyph.iqiyi:
-        // Rounded play capsule with vibrant inner triangle.
-        final capsule = RRect.fromRectAndRadius(
-          Rect.fromCenter(center: c, width: s * 0.62, height: s * 0.48),
-          Radius.circular(s * 0.22),
-        );
-        canvas.drawRRect(capsule, stroke);
-        final tri = Path()
-          ..moveTo(c.dx - s * 0.08, c.dy - s * 0.12)
-          ..lineTo(c.dx + s * 0.14, c.dy)
-          ..lineTo(c.dx - s * 0.08, c.dy + s * 0.12)
-          ..close();
-        canvas.drawPath(tri, fill);
-
-      case PlatformBrandGlyph.youku:
-        // Iconic circular ring + angled play accents.
-        stroke.strokeWidth = (s * 0.095).clamp(1.6, 3.6);
-        canvas.drawArc(
-          Rect.fromCircle(center: c, radius: s * 0.26),
-          -math.pi * 0.85,
-          math.pi * 1.45,
-          false,
-          stroke,
-        );
-        canvas.drawArc(
-          Rect.fromCircle(center: c, radius: s * 0.26),
-          math.pi * 0.72,
-          math.pi * 0.35,
-          false,
-          Paint()
-            ..color = secondary ?? color.withValues(alpha: 0.65)
-            ..style = PaintingStyle.stroke
-            ..strokeWidth = stroke.strokeWidth
-            ..strokeCap = StrokeCap.round,
-        );
-        final tri = Path()
-          ..moveTo(c.dx - s * 0.06, c.dy - s * 0.10)
-          ..lineTo(c.dx + s * 0.12, c.dy)
-          ..lineTo(c.dx - s * 0.06, c.dy + s * 0.10)
-          ..close();
-        canvas.drawPath(tri, fill);
-
-      case PlatformBrandGlyph.spotify:
-        // Three signature curved acoustic soundwave arcs.
-        for (final (dy, span, widthFactor) in const [
-          (-0.14, 0.28, 0.082),
-          (0.01, 0.23, 0.072),
-          (0.15, 0.18, 0.064),
-        ]) {
-          final p = Path()
-            ..moveTo(c.dx - s * span, c.dy + s * dy + s * 0.04)
-            ..quadraticBezierTo(
-              c.dx,
-              c.dy + s * dy - s * 0.07,
-              c.dx + s * span,
-              c.dy + s * dy + s * 0.06,
-            );
-          canvas.drawPath(
-            p,
-            Paint()
-              ..color = color
-              ..style = PaintingStyle.stroke
-              ..strokeWidth = (s * widthFactor).clamp(1.2, 3.2)
-              ..strokeCap = StrokeCap.round
-              ..isAntiAlias = true,
-          );
-        }
-
-      case PlatformBrandGlyph.appleMusic:
-        // Beamed double eighth note.
-        stroke.strokeWidth = (s * 0.078).clamp(1.3, 3.0);
-        final lx = c.dx - s * 0.11;
-        final rx = c.dx + s * 0.19;
-        canvas.drawLine(
-          Offset(lx, c.dy - s * 0.18),
-          Offset(lx, c.dy + s * 0.18),
-          stroke,
-        );
-        canvas.drawLine(
-          Offset(rx, c.dy - s * 0.24),
-          Offset(rx, c.dy + s * 0.12),
-          stroke,
-        );
-        final beam = Path()
-          ..moveTo(lx - stroke.strokeWidth / 2, c.dy - s * 0.18)
-          ..lineTo(rx + stroke.strokeWidth / 2, c.dy - s * 0.26)
-          ..lineTo(rx + stroke.strokeWidth / 2, c.dy - s * 0.15)
-          ..lineTo(lx - stroke.strokeWidth / 2, c.dy - s * 0.07)
-          ..close();
-        canvas.drawPath(beam, fill);
-        canvas.drawOval(
-          Rect.fromCenter(
-            center: Offset(lx - s * 0.06, c.dy + s * 0.20),
-            width: s * 0.18,
-            height: s * 0.13,
-          ),
-          fill,
-        );
-        canvas.drawOval(
-          Rect.fromCenter(
-            center: Offset(rx - s * 0.06, c.dy + s * 0.14),
-            width: s * 0.18,
-            height: s * 0.13,
-          ),
-          fill,
-        );
-
-      case PlatformBrandGlyph.neteaseMusic:
-        // Concentric vinyl swirl + central clef note.
-        stroke.strokeWidth = (s * 0.072).clamp(1.2, 2.6);
-        canvas.drawArc(
-          Rect.fromCircle(center: c, radius: s * 0.28),
-          -math.pi * 0.35,
-          math.pi * 1.65,
-          false,
-          stroke,
-        );
-        canvas.drawArc(
-          Rect.fromCircle(center: c, radius: s * 0.14),
-          math.pi * 0.15,
-          math.pi * 1.5,
-          false,
-          stroke,
-        );
-        canvas.drawLine(
-          Offset(c.dx + s * 0.04, c.dy - s * 0.30),
-          Offset(c.dx + s * 0.04, c.dy + s * 0.08),
-          stroke,
-        );
-        canvas.drawCircle(
-          Offset(c.dx - s * 0.02, c.dy + s * 0.08),
-          s * 0.06,
-          fill,
-        );
-
-      case PlatformBrandGlyph.qqMusic:
-        // Crisp single flagged eighth note with bright accent head.
-        stroke.strokeWidth = (s * 0.085).clamp(1.4, 3.0);
-        final stemX = c.dx + s * 0.06;
-        canvas.drawLine(
-          Offset(stemX, c.dy - s * 0.26),
-          Offset(stemX, c.dy + s * 0.14),
-          stroke,
-        );
-        final flag = Path()
-          ..moveTo(stemX, c.dy - s * 0.26)
-          ..quadraticBezierTo(
-            stemX + s * 0.22,
-            c.dy - s * 0.18,
-            stemX + s * 0.16,
-            c.dy - s * 0.02,
-          );
-        canvas.drawPath(flag, stroke);
-        canvas.drawOval(
-          Rect.fromCenter(
-            center: Offset(stemX - s * 0.10, c.dy + s * 0.16),
-            width: s * 0.24,
-            height: s * 0.18,
-          ),
-          Paint()..color = secondary ?? color,
-        );
-
-      case PlatformBrandGlyph.vpnSubUrl:
-        // Global meridian circle + sleek paper-plane wing.
-        stroke.strokeWidth = (s * 0.068).clamp(1.1, 2.4);
-        canvas.drawCircle(c, s * 0.30, stroke);
-        canvas.drawOval(
-          Rect.fromCenter(center: c, width: s * 0.28, height: s * 0.60),
-          stroke,
-        );
-        canvas.drawLine(
-          Offset(c.dx - s * 0.29, c.dy),
-          Offset(c.dx + s * 0.29, c.dy),
-          stroke,
-        );
-
-      case PlatformBrandGlyph.v2board:
-        // Sleek folded paper airplane (airport panel).
-        final plane = Path()
-          ..moveTo(c.dx + s * 0.30, c.dy - s * 0.26)
-          ..lineTo(c.dx - s * 0.30, c.dy - s * 0.02)
-          ..lineTo(c.dx - s * 0.06, c.dy + s * 0.08)
-          ..lineTo(c.dx + s * 0.06, c.dy + s * 0.30)
-          ..close();
-        canvas.drawPath(plane, fill);
-        canvas.drawLine(
-          Offset(c.dx + s * 0.26, c.dy - s * 0.22),
-          Offset(c.dx - s * 0.06, c.dy + s * 0.08),
-          Paint()
-            ..color = const Color(0xFF4F46E5)
-            ..strokeWidth = (s * 0.05).clamp(1.0, 2.0),
-        );
-
-      case PlatformBrandGlyph.mullvad:
-        // Armored security shield with check/bar.
-        final shield = Path()
-          ..moveTo(c.dx, c.dy - s * 0.32)
-          ..lineTo(c.dx + s * 0.26, c.dy - s * 0.20)
-          ..lineTo(c.dx + s * 0.26, c.dy + s * 0.02)
-          ..quadraticBezierTo(
-            c.dx + s * 0.24,
-            c.dy + s * 0.24,
-            c.dx,
-            c.dy + s * 0.34,
-          )
-          ..quadraticBezierTo(
-            c.dx - s * 0.24,
-            c.dy + s * 0.24,
-            c.dx - s * 0.26,
-            c.dy + s * 0.02,
-          )
-          ..lineTo(c.dx - s * 0.26, c.dy - s * 0.20)
-          ..close();
-        canvas.drawPath(shield, stroke);
-        canvas.drawCircle(c, s * 0.085, fill);
-
-      case PlatformBrandGlyph.tailscale:
-        // Signature 3×3 dot matrix (row 2 & bottom-center illuminated).
-        final step = s * 0.20;
-        final dotR = s * 0.062;
-        final dimPaint = Paint()
-          ..color = secondary ?? color.withValues(alpha: 0.38);
-        for (var row = -1; row <= 1; row++) {
-          for (var col = -1; col <= 1; col++) {
-            final active = row == 0 || (row == 1 && col == 0);
-            canvas.drawCircle(
-              Offset(c.dx + col * step, c.dy + row * step),
-              dotR,
-              active ? fill : dimPaint,
-            );
-          }
-        }
-
-      case PlatformBrandGlyph.expressvpn:
-        // High-speed directional beacon / diamond compass.
-        stroke.strokeWidth = (s * 0.075).clamp(1.2, 2.8);
-        canvas.drawCircle(c, s * 0.29, stroke);
-        final beacon = Path()
-          ..moveTo(c.dx, c.dy - s * 0.20)
-          ..lineTo(c.dx + s * 0.14, c.dy + s * 0.16)
-          ..lineTo(c.dx, c.dy + s * 0.08)
-          ..lineTo(c.dx - s * 0.14, c.dy + s * 0.16)
-          ..close();
-        canvas.drawPath(beacon, fill);
-
-      case PlatformBrandGlyph.icloud:
-        // Clean geometric cloud silhouette.
-        final cloud = Path()
-          ..addRRect(
-            RRect.fromRectAndRadius(
-              Rect.fromLTWH(
-                c.dx - s * 0.30,
-                c.dy - s * 0.02,
-                s * 0.60,
-                s * 0.24,
-              ),
-              Radius.circular(s * 0.12),
-            ),
-          )
-          ..addOval(
-            Rect.fromCircle(
-              center: Offset(c.dx - s * 0.06, c.dy - s * 0.06),
-              radius: s * 0.18,
-            ),
-          )
-          ..addOval(
-            Rect.fromCircle(
-              center: Offset(c.dx + s * 0.13, c.dy - s * 0.01),
-              radius: s * 0.13,
-            ),
-          );
-        canvas.drawPath(cloud, fill);
-
-      case PlatformBrandGlyph.appleOne:
-        // Ring halo with sleek "1" pillar inside.
-        stroke.strokeWidth = (s * 0.075).clamp(1.2, 2.8);
-        canvas.drawCircle(c, s * 0.30, stroke);
-        canvas.drawLine(
-          Offset(c.dx + s * 0.01, c.dy - s * 0.15),
-          Offset(c.dx + s * 0.01, c.dy + s * 0.16),
-          stroke,
-        );
-        canvas.drawLine(
-          Offset(c.dx - s * 0.08, c.dy - s * 0.08),
-          Offset(c.dx + s * 0.01, c.dy - s * 0.15),
-          stroke,
-        );
-
-      case PlatformBrandGlyph.taobao88vip:
-        // Black-gold royal crown silhouette.
-        final crown = Path()
-          ..moveTo(c.dx - s * 0.28, c.dy + s * 0.18)
-          ..lineTo(c.dx - s * 0.32, c.dy - s * 0.14)
-          ..lineTo(c.dx - s * 0.12, c.dy + s * 0.02)
-          ..lineTo(c.dx, c.dy - s * 0.22)
-          ..lineTo(c.dx + s * 0.12, c.dy + s * 0.02)
-          ..lineTo(c.dx + s * 0.32, c.dy - s * 0.14)
-          ..lineTo(c.dx + s * 0.28, c.dy + s * 0.18)
-          ..close();
-        canvas.drawPath(crown, fill);
-        canvas.drawRRect(
-          RRect.fromRectAndRadius(
-            Rect.fromCenter(
-              center: Offset(c.dx, c.dy + s * 0.24),
-              width: s * 0.56,
-              height: s * 0.07,
-            ),
-            Radius.circular(s * 0.03),
-          ),
-          fill,
-        );
-
-      case PlatformBrandGlyph.jdPlus:
-        // Diamond badge + gold plus mark.
-        final diamond = Path()
-          ..moveTo(c.dx, c.dy - s * 0.32)
-          ..lineTo(c.dx + s * 0.30, c.dy)
-          ..lineTo(c.dx, c.dy + s * 0.32)
-          ..lineTo(c.dx - s * 0.30, c.dy)
-          ..close();
-        canvas.drawPath(diamond, stroke);
-        canvas.drawLine(
-          Offset(c.dx - s * 0.12, c.dy),
-          Offset(c.dx + s * 0.12, c.dy),
-          stroke,
-        );
-        canvas.drawLine(
-          Offset(c.dx, c.dy - s * 0.12),
-          Offset(c.dx, c.dy + s * 0.12),
-          stroke,
-        );
-
-      case PlatformBrandGlyph.notion:
-        // Minimalist geometric N inside crisp frame.
-        stroke.strokeWidth = (s * 0.072).clamp(1.2, 2.6);
-        canvas.drawRRect(
-          RRect.fromRectAndRadius(
-            Rect.fromCenter(center: c, width: s * 0.58, height: s * 0.58),
-            Radius.circular(s * 0.08),
-          ),
-          stroke,
-        );
-        final nPath = Path()
-          ..moveTo(c.dx - s * 0.13, c.dy + s * 0.15)
-          ..lineTo(c.dx - s * 0.13, c.dy - s * 0.15)
-          ..lineTo(c.dx + s * 0.13, c.dy + s * 0.15)
-          ..lineTo(c.dx + s * 0.13, c.dy - s * 0.15);
-        canvas.drawPath(nPath, stroke);
-
-      case PlatformBrandGlyph.onePassword:
-        // Concentric vault lock ring + vertical keyhole bar.
-        stroke.strokeWidth = (s * 0.085).clamp(1.4, 3.2);
-        canvas.drawCircle(c, s * 0.28, stroke);
-        canvas.drawCircle(
-          c,
-          s * 0.16,
-          Paint()
-            ..color = color.withValues(alpha: 0.45)
-            ..style = PaintingStyle.stroke
-            ..strokeWidth = (s * 0.055).clamp(1.0, 2.0),
-        );
-        canvas.drawRRect(
-          RRect.fromRectAndRadius(
-            Rect.fromCenter(center: c, width: s * 0.10, height: s * 0.24),
-            Radius.circular(s * 0.05),
-          ),
-          fill,
-        );
-
-      case PlatformBrandGlyph.microsoft365:
-        // Classic 4-tile Microsoft window grid.
-        final gap = s * 0.045;
-        final tile = s * 0.24;
-        final startX = c.dx - tile - gap / 2;
-        final startY = c.dy - tile - gap / 2;
-        final colors = [
-          const Color(0xFFF25022),
-          const Color(0xFF7FBA00),
-          const Color(0xFF00A4EF),
-          const Color(0xFFFFB900),
-        ];
-        final rects = [
-          Rect.fromLTWH(startX, startY, tile, tile),
-          Rect.fromLTWH(startX + tile + gap, startY, tile, tile),
-          Rect.fromLTWH(startX, startY + tile + gap, tile, tile),
-          Rect.fromLTWH(startX + tile + gap, startY + tile + gap, tile, tile),
-        ];
-        for (var i = 0; i < 4; i++) {
-          canvas.drawRRect(
-            RRect.fromRectAndRadius(rects[i], Radius.circular(s * 0.03)),
-            Paint()..color = colors[i],
-          );
-        }
-
-      case PlatformBrandGlyph.setapp:
-        // Layered amber diamond prism.
-        final outer = Path()
-          ..moveTo(c.dx, c.dy - s * 0.31)
-          ..lineTo(c.dx + s * 0.26, c.dy)
-          ..lineTo(c.dx, c.dy + s * 0.31)
-          ..lineTo(c.dx - s * 0.26, c.dy)
-          ..close();
-        canvas.drawPath(outer, stroke);
-        final inner = Path()
-          ..moveTo(c.dx, c.dy - s * 0.15)
-          ..lineTo(c.dx + s * 0.13, c.dy)
-          ..lineTo(c.dx, c.dy + s * 0.15)
-          ..lineTo(c.dx - s * 0.13, c.dy)
-          ..close();
-        canvas.drawPath(inner, fill);
-
-      case PlatformBrandGlyph.baiduNetdisk:
-        // Dual cloud circles + infinity bridge.
-        stroke.strokeWidth = (s * 0.08).clamp(1.3, 3.0);
-        canvas.drawCircle(
-          Offset(c.dx - s * 0.14, c.dy + s * 0.08),
-          s * 0.14,
-          stroke,
-        );
-        canvas.drawCircle(
-          Offset(c.dx + s * 0.14, c.dy + s * 0.08),
-          s * 0.14,
-          stroke,
-        );
-        canvas.drawCircle(Offset(c.dx, c.dy - s * 0.14), s * 0.10, fill);
-    }
-  }
-
-  void _drawFourPointStar(Canvas canvas, Offset center, double r, Paint paint) {
-    final k = r * 0.22;
-    final path = Path()
-      ..moveTo(center.dx, center.dy - r)
-      ..quadraticBezierTo(
-        center.dx + k,
-        center.dy - k,
-        center.dx + r,
-        center.dy,
-      )
-      ..quadraticBezierTo(
-        center.dx + k,
-        center.dy + k,
-        center.dx,
-        center.dy + r,
-      )
-      ..quadraticBezierTo(
-        center.dx - k,
-        center.dy + k,
-        center.dx - r,
-        center.dy,
-      )
-      ..quadraticBezierTo(
-        center.dx - k,
-        center.dy - k,
-        center.dx,
-        center.dy - r,
-      )
-      ..close();
-    canvas.drawPath(path, paint);
+    final vector =
+        kPlatformBrandVectors[glyph] ??
+        kPlatformBrandVectors[PlatformBrandGlyph.genericDefault]!;
+    SvgGlyphCache.paint(
+      canvas,
+      size,
+      vector,
+      color: color,
+      contained: contained,
+    );
   }
 
   @override
   bool shouldRepaint(covariant BrandGlyphPainter oldDelegate) =>
       oldDelegate.glyph != glyph ||
       oldDelegate.color != color ||
-      oldDelegate.secondary != secondary;
+      oldDelegate.contained != contained;
 }
