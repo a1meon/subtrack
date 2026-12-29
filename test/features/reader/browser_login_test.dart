@@ -186,7 +186,7 @@ void main() {
         ]) {
           blocked(host);
           await tester.pumpAndSettle();
-          expect(find.textContaining('内嵌网页无法继续'), findsOneWidget);
+          expect(find.textContaining('不能在应用内登录'), findsOneWidget);
           expect(
             tester.getBottomLeft(find.text('用浏览器登录')).dy,
             lessThan(tester.getTopLeft(find.byKey(const ValueKey('page'))).dy),
@@ -225,7 +225,7 @@ void main() {
       final subs = store.subscriptions.toList();
       await tester.tap(find.text('ChatGPT'));
       await tester.pumpAndSettle();
-      await tester.tap(find.text('在应用内登录并尝试读取'));
+      await tester.tap(find.text('登录并自动读取'));
       await tester.pumpAndSettle();
       await tester.enterText(find.byType(TextField), '离线测试');
       tester.view.viewInsets = const FakeViewPadding(bottom: 320);

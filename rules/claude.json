@@ -25,7 +25,8 @@
       "extract": {
         "orgId": "$[0].uuid",
         "billingType": "$[0].billing_type",
-        "rateLimitTier": "$[0].rate_limit_tier"
+        "rateLimitTier": "$[0].rate_limit_tier",
+        "accountName": "$[0].name"
       }
     },
     {
@@ -100,6 +101,10 @@
     "currency": {
       "from": "subscription.currency",
       "parse": "currency"
+    },
+    "accountName": {
+      "from": "orgs.accountName",
+      "regex": "^(.*?)(?:['’]s Organization)?$"
     }
   },
   "unverifiedFields": [
@@ -108,6 +113,7 @@
     "steps[orgs].url & extract.*: verify /api/organizations ordering when user belongs to multiple orgs, and billing_type / rate_limit_tier values",
     "steps[subscription].url: verify /api/organizations/{{orgs.orgId}}/subscription_details path (may require fallback to navigate + domText on https://claude.ai/settings/billing)",
     "steps[subscription].extract.*: verify status, plan, current_period_end (ISO-8601 vs Unix timestamp), cancel_at_period_end, amount (minor vs major units) and currency",
-    "output.noSubscriptionWhen & output.planName.map: verify free-tier and Pro/Max/Team enum values"
+    "output.noSubscriptionWhen & output.planName.map: verify free-tier and Pro/Max/Team enum values",
+    "steps[orgs].extract.accountName: verify the field holding the signed-in email or user name"
   ]
 }

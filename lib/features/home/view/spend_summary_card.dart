@@ -4,7 +4,6 @@ import 'package:material_ui/material_ui.dart';
 import '../../../app/theme/app_motion.dart';
 import '../../../app/theme/app_text_styles.dart';
 import '../../../app/theme/app_tokens.dart';
-import '../../../domain/value_objects/money.dart';
 import '../../../shared/format.dart';
 import '../../../shared/widgets/rolling_money_text.dart';
 import '../../../shared/widgets/spring_segmented_control.dart';
@@ -30,6 +29,7 @@ class SpendSummaryCard extends ConsumerWidget {
     this.category = UiCategoryFilter.all,
   });
 
+  /// Totals of the period picked in [showYearlyProvider].
   final SpendSummary summary;
   final VoidCallback onOpenNext;
   final UiCategoryFilter category;
@@ -42,11 +42,8 @@ class SpendSummaryCard extends ConsumerWidget {
     final reduced = AppMotionV2.isReduced(context);
     final next = summary.next;
 
-    Money scale(Money m) =>
-        yearly ? m.copyWith(priceMinor: m.priceMinor * 12) : m;
-
-    final primary = summary.primary == null ? null : scale(summary.primary!);
-    final others = summary.others.map(scale).toList();
+    final primary = summary.primary;
+    final others = summary.others;
     final shown = others.length > 3 ? others.take(2).toList() : others;
     final hidden = others.length - shown.length;
 

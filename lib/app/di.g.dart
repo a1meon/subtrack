@@ -230,7 +230,7 @@ final class PlatformRepositoryProvider
 }
 
 String _$platformRepositoryHash() =>
-    r'b91fd34360441b486a9d6df0dc0352d3b2b66a7a';
+    r'0b1e6c075e2b7551dd904f0487d5e34325986654';
 
 @ProviderFor(driftAccountRepository)
 final driftAccountRepositoryProvider = DriftAccountRepositoryProvider._();
@@ -278,7 +278,7 @@ final class DriftAccountRepositoryProvider
 }
 
 String _$driftAccountRepositoryHash() =>
-    r'8dd94b563fd6b6442cc07a7cbb916f7c4c9baab1';
+    r'6bb3b4672c73a5aaab66a10f5846453ec06f2cf7';
 
 @ProviderFor(accountRepository)
 final accountRepositoryProvider = AccountRepositoryProvider._();
@@ -829,7 +829,7 @@ final class RuleStoreStatusProvider
   }
 }
 
-String _$ruleStoreStatusHash() => r'4d1cf7601dc81f61f5c6678baae277574bef4f5f';
+String _$ruleStoreStatusHash() => r'646d449fac26aea7b9ee951c6d42a1c43b28119f';
 
 /// Manual rule update check action for Settings › About.
 ///
@@ -890,7 +890,7 @@ final class CheckRuleUpdatesProvider
   }
 }
 
-String _$checkRuleUpdatesHash() => r'54346c2c204059e4e219df70f8f7a3c203a31916';
+String _$checkRuleUpdatesHash() => r'0231e38c124a8dba9e16e9fc690d1df3f7e18576';
 
 @ProviderFor(readerService)
 final readerServiceProvider = ReaderServiceProvider._();
@@ -1362,4 +1362,4 @@ final class BackendLifecycleProvider
   }
 }
 
-String _$backendLifecycleHash() => r'a3b9e2778edaaa419fd47a6b0ec7d0038420b716';
+String _$backendLifecycleHash() => r'3bb59a5e505d0d81c43bc9bbc8afa31ac04749d1';

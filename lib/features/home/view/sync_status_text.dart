@@ -2,6 +2,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../app/di.dart';
+import '../../../app/env.dart';
 import '../../../app/theme/app_tokens.dart';
 import '../../../data/repositories/sync_state.dart';
 import '../../settings/sync_format.dart';
@@ -10,21 +11,42 @@ import '../home_controller.dart';
 /// Compact sync status line under the title / in Mac sidebar / in Settings
 /// (docs/design/04 §1, §6, §7).
 class SyncStatusText extends ConsumerWidget {
-  const SyncStatusText({super.key, this.style, this.onTap});
+  const SyncStatusText({
+    super.key,
+    this.style,
+    this.onTap,
+    this.showIcon = true,
+  });
 
   final TextStyle? style;
   final VoidCallback? onTap;
+  final bool showIcon;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final t = context.tokens;
     final c = t.colors;
     final state = ref.watch(syncStateProvider).value;
+    final pending = ref.watch(pendingChangesProvider).value ?? 0;
     final now = ref.watch(clockProvider).now();
     final (text, icon, toneColor) = switch (state) {
       null => ('', null, null),
-      SyncNotConfigured() => ('未配置，仅本地使用', null, c.textTertiary),
-      SyncSignedOut() => ('未登录 · 仅存本机', null, c.textTertiary),
+      SyncNotConfigured() when AppEnv.hasSupabase => (
+        '云同步 · 未连接',
+        Icons.cloud_off_outlined,
+        c.warningFg,
+      ),
+      SyncNotConfigured() => (
+        '云同步 · 仅本地',
+        Icons.cloud_off_outlined,
+        c.textTertiary,
+      ),
+      SyncSignedOut() => ('登录同步', Icons.cloud_outlined, c.textSecondary),
+      SyncIdle() when pending > 0 => (
+        '待同步 $pending',
+        Icons.cloud_upload_outlined,
+        c.warningFg,
+      ),
       SyncIdle(:final lastSyncedAt) => (
         formatLastSyncedCompact(lastSyncedAt, now),
         Icons.check_rounded,
@@ -40,7 +62,7 @@ class SyncStatusText extends ConsumerWidget {
     final row = Row(
       mainAxisSize: MainAxisSize.min,
       children: [
-        if (icon != null) ...[
+        if (showIcon && icon != null) ...[
           ExcludeSemantics(
             child: Icon(icon, size: (s.fontSize ?? 13) + 1, color: s.color),
           ),

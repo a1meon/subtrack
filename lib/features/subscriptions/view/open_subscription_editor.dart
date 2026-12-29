@@ -67,6 +67,17 @@ Future<void> openSubscriptionEditor(
   }
 }
 
+// Only dismiss from the backdrop when the editor allows an immediate pop.
+// Never turn an outside click into a back-step that discards form input.
+void _tapBackdrop(BuildContext context) {
+  final route = ModalRoute.of(context);
+  if (route != null &&
+      route.isCurrent &&
+      route.popDisposition == RoutePopDisposition.pop) {
+    Navigator.of(context).maybePop();
+  }
+}
+
 Future<Object?> _openDesktopModal(
   BuildContext context, {
   required Widget editor,
@@ -127,9 +138,13 @@ Future<Object?> _openDesktopModal(
         return Stack(
           children: [
             Positioned.fill(
-              child: Opacity(
-                opacity: animation.value,
-                child: ColoredBox(color: c.scrim),
+              child: GestureDetector(
+                behavior: HitTestBehavior.opaque,
+                onTap: () => _tapBackdrop(ctx),
+                child: Opacity(
+                  opacity: animation.value,
+                  child: ColoredBox(color: c.scrim),
+                ),
               ),
             ),
             FadeTransition(opacity: animation, child: child),
@@ -151,7 +166,9 @@ Future<Object?> _openDesktopModal(
       return Stack(
         children: [
           Positioned.fill(
-            child: IgnorePointer(
+            child: GestureDetector(
+              behavior: HitTestBehavior.opaque,
+              onTap: () => _tapBackdrop(ctx),
               child: RepaintBoundary(
                 child: Opacity(
                   opacity: opacityT.clamp(0.0, 1.0),
@@ -196,7 +213,7 @@ Future<Object?> _openMobileDrawer(
           children: [
             Positioned.fill(
               child: GestureDetector(
-                onTap: () => Navigator.of(ctx).maybePop(),
+                onTap: () => _tapBackdrop(ctx),
                 child: Opacity(
                   opacity: animation.value,
                   child: ColoredBox(color: c.scrim),
@@ -220,7 +237,7 @@ Future<Object?> _openMobileDrawer(
         children: [
           Positioned.fill(
             child: GestureDetector(
-              onTap: () => Navigator.of(ctx).maybePop(),
+              onTap: () => _tapBackdrop(ctx),
               child: RepaintBoundary(
                 child: Opacity(
                   opacity: opacityT.clamp(0.0, 1.0),

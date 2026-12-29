@@ -2,9 +2,11 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../app/di.dart';
+import '../../../app/env.dart';
 import '../../../app/theme/app_text_styles.dart';
 import '../../../app/theme/app_tokens.dart';
 import '../../../domain/entities/account.dart';
+import '../../../domain/entities/account_label.dart';
 import '../../../domain/entities/plan_preset.dart';
 import '../../../domain/entities/platform.dart';
 import '../../../domain/entities/quota_unit.dart';
@@ -20,6 +22,7 @@ import '../../../shared/widgets/platform_icon_picker.dart';
 import '../../../shared/widgets/spring_expander.dart';
 import '../../../shared/widgets/tactile_scale.dart';
 import '../subscription_form_model.dart';
+import 'billing_paste.dart';
 import 'due_preview_card.dart';
 import 'field_row.dart';
 import 'form_reminder_section.dart';
@@ -327,6 +330,19 @@ class _SubscriptionFormState extends ConsumerState<SubscriptionForm> {
           ),
         ),
 
+        if (AppEnv.standalone)
+          BillingPaste(
+            key: ValueKey(widget.platform.id),
+            platform: widget.platform,
+            today: today,
+            onRecognized: (bill) => _update((m) {
+              bill.apply(m);
+              _price.text = m.priceText;
+              _plan.text = m.planName;
+              _bundledWith.text = m.bundledWith;
+            }),
+          ),
+
         // Single-row horizontal preset pills (when presets exist).
         if (presets.isNotEmpty) ...[
           SingleChildScrollView(
@@ -515,12 +531,17 @@ class _SubscriptionFormState extends ConsumerState<SubscriptionForm> {
                   }),
                 )
               else
-                FormRow(label: '账号备注', value: account?.label ?? ''),
+                FormRow(
+                  label: '账号',
+                  value: account == null
+                      ? ''
+                      : AccountLabel.shown(account.label) ?? '未命名',
+                ),
               if (m.newAccount)
                 FieldRow(
                   label: '账号备注',
                   controller: _label,
-                  hint: '如「工作号」或邮箱前缀',
+                  hint: '选填，如邮箱或「工作号」',
                   error: widget.errors[FormFieldId.accountLabel],
                   onChanged: (v) => _update((m) => m.newAccountLabel = v),
                 ),

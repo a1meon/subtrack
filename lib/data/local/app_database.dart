@@ -1,6 +1,7 @@
 import 'package:drift/drift.dart';
 import 'package:drift_flutter/drift_flutter.dart';
 
+import '../../app/env.dart';
 import '../../domain/entities/data_source.dart';
 import '../../domain/entities/platform_category.dart';
 import '../../domain/entities/quota_unit.dart';
@@ -15,6 +16,7 @@ import 'converters/platform_category_converter.dart';
 import 'converters/quota_unit_converter.dart';
 import 'converters/read_channel_converter.dart';
 import 'converters/string_set_converter.dart';
+import 'mac_storage.dart';
 import 'tables.dart';
 
 part 'app_database.g.dart';
@@ -29,8 +31,16 @@ part 'app_database.g.dart';
 class AppDatabase extends _$AppDatabase {
   AppDatabase(super.executor);
 
-  /// Opens the on-device database file `subtrack.sqlite`.
-  factory AppDatabase.open() => AppDatabase(driftDatabase(name: 'subtrack'));
+  /// The separate Mac installation must never resolve the default file.
+  factory AppDatabase.open() {
+    if (AppEnv.localTrial) {
+      throw StateError('Default database disabled in local trial');
+    }
+    if (AppEnv.standaloneMac) {
+      return AppDatabase(openMacStorage());
+    }
+    return AppDatabase(driftDatabase(name: 'subtrack'));
+  }
 
   @override
   int get schemaVersion => 3;

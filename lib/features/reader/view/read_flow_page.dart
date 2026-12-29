@@ -6,8 +6,10 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../../app/di.dart';
 import '../../../app/routes.dart';
+import '../../../app/theme/app_motion.dart';
 import '../../../app/theme/app_tokens.dart';
 import '../../../domain/entities/account.dart';
+import '../../../domain/entities/account_label.dart';
 import '../../../domain/entities/platform.dart';
 import '../../../domain/entities/subscription_snapshot.dart';
 import '../../../shared/widgets/app_button.dart';
@@ -59,6 +61,10 @@ class _ReadFlowPageState extends ConsumerState<ReadFlowPage> {
   ReadFlowController? _controller;
   Platform? _platform;
   List<Account> _siblings = const [];
+
+  /// Accounts left behind by an interrupted login (e.g. the system closed
+  /// the app while the user fetched a code): never read, no subscription.
+  List<Account> _unfinished = const [];
   bool _missing = false;
   bool _busy = false;
   bool _closing = false;
@@ -71,6 +77,7 @@ class _ReadFlowPageState extends ConsumerState<ReadFlowPage> {
 
   Future<void> _load() async {
     // Read before the first await: the page may be closed while loading.
+    final subscriptions = ref.read(subscriptionRepositoryProvider);
     final accounts = ref.read(accountRepositoryProvider);
     final settings = ref.read(deviceSettingsStoreProvider);
     final platforms = await ref
@@ -84,6 +91,16 @@ class _ReadFlowPageState extends ConsumerState<ReadFlowPage> {
     final siblings = await accounts.watchByPlatform(widget.platformId).first;
     if (!mounted || _closing) return;
     final account = siblings.where((a) => a.id == widget.accountId).firstOrNull;
+    final used = {
+      for (final v in await subscriptions.watchHome().first) v.account.id,
+    };
+    final unfinished = [
+      for (final a in siblings)
+        if (a.lastReadAt == null &&
+            !used.contains(a.id) &&
+            !ReadFlowController.isDiscarding(a.id))
+          a,
+    ];
     final hidden = await settings.watchJson(readIntroHiddenKey).first;
     if (!mounted || _closing) return;
     if (platform == null || (widget.accountId != null && account == null)) {
@@ -95,7 +112,8 @@ class _ReadFlowPageState extends ConsumerState<ReadFlowPage> {
     final controller = ReadFlowController(
       reader: ref.read(readerServiceProvider),
       accounts: accounts,
-      subscriptions: ref.read(subscriptionRepositoryProvider),
+      subscriptions: subscriptions,
+      unfinished: unfinished,
       platform: platform,
       account: account,
       showIntro: account == null || !(widget.relogin || introHidden),
@@ -103,6 +121,7 @@ class _ReadFlowPageState extends ConsumerState<ReadFlowPage> {
     setState(() {
       _platform = platform;
       _siblings = siblings;
+      _unfinished = unfinished;
       _controller = controller;
     });
     await controller.start();
@@ -131,7 +150,14 @@ class _ReadFlowPageState extends ConsumerState<ReadFlowPage> {
       // The manual editor creates a new record only on Save.
       _closing = true;
       c.cancel();
-      _exit(ReadFlowExit.manual, suggestedLabel: account?.label ?? label);
+      final note = account?.label ?? label;
+      _exit(
+        ReadFlowExit.manual,
+        // Never offer an automatic label as if the user had typed it.
+        suggestedLabel: note != null && AccountLabel.isAutomatic(note)
+            ? ''
+            : note,
+      );
       unawaited(c.discardCreatedAccount().catchError((Object _) {}));
       return;
     }
@@ -313,6 +339,10 @@ class _ReadFlowPageState extends ConsumerState<ReadFlowPage> {
               onTryRead: () {
                 if (!_busy && !_closing) unawaited(c.read());
               },
+              autoRead: c.autoRead,
+              onAutoRead: () {
+                if (!_busy && !_closing) unawaited(c.tryAutoRead());
+              },
               onRelogin: () {
                 if (!_busy && !_closing) unawaited(c.relogin());
               },
@@ -321,7 +351,10 @@ class _ReadFlowPageState extends ConsumerState<ReadFlowPage> {
             _ => _Frame(
               title: '连接 ${platform!.name}',
               onBack: _closeImmediately,
-              child: _body(step, c!, platform),
+              child: _StepEntrance(
+                key: ValueKey(step.runtimeType),
+                child: _body(step, c!, platform),
+              ),
             ),
           },
         ),
@@ -337,7 +370,10 @@ class _ReadFlowPageState extends ConsumerState<ReadFlowPage> {
       IntroStep() => ReadIntroView(
         platform: platform,
         account: c.account,
-        siblings: liveSiblings,
+        siblings: [
+          for (final a in liveSiblings)
+            if (!_unfinished.any((u) => u.id == a.id)) a,
+        ],
         onManual: (label) => unawaited(_manual(label)),
         busy: _busy,
         onContinue: ({label, required hideIntro}) => _guard(() async {
@@ -377,6 +413,32 @@ class _ReadFlowPageState extends ConsumerState<ReadFlowPage> {
       ),
       LoginStep() => const SizedBox.shrink(),
     };
+  }
+}
+
+/// Eases a new step in. The step before it is gone at once, so leaving the
+/// login page never waits for an animation.
+class _StepEntrance extends StatelessWidget {
+  const _StepEntrance({super.key, required this.child});
+
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    final reduced = AppMotionV2.isReduced(context);
+    return TweenAnimationBuilder<double>(
+      tween: Tween(begin: 0, end: 1),
+      duration: reduced ? AppMotionV2.reduced : AppMotionV2.entrance,
+      curve: AppMotionV2.decel,
+      child: child,
+      builder: (context, v, child) => Opacity(
+        opacity: v,
+        child: Transform.translate(
+          offset: Offset(0, reduced ? 0 : (1 - v) * 10),
+          child: child,
+        ),
+      ),
+    );
   }
 }
 

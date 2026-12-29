@@ -37,7 +37,7 @@ class EmptyState extends StatelessWidget {
           ExcludeSemantics(
             child: Icon(
               icon,
-              size: 64,
+              size: 48,
               color: iconColor ?? t.colors.textTertiary,
             ),
           ),
@@ -46,7 +46,7 @@ class EmptyState extends StatelessWidget {
             header: true,
             child: Text(
               title,
-              style: t.text.title2,
+              style: t.text.title2.copyWith(fontWeight: FontWeight.w600),
               textAlign: TextAlign.center,
             ),
           ),

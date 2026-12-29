@@ -1,3 +1,5 @@
+import 'dart:ui' show lerpDouble;
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
@@ -6,23 +8,72 @@ import '../../../app/routes.dart';
 import '../../../app/theme/app_motion.dart';
 import '../../../app/theme/app_text_styles.dart';
 import '../../../app/theme/app_tokens.dart';
+import '../../../data/repositories/sync_state.dart';
 import '../../../shared/widgets/platform_avatar.dart';
+import '../../../standalone/mac_email_auth.dart';
 import '../home_category_filter.dart';
 import '../home_controller.dart';
 import '../home_scope.dart';
 import '../home_sections.dart';
+import 'home_search_field.dart';
 import 'sync_status_text.dart';
 
-/// Mac sidebar (V2 Obsidian / Porcelain): search, global views, categories
-/// synchronized with the middle sliding category rail, platforms, settings and
-/// sync status.
+/// Left navigation of the multi-pane home: search, global views, categories,
+/// platforms, then account / sync and settings pinned to the bottom.
+///
+/// Expanded and collapsed are the same tree. Every entry keeps its order,
+/// row height and icon slot; collapsing only narrows the pane and fades the
+/// labels, so nothing jumps to another place.
 class HomeSidebar extends ConsumerWidget {
-  const HomeSidebar({super.key, required this.searchFocus});
+  const HomeSidebar({
+    super.key,
+    required this.collapsed,
+    required this.searchFocus,
+    required this.onSearch,
+  });
 
+  final bool collapsed;
   final FocusNode searchFocus;
+
+  /// Search entry of the collapsed pane.
+  final VoidCallback onSearch;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    final t = context.tokens;
+    final topInset = MediaQuery.paddingOf(context).top;
+    // Leaves room for the window buttons drawn over the content.
+    final railWidth = topInset > 0 ? 78.0 : 64.0;
+    const pad = 10.0;
+    return TweenAnimationBuilder<double>(
+      tween: Tween(end: collapsed ? 0 : 1),
+      duration: AppMotionV2.isReduced(context)
+          ? Duration.zero
+          : AppMotionV2.smooth,
+      curve: AppMotionV2.decel,
+      builder: (context, open, _) => ColoredBox(
+        color: t.colors.bgSidebar,
+        child: SizedBox(
+          width: lerpDouble(railWidth, t.layout.sidebar, open),
+          child: Padding(
+            padding: EdgeInsets.fromLTRB(
+              pad,
+              t.space.s3 + topInset,
+              pad,
+              t.space.s3,
+            ),
+            child: _SidebarExpansion(
+              open: open,
+              iconSlot: lerpDouble(railWidth - pad * 2, 32, open)!,
+              child: _content(context, ref),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _content(BuildContext context, WidgetRef ref) {
     final t = context.tokens;
     final query = ref.watch(homeSearchProvider);
     final views = (ref.watch(homeSubscriptionsProvider).value ?? const [])
@@ -31,6 +82,11 @@ class HomeSidebar extends ConsumerWidget {
     final scope = ref.watch(homeScopeStateProvider);
     final category = ref.watch(homeCategoryProvider);
     final rollups = rollupByPlatform(views);
+    final upcoming = views.where(isUpcoming).length;
+    final categories = [
+      for (final cat in UiCategoryFilter.values.skip(1))
+        if (cat == category || views.any(cat.matchesView)) cat,
+    ];
 
     void goScope(HomeScope s, {UiCategoryFilter cat = UiCategoryFilter.all}) {
       ref.read(homeScopeStateProvider.notifier).set(s);
@@ -42,138 +98,103 @@ class HomeSidebar extends ConsumerWidget {
         scope == const HomeScope.filter(HomeFilter.all) ||
         scope == const HomeScope.filter(HomeFilter.byPlatform);
 
-    return ColoredBox(
-      color: t.colors.bgSidebar,
-      child: Padding(
-        padding: EdgeInsets.fromLTRB(
-          t.space.s2 + 2,
-          t.space.s3,
-          t.space.s2 + 2,
-          t.space.s3,
-        ),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            SizedBox(
-              height: 30,
-              child: TextField(
-                focusNode: searchFocus,
-                onChanged: (q) {
-                  ref.read(homeSearchProvider.notifier).set(q);
-                  if (q.trim().isNotEmpty) {
-                    goScope(const HomeScope.filter(HomeFilter.all));
-                  }
-                },
-                style: t.text.body,
-                decoration: InputDecoration(
-                  hintText: '搜索 ⌘F',
-                  isDense: true,
-                  contentPadding: const EdgeInsets.symmetric(
-                    horizontal: 8,
-                    vertical: 6,
-                  ),
-                  border: OutlineInputBorder(
-                    borderRadius: BorderRadius.circular(8),
-                    borderSide: BorderSide.none,
-                  ),
-                  enabledBorder: OutlineInputBorder(
-                    borderRadius: BorderRadius.circular(8),
-                    borderSide: BorderSide.none,
-                  ),
-                  focusedBorder: OutlineInputBorder(
-                    borderRadius: BorderRadius.circular(8),
-                    borderSide: BorderSide(
-                      color: t.colors.borderStrong,
-                      width: 1,
-                    ),
-                  ),
-                  prefixIcon: Icon(
-                    Icons.search_rounded,
-                    size: 15,
-                    color: t.colors.textTertiary,
-                  ),
-                  prefixIconConstraints: const BoxConstraints(minWidth: 28),
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        if (collapsed)
+          SidebarItem(
+            icon: Icons.search_rounded,
+            label: '搜索',
+            tooltip: '搜索（⌘F）',
+            selected: query.isNotEmpty,
+            onTap: onSearch,
+          )
+        else
+          Padding(
+            padding: const EdgeInsets.symmetric(vertical: 1),
+            child: HomeSearchField(focusNode: searchFocus),
+          ),
+        SizedBox(height: t.space.s2),
+        Expanded(
+          child: ListView(
+            padding: EdgeInsets.zero,
+            children: [
+              SidebarItem(
+                icon: Icons.grid_view_rounded,
+                label: '全部订阅',
+                count: views.length,
+                selected: isAllScope && category == UiCategoryFilter.all,
+                onTap: () => goScope(const HomeScope.filter(HomeFilter.all)),
+              ),
+              SidebarItem(
+                icon: Icons.schedule_rounded,
+                label: '即将到期',
+                count: upcoming,
+                color: upcoming > 0 ? t.colors.dangerFg : null,
+                selected: scope == const HomeScope.filter(HomeFilter.upcoming),
+                onTap: () =>
+                    goScope(const HomeScope.filter(HomeFilter.upcoming)),
+              ),
+              SidebarItem(
+                icon: Icons.pause_circle_outline_rounded,
+                label: '已暂停',
+                count: views.where(isPaused).length,
+                selected: scope is HomeScopePaused,
+                onTap: () => goScope(const HomeScope.paused()),
+              ),
+              // Categories without subscriptions would only push the
+              // platforms out of view; the bar above the list has them all.
+              if (categories.isNotEmpty) const _SidebarGroupHeader(label: '分类'),
+              for (final cat in categories)
+                SidebarItem(
+                  icon: _categoryIcon(cat),
+                  label: cat.label,
+                  count: _nonZero(views.where(cat.matchesView).length),
+                  selected: isAllScope && category == cat,
+                  onTap: () =>
+                      goScope(const HomeScope.filter(HomeFilter.all), cat: cat),
                 ),
-              ),
-            ),
-            SizedBox(height: t.space.s3),
-            Expanded(
-              child: ListView(
-                children: [
-                  SidebarItem(
-                    icon: Icons.grid_view_rounded,
-                    label: '全部订阅',
-                    count: views.length,
-                    selected: isAllScope && category == UiCategoryFilter.all,
-                    onTap: () =>
-                        goScope(const HomeScope.filter(HomeFilter.all)),
-                  ),
-                  SidebarItem(
-                    icon: Icons.schedule_rounded,
-                    label: '即将到期',
-                    count: views.where(isUpcoming).length,
-                    color: views.where(isUpcoming).isNotEmpty
-                        ? t.colors.dangerFg
-                        : null,
-                    selected:
-                        scope == const HomeScope.filter(HomeFilter.upcoming),
-                    onTap: () =>
-                        goScope(const HomeScope.filter(HomeFilter.upcoming)),
-                  ),
-                  SidebarItem(
-                    icon: Icons.pause_circle_outline_rounded,
-                    label: '已暂停',
-                    count: views.where(isPaused).length,
-                    selected: scope is HomeScopePaused,
-                    onTap: () => goScope(const HomeScope.paused()),
-                  ),
-                  const _SidebarGroupHeader(label: '分类'),
-                  for (final cat in UiCategoryFilter.values.skip(1))
-                    SidebarItem(
-                      icon: _categoryIcon(cat),
-                      label: cat.label,
-                      count: _nonZero(views.where(cat.matchesView).length),
-                      selected: isAllScope && category == cat,
-                      onTap: () => goScope(
-                        const HomeScope.filter(HomeFilter.all),
-                        cat: cat,
-                      ),
-                    ),
-                  const _SidebarGroupHeader(label: '平台'),
-                  for (final r in rollups)
-                    SidebarItem(
-                      leading: PlatformAvatar(platform: r.platform, size: 20),
-                      label: r.platform.name,
-                      count: r.accountCount,
-                      countLabel: '${r.accountCount} 个账号',
-                      selected:
-                          scope is HomeScopePlatform &&
-                          scope.platformId == r.platform.id,
-                      onTap: () => goScope(HomeScope.platform(r.platform.id)),
-                    ),
-                ],
-              ),
-            ),
-            const Divider(),
-            SizedBox(height: t.space.s1),
-            SidebarItem(
-              icon: Icons.settings_outlined,
-              label: '设置',
-              trailingText: '⌘,',
-              onTap: () => context.push(Routes.settings),
-            ),
-            Padding(
-              padding: EdgeInsets.symmetric(
-                horizontal: t.space.s2,
-                vertical: t.space.s1,
-              ),
-              child: SyncStatusText(
-                onTap: () => context.push(Routes.syncSettings),
-              ),
-            ),
-          ],
+              if (rollups.isNotEmpty) const _SidebarGroupHeader(label: '平台'),
+              for (final r in rollups)
+                SidebarItem(
+                  leading: PlatformAvatar(platform: r.platform, size: 20),
+                  label: r.platform.name,
+                  count: r.accountCount,
+                  countLabel: '${r.accountCount} 个账号',
+                  selected:
+                      scope is HomeScopePlatform &&
+                      scope.platformId == r.platform.id,
+                  onTap: () => goScope(HomeScope.platform(r.platform.id)),
+                ),
+            ],
+          ),
         ),
-      ),
+        const Divider(),
+        SizedBox(height: t.space.s1),
+        if (macLoginEnabled)
+          SidebarItem(
+            icon: Icons.account_circle_outlined,
+            label: ref.watch(macAccountProvider) == null
+                ? '登录 SubTrack'
+                : 'SubTrack 账号',
+            onTap: () => context.push(Routes.macAccount),
+          )
+        else
+          SidebarItem(
+            icon: ref.watch(syncStateProvider).value is SyncNotConfigured
+                ? Icons.cloud_off_outlined
+                : Icons.cloud_outlined,
+            label: '云同步',
+            labelChild: const SyncStatusText(showIcon: false),
+            onTap: () => context.push(Routes.syncSettings),
+          ),
+        SidebarItem(
+          icon: Icons.settings_outlined,
+          label: '设置',
+          trailingText: '⌘,',
+          onTap: () => context.push(Routes.settings),
+        ),
+      ],
     );
   }
 
@@ -195,6 +216,28 @@ class HomeSidebar extends ConsumerWidget {
   };
 }
 
+/// How far the pane is open (0 = icons only, 1 = full), for its rows.
+class _SidebarExpansion extends InheritedWidget {
+  const _SidebarExpansion({
+    required this.open,
+    required this.iconSlot,
+    required super.child,
+  });
+
+  final double open;
+  final double iconSlot;
+
+  /// Labels fade in over the second half of the movement.
+  double get labelOpacity => ((open - 0.45) / 0.55).clamp(0.0, 1.0);
+
+  static _SidebarExpansion of(BuildContext context) =>
+      context.dependOnInheritedWidgetOfExactType<_SidebarExpansion>()!;
+
+  @override
+  bool updateShouldNotify(_SidebarExpansion old) =>
+      open != old.open || iconSlot != old.iconSlot;
+}
+
 class _SidebarGroupHeader extends StatelessWidget {
   const _SidebarGroupHeader({required this.label});
 
@@ -203,8 +246,11 @@ class _SidebarGroupHeader extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final t = context.tokens;
+    final opacity = _SidebarExpansion.of(context).labelOpacity;
     return Semantics(
       header: true,
+      label: label,
+      excludeSemantics: true,
       child: Padding(
         padding: EdgeInsets.fromLTRB(
           t.space.s2,
@@ -212,19 +258,43 @@ class _SidebarGroupHeader extends StatelessWidget {
           t.space.s2,
           t.space.s1,
         ),
-        child: Text(
-          label,
-          style: t.text.footnote.copyWith(
-            color: t.colors.textTertiary,
-            fontWeight: FontWeight.w500,
-          ),
+        // Same height either way; a hairline stands in for the label.
+        child: Stack(
+          alignment: Alignment.center,
+          children: [
+            Opacity(
+              opacity: opacity,
+              child: Align(
+                alignment: AlignmentDirectional.centerStart,
+                heightFactor: 1,
+                child: Text(
+                  label,
+                  maxLines: 1,
+                  overflow: TextOverflow.clip,
+                  softWrap: false,
+                  style: t.text.footnote.copyWith(
+                    color: t.colors.textTertiary,
+                    fontWeight: FontWeight.w500,
+                  ),
+                ),
+              ),
+            ),
+            if (opacity < 1)
+              Positioned.fill(
+                child: Opacity(
+                  opacity: 1 - opacity,
+                  child: const Center(child: Divider()),
+                ),
+              ),
+          ],
         ),
       ),
     );
   }
 }
 
-/// One sidebar row: icon or avatar, label, tabular count; selected = `bg.selected`.
+/// One navigation row: icon or avatar in a fixed slot, label, tabular count.
+/// Shows its label as a tooltip once the pane is collapsed.
 class SidebarItem extends StatelessWidget {
   const SidebarItem({
     super.key,
@@ -232,6 +302,8 @@ class SidebarItem extends StatelessWidget {
     required this.onTap,
     this.icon,
     this.leading,
+    this.labelChild,
+    this.tooltip,
     this.count,
     this.countLabel,
     this.trailingText,
@@ -243,6 +315,10 @@ class SidebarItem extends StatelessWidget {
   final VoidCallback onTap;
   final IconData? icon;
   final Widget? leading;
+
+  /// Replaces the visible label, e.g. a live status.
+  final Widget? labelChild;
+  final String? tooltip;
   final int? count;
   final String? countLabel;
   final String? trailingText;
@@ -253,9 +329,11 @@ class SidebarItem extends StatelessWidget {
   Widget build(BuildContext context) {
     final t = context.tokens;
     final c = t.colors;
+    final pane = _SidebarExpansion.of(context);
     final fg = selected ? c.textPrimary : (color ?? c.textSecondary);
     final trailing = trailingText ?? (count == null ? null : '$count');
-    return Semantics(
+    final radius = BorderRadius.circular(8);
+    final row = Semantics(
       button: true,
       selected: selected,
       label: [
@@ -266,51 +344,63 @@ class SidebarItem extends StatelessWidget {
       child: Padding(
         padding: const EdgeInsets.symmetric(vertical: 1),
         child: AnimatedContainer(
-          duration: AppMotionV2.hover,
+          duration: AppMotionV2.durationOf(context, AppMotionV2.hover),
           curve: AppMotionV2.standard,
           decoration: BoxDecoration(
             color: selected ? c.bgSelected : Colors.transparent,
-            borderRadius: BorderRadius.circular(8),
+            borderRadius: radius,
           ),
           child: Material(
             color: Colors.transparent,
-            borderRadius: BorderRadius.circular(8),
+            borderRadius: radius,
             child: InkWell(
-              borderRadius: BorderRadius.circular(8),
+              borderRadius: radius,
               hoverColor: c.bgHover,
               onTap: onTap,
               child: ConstrainedBox(
-                constraints: const BoxConstraints(minHeight: 30),
-                child: Padding(
-                  padding: EdgeInsets.symmetric(
-                    horizontal: t.space.s2,
-                    vertical: t.space.s1,
-                  ),
-                  child: Row(
-                    children: [
-                      leading ?? Icon(icon, size: 15, color: fg),
-                      SizedBox(width: t.space.s2),
+                constraints: BoxConstraints(minHeight: t.isDesktop ? 32 : 44),
+                child: Row(
+                  children: [
+                    SizedBox(
+                      width: pane.iconSlot,
+                      child: Center(
+                        child: leading ?? Icon(icon, size: 17, color: fg),
+                      ),
+                    ),
+                    if (pane.labelOpacity > 0) ...[
                       Expanded(
-                        child: Text(
-                          label,
-                          overflow: TextOverflow.ellipsis,
-                          style: t.text.body.copyWith(
-                            color: selected ? c.textPrimary : fg,
-                            fontWeight: selected
-                                ? FontWeight.w500
-                                : FontWeight.w400,
-                          ),
+                        child: Opacity(
+                          opacity: pane.labelOpacity,
+                          child:
+                              labelChild ??
+                              Text(
+                                label,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: t.text.body.copyWith(
+                                  color: fg,
+                                  fontWeight: selected
+                                      ? FontWeight.w500
+                                      : FontWeight.w400,
+                                ),
+                              ),
                         ),
                       ),
-                      if (trailing != null)
-                        Text(
-                          trailing,
-                          style: t.text.footnote.tabular.copyWith(
-                            color: c.textTertiary,
+                      if (trailing != null && pane.open > 0.7)
+                        Padding(
+                          padding: EdgeInsets.only(right: t.space.s2),
+                          child: Opacity(
+                            opacity: pane.labelOpacity,
+                            child: Text(
+                              trailing,
+                              style: t.text.footnote.tabular.copyWith(
+                                color: c.textTertiary,
+                              ),
+                            ),
                           ),
                         ),
                     ],
-                  ),
+                  ],
                 ),
               ),
             ),
@@ -318,102 +408,7 @@ class SidebarItem extends StatelessWidget {
         ),
       ),
     );
-  }
-}
-
-/// Medium-width icon rail: same destinations as [HomeSidebar], icons only
-/// with tooltips.
-class HomeRail extends ConsumerWidget {
-  const HomeRail({super.key});
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final t = context.tokens;
-    final c = t.colors;
-    final views = ref.watch(homeSubscriptionsProvider).value ?? const [];
-    final scope = ref.watch(homeScopeStateProvider);
-    void go(HomeScope s) {
-      ref.read(homeScopeStateProvider.notifier).set(s);
-      ref.read(homeCategoryProvider.notifier).set(UiCategoryFilter.all);
-      ref.read(selectedSubscriptionProvider.notifier).select(null);
-    }
-
-    Widget item(String tip, Widget icon, bool selected, VoidCallback onTap) =>
-        Padding(
-          padding: EdgeInsets.symmetric(vertical: t.space.s1),
-          child: Tooltip(
-            message: tip,
-            child: Semantics(
-              selected: selected,
-              child: IconButton(
-                onPressed: onTap,
-                isSelected: selected,
-                style: IconButton.styleFrom(
-                  backgroundColor: selected ? c.bgSelected : null,
-                  hoverColor: c.bgHover,
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(t.radius.sm),
-                  ),
-                ),
-                icon: icon,
-              ),
-            ),
-          ),
-        );
-    Icon ic(IconData d, bool sel, [Color? color]) => Icon(
-      d,
-      size: 20,
-      color: sel ? c.textPrimary : (color ?? c.textSecondary),
-    );
-    final all = scope is HomeScopeFilter && scope.filter != HomeFilter.upcoming;
-    final up = scope == const HomeScope.filter(HomeFilter.upcoming);
-    return Container(
-      width: 64,
-      color: c.bgSidebar,
-      padding: EdgeInsets.symmetric(vertical: t.space.s3),
-      child: Column(
-        children: [
-          item(
-            '全部订阅',
-            ic(Icons.grid_view_rounded, all),
-            all,
-            () => go(const HomeScope.filter(HomeFilter.all)),
-          ),
-          item(
-            '即将到期',
-            ic(Icons.schedule_rounded, up, c.dangerFg),
-            up,
-            () => go(const HomeScope.filter(HomeFilter.upcoming)),
-          ),
-          item(
-            '已暂停',
-            ic(Icons.pause_circle_outline_rounded, scope is HomeScopePaused),
-            scope is HomeScopePaused,
-            () => go(const HomeScope.paused()),
-          ),
-          const Divider(indent: 16, endIndent: 16),
-          Expanded(
-            child: ListView(
-              children: [
-                for (final r in rollupByPlatform(views))
-                  item(
-                    r.platform.name,
-                    PlatformAvatar(platform: r.platform, size: 24),
-                    scope is HomeScopePlatform &&
-                        scope.platformId == r.platform.id,
-                    () => go(HomeScope.platform(r.platform.id)),
-                  ),
-              ],
-            ),
-          ),
-          item(
-            '设置',
-            ic(Icons.settings_outlined, false),
-            false,
-            () => context.push(Routes.settings),
-          ),
-        ],
-      ),
-    );
+    if (pane.open > 0) return row;
+    return Tooltip(message: tooltip ?? label, child: row);
   }
 }

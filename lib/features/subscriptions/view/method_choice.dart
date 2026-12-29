@@ -10,7 +10,7 @@ import '../../reader/view/browser_login_actions.dart';
 
 /// How the user wants to add an account.
 enum AddMethod {
-  /// 「在应用内登录并尝试读取」: the WebView read flow (F5).
+  /// 「登录并自动读取」: the WebView read flow (F5).
   read,
 
   /// 「配置订阅链接 / API Key 并自动读取」: L1 direct secret read (V2).
@@ -80,20 +80,24 @@ class MethodChoice extends StatelessWidget {
           SizedBox(height: t.space.s3),
         ],
         if (platform.supportsWebReader) ...[
-          BrowserLoginActions(
-            platform: platform,
-            onBrowserRequested: onBrowserRequested,
-            buttonKey: const ValueKey('method_choice_open_browser_button'),
-          ),
-          SizedBox(height: t.space.s3),
           _Option(
             icon: Icons.lock_outline_rounded,
-            title: '在应用内登录并尝试读取',
+            title: '登录并自动读取',
+            subtitle: '打开 ${platform.name} 官方登录页，登录后自动填入套餐和到期日',
             onTap: onRead,
           ),
           SizedBox(height: t.space.s3),
         ],
         _Option(icon: Icons.edit_outlined, title: '手动填写', onTap: onManual),
+        if (platform.supportsWebReader) ...[
+          SizedBox(height: t.space.s4),
+          BrowserLoginActions(
+            platform: platform,
+            prominent: false,
+            onBrowserRequested: onBrowserRequested,
+            buttonKey: const ValueKey('method_choice_open_browser_button'),
+          ),
+        ],
       ],
     );
   }
@@ -105,11 +109,13 @@ class _Option extends StatelessWidget {
     required this.title,
     required this.onTap,
     this.tag,
+    this.subtitle,
   });
 
   final IconData icon;
   final String title;
   final String? tag;
+  final String? subtitle;
   final VoidCallback? onTap;
 
   @override
@@ -120,7 +126,7 @@ class _Option extends StatelessWidget {
     return Semantics(
       button: true,
       enabled: enabled,
-      label: '$title${tag == null ? '' : '（$tag）'}',
+      label: ['$title${tag == null ? '' : '（$tag）'}', ?subtitle].join('，'),
       excludeSemantics: true,
       child: Opacity(
         opacity: enabled ? 1 : 0.55,
@@ -151,34 +157,48 @@ class _Option extends StatelessWidget {
                     ),
                     SizedBox(width: t.space.s3),
                     Expanded(
-                      child: Row(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          Flexible(
-                            child: Text(
-                              title,
-                              style: t.text.headline.copyWith(
-                                fontWeight: FontWeight.w600,
-                              ),
-                            ),
-                          ),
-                          if (tag != null) ...[
-                            SizedBox(width: t.space.s2),
-                            Container(
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 6,
-                                vertical: 1.5,
-                              ),
-                              decoration: BoxDecoration(
-                                color: c.accent,
-                                borderRadius: BorderRadius.circular(5),
-                              ),
-                              child: Text(
-                                tag!,
-                                style: t.text.caption.copyWith(
-                                  fontSize: 10.5,
-                                  fontWeight: FontWeight.w600,
-                                  color: c.textOnAccent,
+                          Row(
+                            children: [
+                              Flexible(
+                                child: Text(
+                                  title,
+                                  style: t.text.headline.copyWith(
+                                    fontWeight: FontWeight.w600,
+                                  ),
                                 ),
+                              ),
+                              if (tag != null) ...[
+                                SizedBox(width: t.space.s2),
+                                Container(
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 6,
+                                    vertical: 1.5,
+                                  ),
+                                  decoration: BoxDecoration(
+                                    color: c.accent,
+                                    borderRadius: BorderRadius.circular(5),
+                                  ),
+                                  child: Text(
+                                    tag!,
+                                    style: t.text.caption.copyWith(
+                                      fontSize: 10.5,
+                                      fontWeight: FontWeight.w600,
+                                      color: c.textOnAccent,
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            ],
+                          ),
+                          if (subtitle != null) ...[
+                            const SizedBox(height: 2),
+                            Text(
+                              subtitle!,
+                              style: t.text.footnote.copyWith(
+                                color: c.textSecondary,
                               ),
                             ),
                           ],

@@ -78,13 +78,19 @@ class BackendLifecycle {
     )..start();
     _listener = AppLifecycleListener(onResume: onResumed);
     _watcher = _makeWatcher(() => _triggers?.trigger('clock poll'))..start();
-    await _guard(() async {
-      await _refreshTimeZone();
-      await _rollOverdue();
-      await _purgeDeleted();
-      await _startReminders();
-      await _startSync();
-    });
+    // A failed clock, reminder or housekeeping step must not prevent
+    // restoring the signed-in account and draining its offline queue.
+    for (final step in [
+      _refreshTimeZone,
+      _rollOverdue,
+      _purgeDeleted,
+      _startReminders,
+      _startSync,
+    ]) {
+      if (_disposed) return;
+      await _guard(step);
+    }
+    if (_disposed) return;
     _triggerRuleUpdates();
     _triggerAppUpdate();
   }

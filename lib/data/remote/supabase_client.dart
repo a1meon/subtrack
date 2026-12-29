@@ -21,16 +21,7 @@ class SupabaseConfig {
   final String url;
   final String publishableKey;
 
-  /// True only when both [url] and [publishableKey] are non-empty and [url]
-  /// parses as an http(s) URI with a host.
-  bool get isConfigured {
-    final trimmedUrl = url.trim();
-    final trimmedKey = publishableKey.trim();
-    if (trimmedUrl.isEmpty || trimmedKey.isEmpty) return false;
-    final uri = Uri.tryParse(trimmedUrl);
-    if (uri == null || !uri.hasScheme || uri.host.isEmpty) return false;
-    return uri.scheme == 'https' || uri.scheme == 'http';
-  }
+  bool get isConfigured => AppEnv.isSyncConfigured(url, publishableKey);
 
   String get sessionStorageKey {
     final host = Uri.tryParse(url.trim())?.host ?? 'subtrack';
@@ -90,7 +81,7 @@ class SupabaseBootstrap {
       return true;
     } on Object catch (e) {
       appLogger.w(
-        'Supabase initialization failed; continuing in local-only mode: $e',
+        'Supabase initialization failed (${e.runtimeType}); continuing in local-only mode.',
       );
       _client = null;
       _initialized = false;

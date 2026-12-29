@@ -1,5 +1,6 @@
 import 'package:flutter/painting.dart';
 
+import '../env.dart';
 import 'app_type_scale.dart';
 
 /// Semantic text styles built from an [AppTypeScale] (V2 typography).
@@ -23,6 +24,7 @@ class AppTextStyles {
 
   factory AppTextStyles.fromScale(AppTypeScale scale, Color color) {
     TextStyle s(TypeSpec t) => TextStyle(
+      fontFamily: AppEnv.standalone ? 'PingFang SC' : null,
       fontSize: t.fontSize,
       height: t.lineHeight / t.fontSize,
       fontWeight: FontWeight.values[(t.weight ~/ 100) - 1],

@@ -5,7 +5,7 @@
 - 架构：[docs/architecture.md](docs/architecture.md)
 - 设计规范：[docs/design/](docs/design/README.md)
 
-当前状态：领域算法（A1）、本地 drift 数据库（B1）、本地通知（B4）、`session_webview` 原生插件（B5）已实现；云同步（B2/B3）和读取规则（B6）仍是 `InMemory*` 假实现。
+应用默认使用本机 Drift 数据库。云同步通过 Supabase 和 SyncEngine 实现。构建时提供有效客户端配置，登录后才会同步。未配置时仍可在「设置 → 云同步」查看本机模式。
 
 ## 环境
 
@@ -97,16 +97,31 @@ flutter test integration_test/pending_notifications_test.dart -d <ios-simulator-
 
 ## 编译
 
-```sh
-flutter build macos --debug
-flutter build ios --debug --no-codesign
-```
-
-终端若跑在 Rosetta（x86_64）下导致 Xcode 架构错误，用：
+本地验收使用以下入口，明确选择云同步版或仅本地版。命令只构建，不安装或发布。目标可选 `macos`、`simulator`、`ios`（未签名）。示例版本号按需调整。
 
 ```sh
-arch -arm64 /bin/zsh -lc 'flutter build macos --debug'
+python3 scripts/build-local.py macos --local-only --build-name 0.2.0 --build-number 7
+python3 scripts/build-local.py ios --sync-config config/supabase.local.json --build-name 0.2.0 --build-number 7
 ```
+
+脚本检查原应用标识 `app.subtrack.subtrack`、`subtrack` 回调注册与成品版本。同步版还会校验指定的客户端配置并核对成品是否包含这两个字段。漏传配置、误用示例值、使用不同应用标识的隔离预览工程都会报错。仅本地模式不会自动查找配置。直接运行不带参数的 `flutter build` 仍会生成仅本地版。
+
+不同应用标识对应不同的本机数据目录。登录测试专用的 `app.subtrack.loginpreview` 使用独立空库，不能用来判断原应用的订阅是否存在。排查时保留两份数据，勿卸载应用或互相覆盖数据库。
+
+### 云同步离线回归
+
+以下测试使用内存数据库、模拟远端和无效测试域名。最后一条只测试客户端初始化、服务选择和登录界面，不发送邮件或访问真实云项目。
+
+```sh
+python3 -B -m unittest discover -s scripts -p 'test_build_local.py'
+flutter test --no-pub test/data/sync test/features/settings/sync_startup_test.dart
+flutter test --no-pub --dart-define=SYNC_TEST_FIXTURE=true \
+  --dart-define=SUPABASE_URL=https://sync.invalid \
+  --dart-define=SUPABASE_PUBLISHABLE_KEY=offline-fixture \
+  test/features/settings/sync_startup_test.dart
+```
+
+终端若跑在 Rosetta（x86_64）下导致 Xcode 架构错误，可在 `arch -arm64 /bin/zsh -l` 中重新构建。
 
 ## 假数据模式
 
@@ -123,7 +138,7 @@ flutter run -d macos --dart-define=SUBTRACK_FAKE_DATA=true
 Supabase URL 和 Publishable key 不进仓库（架构 §16.3，详见 [docs/supabase-setup.md](docs/supabase-setup.md)）：
 
 ```sh
-cp config/supabase.example.json config/supabase.local.json   # 填入真实值；该文件已在 .gitignore
+cp -n config/supabase.example.json config/supabase.local.json   # 仅首次创建，保留已有文件
 flutter run --dart-define-from-file=config/supabase.local.json
 ```
 
@@ -138,7 +153,7 @@ flutter run --dart-define-from-file=config/supabase.local.json
 | `lib/app/` | 入口组装：`app.dart`、`router.dart`（go_router）、`di.dart`（Riverpod Provider；默认接 drift/本地通知，`SUBTRACK_FAKE_DATA=true` 时接假实现）、`env.dart`、`theme/`（AppTokens ThemeExtension，浅/深色） |
 | `lib/domain/` | 纯 Dart：`entities/`（freezed 实体，§3.1）、`value_objects/`（LocalDate、BillingCycle、Money、AlertLevel…）、`services/`（Clock；到期日、预警、月费汇总的签名，实现见任务 A1） |
 | `lib/data/repositories/` | §13 前后端接口 + `in_memory/` 假实现（示例数据：ChatGPT 两个账号、Claude、RunningHub） |
-| `lib/data/local/` `remote/` `sync/` | drift、Supabase、SyncEngine 占位（B1、B3） |
+| `lib/data/local/` `remote/` `sync/` | Drift 数据库、Supabase 网关、双向同步引擎 |
 | `lib/reminders/` | ReminderPlanner（纯函数）/ Scheduler 占位（B4，§8） |
 | `lib/reader/` | ReaderAdapter 接口、规则引擎/下载/验签占位（B6，§3.3、§6） |
 | `lib/features/` | 页面：home、accounts、subscriptions、settings、reader |

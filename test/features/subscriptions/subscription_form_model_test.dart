@@ -55,10 +55,8 @@ void main() {
 
   test('validation', () {
     final m = SubscriptionFormModel(today: today)..newAccount = true;
-    expect(
-      m.validate().keys,
-      containsAll([FormFieldId.accountLabel, FormFieldId.price]),
-    );
+    // The note is optional; a blank one is filled in on save.
+    expect(m.validate().keys, [FormFieldId.price]);
     m
       ..newAccountLabel = '工作号'
       ..priceText = '12.345';

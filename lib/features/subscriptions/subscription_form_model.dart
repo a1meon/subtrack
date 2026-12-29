@@ -87,7 +87,7 @@ class SubscriptionFormModel {
 
   String? accountId;
 
-  /// Creating a new account; [newAccountLabel] is then required.
+  /// Creating a new account; a blank [newAccountLabel] is filled in on save.
   bool newAccount = false;
   String newAccountLabel = '';
 
@@ -210,8 +210,7 @@ class SubscriptionFormModel {
   /// Required fields filled in: enables「保存」.
   bool get canSave =>
       (priceText.trim().isNotEmpty || isBundled || noExpiry) &&
-      (accountId != null || newAccount) &&
-      (!newAccount || newAccountLabel.trim().isNotEmpty);
+      (accountId != null || newAccount);
 
   /// Anchor for due-date stepping: the start date, or the due date itself
   /// (keeping the original anchor while the due date is unchanged, so
@@ -265,9 +264,7 @@ class SubscriptionFormModel {
     final errors = <FormFieldId, String>{};
     if (newAccount) {
       final label = newAccountLabel.trim();
-      if (label.isEmpty) {
-        errors[FormFieldId.accountLabel] = '请填写账号备注';
-      } else if (label.runes.length > 60) {
+      if (label.runes.length > 60) {
         errors[FormFieldId.accountLabel] = '账号备注最多 60 个字';
       } else if (siblingLabels.contains(label)) {
         errors[FormFieldId.accountLabel] = '这个平台已有同名账号，请换一个备注';

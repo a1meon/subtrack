@@ -112,7 +112,13 @@ class ReminderScheduler implements ReminderService {
   void _scheduleSoon() {
     if (_disposed) return;
     _debounceTimer?.cancel();
-    _debounceTimer = Timer(_debounce, () => unawaited(rescheduleAll()));
+    _debounceTimer = Timer(_debounce, () async {
+      try {
+        await rescheduleAll();
+      } on Object catch (e) {
+        appLogger.w('Reminder reschedule failed: ${e.runtimeType}');
+      }
+    });
   }
 
   @override

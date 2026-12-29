@@ -6,6 +6,7 @@ import '../../data/repositories/account_repository.dart';
 import '../../data/repositories/reader_service.dart';
 import '../../data/repositories/subscription_repository.dart';
 import '../../domain/entities/account.dart';
+import '../../domain/entities/account_label.dart';
 import '../../domain/entities/field_conflict.dart';
 import '../../domain/entities/login_spec.dart';
 import '../../domain/entities/platform.dart';
@@ -61,6 +62,21 @@ final class FailedStep extends ReadFlowStep {
   final ReadFailure failure;
 }
 
+/// Progress of the automatic read behind the visible login page.
+enum AutoRead {
+  idle,
+  running,
+
+  /// The reader found no valid session yet; the user keeps signing in.
+  notLoggedIn,
+
+  /// A session answered, but without a paid subscription.
+  noSubscription,
+
+  /// The read failed for another reason (rule, network).
+  failed,
+}
+
 /// State machine behind `ReadFlowPage`. Talks only to the §13 interfaces.
 class ReadFlowController extends ChangeNotifier {
   ReadFlowController({
@@ -69,6 +85,7 @@ class ReadFlowController extends ChangeNotifier {
     required this._subscriptions,
     required this.platform,
     this._account,
+    this.unfinished = const [],
     required this._showIntro,
     this.readTimeout = const Duration(seconds: 30),
   }) : _step = _showIntro ? const IntroStep() : const PreparingStep();
@@ -78,6 +95,10 @@ class ReadFlowController extends ChangeNotifier {
   final SubscriptionRepository _subscriptions;
   final Platform platform;
   final bool _showIntro;
+
+  /// Accounts of an interrupted login, picked up again by label instead of
+  /// creating a second one. Never deleted on cancel.
+  final List<Account> unfinished;
 
   /// Reads slower than this fail with [ReadFailure.timeout] (design: 30 s).
   final Duration readTimeout;
@@ -89,6 +110,8 @@ class ReadFlowController extends ChangeNotifier {
   bool _createdHere = false;
   int _run = 0;
   Timer? _timeoutTimer;
+  AutoRead _autoRead = AutoRead.idle;
+  Future<ReadResult>? _inFlight;
 
   /// Whether this flow started with an intro step (determines whether
   /// cancelling from [LoginStep] steps back to [IntroStep]).
@@ -101,6 +124,9 @@ class ReadFlowController extends ChangeNotifier {
   bool get createdAccount => _createdHere;
 
   ReadFlowStep get step => _step;
+
+  /// See [tryAutoRead].
+  AutoRead get autoRead => _autoRead;
 
   set _set(ReadFlowStep s) {
     if (_disposed || _cancelled) return;
@@ -122,13 +148,31 @@ class ReadFlowController extends ChangeNotifier {
   }
 
   /// 「继续登录」 on the intro. Creates the account first when the flow
-  /// was opened for a new one ([label] required then).
+  /// was opened for a new one (a blank [label] gets an automatic one).
   Future<void> continueFromIntro({String? label}) async {
     if (_disposed || _cancelled) return;
+    final named = label?.trim() ?? '';
+    List<Account> live = const [];
+    if (_account == null) {
+      live = await _accounts.watchByPlatform(platform.id).first;
+      if (_disposed || _cancelled) return;
+      _account = live
+          .where(
+            (a) =>
+                (named.isEmpty
+                    ? AccountLabel.isAutomatic(a.label)
+                    : a.label == named) &&
+                unfinished.any((u) => u.id == a.id) &&
+                !isDiscarding(a.id),
+          )
+          .firstOrNull;
+    }
     if (_account == null) {
       final created = await _accounts.create(
         platformId: platform.id,
-        label: label!.trim(),
+        label: named.isEmpty
+            ? AccountLabel.next(live.map((a) => a.label))
+            : named,
       );
       _account = created;
       _createdHere = true;
@@ -147,6 +191,7 @@ class ReadFlowController extends ChangeNotifier {
     try {
       final spec = await _reader.prepareLogin(_account!.id);
       if (_disposed || _cancelled || run != _run) return;
+      _autoRead = AutoRead.idle;
       _set = LoginStep(spec);
     } on Object catch (_) {
       if (_disposed || _cancelled || run != _run) return;
@@ -159,6 +204,8 @@ class ReadFlowController extends ChangeNotifier {
     if (_disposed || _cancelled) return;
     final s = _step;
     if (s is LoginStep) {
+      _run++;
+      _autoRead = AutoRead.idle;
       _set = LoginStep(s.spec, attempt: s.attempt + 1);
     } else {
       await _prepare();
@@ -174,18 +221,54 @@ class ReadFlowController extends ChangeNotifier {
     return true;
   }
 
-  /// Only an explicit request starts a read.
+  /// Reads in the background while the login page stays on screen. A URL
+  /// is only the trigger: the page moves on solely when the reader returned
+  /// real subscription data; every other result leaves the user in place.
+  Future<void> tryAutoRead() async {
+    if (_disposed || _cancelled || _step is! LoginStep) return;
+    if (_autoRead == AutoRead.running) return;
+    final run = _run;
+    bool stale() =>
+        _disposed || _cancelled || run != _run || _step is! LoginStep;
+    _autoRead = AutoRead.running;
+    notifyListeners();
+    try {
+      final result = await _refresh(_account!.id);
+      if (stale()) return;
+      if (result case ReadOk(:final snapshot)) {
+        final previous = await _previous();
+        if (stale()) return;
+        _autoRead = AutoRead.idle;
+        _set = ConfirmStep(snapshot, previous: previous);
+        return;
+      }
+      _autoRead = switch (result) {
+        ReadNeedsLogin() => AutoRead.notLoggedIn,
+        ReadNoSubscription() => AutoRead.noSubscription,
+        _ => AutoRead.failed,
+      };
+    } on Object catch (_) {
+      if (stale()) return;
+      _autoRead = AutoRead.failed;
+    }
+    notifyListeners();
+  }
+
+  /// Reads on request and shows the outcome, whatever it is.
   Future<void> read() async {
     if (_disposed || _cancelled || _step is ReadingStep) return;
     final run = ++_run;
-    _timeoutTimer?.cancel();
+    _autoRead = AutoRead.idle;
     _set = const ReadingStep();
     ReadFlowStep next;
     try {
-      final result = await _refreshWithCancellableTimeout(_account!.id);
-      if (_disposed || _cancelled || run != _run) {
-        _timeoutTimer?.cancel();
-        return;
+      final joined = _inFlight != null;
+      var result = await _refresh(_account!.id);
+      if (_disposed || _cancelled || run != _run) return;
+      // An automatic read may have started before the login finished.
+      if (joined && result is ReadNeedsLogin) {
+        result = await _refresh(_account!.id);
+        if (_disposed || _cancelled || run != _run) return;
       }
       next = switch (result) {
         ReadOk(:final snapshot) => ConfirmStep(
@@ -200,12 +283,23 @@ class ReadFlowController extends ChangeNotifier {
     } on Object catch (_) {
       next = const FailedStep(ReadFailure.timeout);
     }
-    _timeoutTimer?.cancel();
     if (!_disposed && !_cancelled && run == _run) _set = next;
+  }
+
+  /// Joins a running read: one web session is never read twice at once.
+  Future<ReadResult> _refresh(String accountId) {
+    final running = _inFlight;
+    if (running != null) return running;
+    late final Future<ReadResult> started;
+    started = _refreshWithCancellableTimeout(accountId).whenComplete(() {
+      if (identical(_inFlight, started)) _inFlight = null;
+    });
+    return _inFlight = started;
   }
 
   Future<ReadResult> _refreshWithCancellableTimeout(String accountId) {
     final completer = Completer<ReadResult>();
+    _timeoutTimer?.cancel();
     _timeoutTimer = Timer(readTimeout, () {
       if (!completer.isCompleted) {
         completer.completeError(TimeoutException('read timeout', readTimeout));
@@ -245,6 +339,10 @@ class ReadFlowController extends ChangeNotifier {
   Future<String?> savedSubscriptionId() async =>
       (await _previous())?.subscription.id;
 
+  /// Accounts whose deletion by a closed flow has not finished yet.
+  static final _discarding = <String>{};
+  static bool isDiscarding(String accountId) => _discarding.contains(accountId);
+
   /// Keeps the account although nothing was read (「仍保存账号」).
   void keepAccount() => _createdHere = false;
 
@@ -256,7 +354,12 @@ class ReadFlowController extends ChangeNotifier {
     _createdHere = false;
     final id = _account?.id;
     if (id == null) return;
-    await _accounts.delete(id);
+    _discarding.add(id);
+    try {
+      await _accounts.delete(id);
+    } finally {
+      _discarding.remove(id);
+    }
   }
 
   @override

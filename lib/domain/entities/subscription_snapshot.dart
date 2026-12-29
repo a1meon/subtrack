@@ -1,5 +1,6 @@
 import 'package:freezed_annotation/freezed_annotation.dart';
 
+import '../value_objects/billing_cycle.dart';
 import '../value_objects/local_date.dart';
 import 'data_source.dart';
 import 'quota_unit.dart';
@@ -13,10 +14,17 @@ part 'subscription_snapshot.freezed.dart';
 abstract class SubscriptionSnapshot with _$SubscriptionSnapshot {
   const factory SubscriptionSnapshot({
     String? planName,
+
+    /// Email or user name of the signed-in account, for its label.
+    String? accountName,
     LocalDate? nextDueDate,
     bool? autoRenew,
     int? priceMinor,
     String? currency,
+
+    /// Billing period for a new subscription. Readers do not report it; the
+    /// confirm page fills it in. Ignored when a subscription exists already.
+    BillingCycle? cycle,
 
     /// Optional originating [DataSource] (`webReader`, `subUrl`, `apiKey`).
     /// Defaults to [DataSource.webReader] when applied if null.

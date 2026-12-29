@@ -1,3 +1,4 @@
+import '../app/env.dart';
 import '../domain/entities/platform.dart';
 import '../domain/entities/quota_unit.dart';
 import '../domain/entities/read_channel.dart';
@@ -91,6 +92,7 @@ bool supportsDirectSecret(Platform platform) =>
 /// Returns the [DirectSecretVault] channel for [platform], or `null` if it
 /// does not use L1 direct secret reads.
 ReadChannel? directSecretChannelFor(Platform platform) {
+  if (AppEnv.manualEntryOnly) return null;
   final channel = platform.readChannel;
   if (channel == ReadChannel.subUrl || channel == ReadChannel.apiKey) {
     return channel;

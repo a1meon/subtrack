@@ -58,7 +58,10 @@ class RuleBasedReaderAdapter implements ReaderAdapter {
     // Empty HTML selectors and missing JSON fields can also match legacy
     // "no subscription" predicates. Require at least one populated field.
     if (!stepResults.values
-        .expand((step) => step.values)
+        .expand((step) => step.entries)
+        // Who is signed in says nothing about a subscription.
+        .where((field) => field.key != 'accountName')
+        .map((field) => field.value)
         .any(
           (value) =>
               value is num ||
@@ -124,6 +127,7 @@ class RuleBasedReaderAdapter implements ReaderAdapter {
     return ReadResult.ok(
       SubscriptionSnapshot(
         planName: planName,
+        accountName: rule.output.accountName?.evalString(stepResults),
         nextDueDate: nextDueDate,
         autoRenew: autoRenew,
         priceMinor: priceMinor,
@@ -178,6 +182,17 @@ class RuleBasedReaderAdapter implements ReaderAdapter {
     return value;
   }
 
+  /// Some sites answer signed-out visitors with 200 and an empty session
+  /// (ChatGPT: `{}`), so the next step finds no token to send. That is a
+  /// missing login, not a broken rule.
+  bool _missesSessionToken(PlatformException e) {
+    if (e.code != 'templateError') return false;
+    final match = RegExp(r'missing[^{]*\{\{([\w-]+)\.([\w-]+)\}\}')
+        .firstMatch(e.message ?? '');
+    return match != null &&
+        (rule.sensitiveFieldsByStep[match[1]]?.contains(match[2]) ?? false);
+  }
+
   ReadResult _mapPlatformException(PlatformException e) {
     var stepId = '';
     int? status;
@@ -189,7 +204,7 @@ class RuleBasedReaderAdapter implements ReaderAdapter {
       if (rawStatus is int) status = rawStatus;
     }
 
-    if (e.code == 'needsLogin') {
+    if (e.code == 'needsLogin' || _missesSessionToken(e)) {
       appLogger.i(
         'Reader [${rule.platformId}] requires login at step "$stepId"',
       );

@@ -336,8 +336,8 @@ class _SubscriptionEditorState extends ConsumerState<SubscriptionEditor> {
       if (!_accountDefaulted) {
         _accountDefaulted = true;
         // Default to the first existing account unless "添加账号" asked
-        // for a new one. When there are no accounts yet, prefill「默认账号」
-        // so the minimalist 3-row form saves in one tap.
+        // for a new one. A blank new-account note
+        // is filled in on save.
         if (!model.isEdit &&
             !_forceNew &&
             model.accountId == null &&
@@ -345,11 +345,6 @@ class _SubscriptionEditorState extends ConsumerState<SubscriptionEditor> {
           model
             ..accountId = accounts.first.id
             ..newAccount = false;
-        } else if (!model.isEdit &&
-            model.newAccount &&
-            model.newAccountLabel.trim().isEmpty &&
-            accounts.isEmpty) {
-          model.newAccountLabel = '默认账号';
         }
       } else if (!model.isEdit &&
           !model.newAccount &&
@@ -363,9 +358,6 @@ class _SubscriptionEditorState extends ConsumerState<SubscriptionEditor> {
           model
             ..accountId = null
             ..newAccount = true;
-          if (model.newAccountLabel.trim().isEmpty && accounts.isEmpty) {
-            model.newAccountLabel = '默认账号';
-          }
         }
       }
       body = Column(

@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../../app/theme/app_text_styles.dart';
 import '../../../app/theme/app_tokens.dart';
 import '../../../domain/entities/subscription_view.dart';
+import '../../../domain/services/cost_summary.dart';
 import '../../../shared/format.dart';
 import '../../../shared/widgets/app_button.dart';
 import '../../../shared/widgets/empty_state.dart';
@@ -322,13 +323,8 @@ class _Footer extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final t = context.tokens;
-    final yearly = sumMonthlyByCurrency(views)
-        .map(
-          (m) => formatMoney(
-            m.copyWith(priceMinor: m.priceMinor * 12),
-            wholeUnits: true,
-          ),
-        )
+    final yearly = summarizeYearly(views.map((v) => v.subscription))
+        .map((y) => formatMoney(y.total, wholeUnits: true))
         .join(' + ');
     return Text(
       [

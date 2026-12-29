@@ -49,7 +49,7 @@ Future<bool> confirmAndDeleteSubscription(
   final repo = ref.read(subscriptionRepositoryProvider);
   final ok = await showConfirmDialog(
     context,
-    title: '删除 ${view.platformName} · ${view.accountLabel} 的订阅？',
+    title: '删除 ${view.fullName} 的订阅？',
     message: '到期提醒也会取消。',
     confirmLabel: '删除',
     destructive: true,

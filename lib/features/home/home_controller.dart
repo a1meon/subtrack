@@ -1,8 +1,11 @@
+import 'dart:async';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:riverpod_annotation/riverpod_annotation.dart';
 
 import '../../app/di.dart';
 import '../../data/repositories/sync_state.dart';
+import '../../data/sync/sync_engine.dart';
 import '../../domain/entities/read_result.dart';
 import '../../domain/entities/read_status.dart';
 import '../../domain/entities/subscription_view.dart';
@@ -11,6 +14,28 @@ import '../../shared/quota_format.dart';
 import 'home_scope.dart';
 
 part 'home_controller.g.dart';
+
+/// Outcome of [refreshAll]: accounts updated, and accounts whose login has
+/// expired so nothing could be read.
+typedef RefreshResult = ({int updated, int needsLogin});
+
+/// One line for the toast after a refresh.
+String refreshMessage(RefreshResult result, SyncState? sync) {
+  final expired = result.needsLogin > 0
+      ? '${result.needsLogin} 个账号需要重新登录'
+      : null;
+  if (result.updated > 0) {
+    return ['已更新 ${result.updated} 个账号', ?expired].join('，');
+  }
+  return expired ??
+      switch (sync) {
+        SyncIdle() => '已同步',
+        SyncError() => '同步失败，请稍后重试',
+        SyncOffline() => '当前离线，联网后自动同步',
+        SyncCloudUnavailable() => '云端暂时不可用',
+        _ => '已刷新',
+      };
+}
 
 /// Home list, sorted by next due date (§13 `watchHome`).
 @riverpod
@@ -26,6 +51,11 @@ Stream<List<MonthlyTotal>> homeMonthlyTotals(Ref ref) =>
 @riverpod
 Stream<SyncState> syncState(Ref ref) =>
     ref.watch(syncServiceProvider).watchState();
+
+final pendingChangesProvider = StreamProvider.autoDispose<int>((ref) {
+  final sync = ref.watch(syncServiceProvider);
+  return sync is SyncEngine ? sync.watchPendingCount() : Stream.value(0);
+});
 
 /// What the list shows: a filter segment, paused only, or one platform.
 @Riverpod(keepAlive: true)
@@ -43,6 +73,46 @@ class ShowYearly extends _$ShowYearly {
   bool build() => false;
 
   void toggle() => state = !state;
+}
+
+/// Whether the user collapsed the sidebar on a wide window; remembered on
+/// this device.
+final sidebarCollapsedProvider = NotifierProvider<SidebarCollapsed, bool>(
+  SidebarCollapsed.new,
+);
+
+class SidebarCollapsed extends Notifier<bool> {
+  static const _key = 'sidebarCollapsed';
+  bool _touched = false;
+
+  @override
+  bool build() {
+    unawaited(_load());
+    return false;
+  }
+
+  Future<void> _load() async {
+    try {
+      final json = await ref
+          .read(deviceSettingsStoreProvider)
+          .watchJson(_key)
+          .first;
+      if (ref.mounted && !_touched) state = json?['value'] == true;
+    } on Object {
+      // Unreadable setting: keep the sidebar open.
+    }
+  }
+
+  void toggle() {
+    _touched = true;
+    state = !state;
+    unawaited(
+      ref
+          .read(deviceSettingsStoreProvider)
+          .putJson(_key, {'value': state})
+          .catchError((Object _) {}),
+    );
+  }
 }
 
 /// Search text (Mac sidebar, ⌘F).
@@ -76,8 +146,8 @@ class SelectedSubscription extends _$SelectedSubscription {
 /// every connected account, at most 3 at a time, saving what was read.
 /// Accounts on a subscription link or API key are also retried after a failed
 /// read. Fields the user edited keep their value (§6); the account card asks
-/// about those. Returns the number of accounts updated.
-Future<int> refreshAll(WidgetRef ref) async {
+/// about those.
+Future<RefreshResult> refreshAll(WidgetRef ref) async {
   final sync = ref.read(syncServiceProvider);
   final reader = ref.read(readerServiceProvider);
   final views = ref.read(homeSubscriptionsProvider).value ?? const [];
@@ -88,9 +158,14 @@ Future<int> refreshAll(WidgetRef ref) async {
               supportsDirectSecret(v.platform)))
         v.account.id,
   }.toList();
+  final expired = {
+    for (final v in views)
+      if (v.account.readStatus == ReadStatus.needsLogin) v.account.id,
+  };
   Future<bool> update(String accountId) async {
     try {
       final result = await reader.refresh(accountId);
+      if (result is ReadNeedsLogin) expired.add(accountId);
       if (result is! ReadOk) return false;
       await reader.applySnapshot(accountId, result.snapshot);
       return true;
@@ -107,5 +182,5 @@ Future<int> refreshAll(WidgetRef ref) async {
     ok += results.where((updated) => updated).length;
   }
   await syncing;
-  return ok;
+  return (updated: ok, needsLogin: expired.length);
 }

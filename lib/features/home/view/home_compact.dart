@@ -2,16 +2,20 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../../app/env.dart';
 import '../../../app/routes.dart';
+import '../../../app/theme/app_motion.dart';
 import '../../../app/theme/app_tokens.dart';
 import '../../../data/repositories/sync_state.dart';
 import '../../../shared/widgets/tactile_scale.dart';
 import '../../../shared/widgets/toast.dart';
+import '../../../standalone/mac_email_auth.dart';
 import '../../settings/view/settings_page.dart';
 import '../../subscriptions/view/open_subscription_editor.dart';
 import '../home_category_filter.dart';
 import '../home_controller.dart';
 import 'home_list_sliver.dart';
+import 'home_search_field.dart';
 
 /// Phone shell (`< 600px`):
 /// - Clean top header with aligned `订阅` title + clickable `登录同步` pill.
@@ -26,6 +30,7 @@ class HomeCompact extends ConsumerStatefulWidget {
 class _HomeCompactState extends ConsumerState<HomeCompact> {
   final _scroll = ScrollController();
   int _tabIndex = 0;
+  bool _searchOpen = false;
 
   @override
   void dispose() {
@@ -34,19 +39,12 @@ class _HomeCompactState extends ConsumerState<HomeCompact> {
   }
 
   Future<void> _refresh() async {
-    final read = await refreshAll(ref);
+    final result = await refreshAll(ref);
     if (!mounted) return;
-    final sync = ref.read(syncStateProvider).value;
-    final message = read > 0
-        ? '已更新 $read 个账号'
-        : switch (sync) {
-            SyncIdle() => '已同步',
-            SyncError() => '同步失败，请稍后重试',
-            SyncOffline() => '当前离线，联网后自动同步',
-            SyncCloudUnavailable() => '云端暂时不可用',
-            _ => '已刷新',
-          };
-    showToast(context, message);
+    showToast(
+      context,
+      refreshMessage(result, ref.read(syncStateProvider).value),
+    );
   }
 
   @override
@@ -63,6 +61,11 @@ class _HomeCompactState extends ConsumerState<HomeCompact> {
       openPlatform: (id) => context.push(Routes.platform(id)),
       addSubscription: () => openSubscriptionEditor(context),
     );
+
+    final hasItems =
+        ref.watch(homeSubscriptionsProvider).value?.isNotEmpty ?? false;
+    final searching =
+        hasItems && (_searchOpen || ref.watch(homeSearchProvider).isNotEmpty);
 
     final subscriptionsTab = SafeArea(
       bottom: false,
@@ -89,13 +92,54 @@ class _HomeCompactState extends ConsumerState<HomeCompact> {
                       child: Text('订阅', style: t.text.largeTitle),
                     ),
                     SizedBox(width: t.space.s3),
-                    Flexible(
-                      child: _HomeSyncCapsule(
-                        onTap: () => context.push(Routes.syncSettings),
+                    Expanded(
+                      child: Row(
+                        mainAxisAlignment: MainAxisAlignment.end,
+                        children: [
+                          if (hasItems)
+                            IconButton(
+                              key: const ValueKey('home_search_button'),
+                              tooltip: '搜索',
+                              onPressed: () =>
+                                  setState(() => _searchOpen = true),
+                              icon: const Icon(Icons.search_rounded, size: 21),
+                            ),
+                          Flexible(
+                            child: _HomeSyncCapsule(
+                              onTap: () => context.push(
+                                macLoginEnabled
+                                    ? Routes.macAccount
+                                    : Routes.syncSettings,
+                              ),
+                            ),
+                          ),
+                        ],
                       ),
                     ),
                   ],
                 ),
+              ),
+            ),
+            SliverToBoxAdapter(
+              child: AnimatedSize(
+                duration: AppMotionV2.durationOf(context, AppMotionV2.step),
+                curve: AppMotionV2.decel,
+                alignment: Alignment.topCenter,
+                child: !searching
+                    ? const SizedBox(width: double.infinity)
+                    : Padding(
+                        padding: EdgeInsets.fromLTRB(
+                          t.space.s5,
+                          0,
+                          t.space.s5,
+                          t.space.s3,
+                        ),
+                        child: HomeSearchField(
+                          hintText: '搜索平台、账号或套餐',
+                          autofocus: _searchOpen,
+                          onClose: () => setState(() => _searchOpen = false),
+                        ),
+                      ),
               ),
             ),
             SliverPadding(
@@ -132,44 +176,31 @@ class _HomeSyncCapsule extends ConsumerWidget {
     final t = context.tokens;
     final c = t.colors;
     final state = ref.watch(syncStateProvider).value;
+    final pending = ref.watch(pendingChangesProvider).value ?? 0;
 
-    final bool signedIn = switch (state) {
-      SyncIdle() ||
-      SyncSyncing() ||
-      SyncOffline() ||
-      SyncError() ||
-      SyncCloudUnavailable() => true,
-      _ => false,
-    };
-
-    final String label;
-    final Color? dotColor;
-    if (!signedIn) {
-      label = '登录同步';
-      dotColor = null;
-    } else {
-      final emailPrefix = _emailPrefix(state?.email);
-      switch (state!) {
-        case SyncIdle():
-          label = emailPrefix ?? '已同步';
-          dotColor = c.okFg;
-        case SyncSyncing():
-          label = '同步中…';
-          dotColor = c.accent;
-        case SyncOffline():
-          label = '离线';
-          dotColor = c.textTertiary;
-        case SyncError():
-          label = '同步失败';
-          dotColor = c.dangerFg;
-        case SyncCloudUnavailable():
-          label = '云端不可用';
-          dotColor = c.warningFg;
-        default:
-          label = '登录同步';
-          dotColor = null;
-      }
-    }
+    final (label, dotColor) = macLoginEnabled
+        ? (
+            ref.watch(macAccountProvider) == null
+                ? '登录 SubTrack'
+                : 'SubTrack 账号',
+            null,
+          )
+        : switch (state) {
+            null => ('云同步', null),
+            SyncNotConfigured() when AppEnv.hasSupabase => (
+              '云同步 · 未连接',
+              c.warningFg,
+            ),
+            SyncNotConfigured() => ('云同步 · 仅本地', null),
+            SyncSignedOut() => (AppEnv.localTrial ? '模拟同步' : '登录同步', null),
+            SyncIdle() when pending > 0 => ('待同步 $pending', c.warningFg),
+            SyncIdle() when AppEnv.localTrial => ('模拟已同步', c.okFg),
+            SyncIdle() => (_emailPrefix(state.email) ?? '已同步', c.okFg),
+            SyncSyncing() => ('同步中…', c.accent),
+            SyncOffline() => ('离线', c.textTertiary),
+            SyncError() => ('同步失败', c.dangerFg),
+            SyncCloudUnavailable() => ('云端不可用', c.warningFg),
+          };
 
     return Semantics(
       button: true,
@@ -199,7 +230,15 @@ class _HomeSyncCapsule extends ConsumerWidget {
                       ),
                     )
                   else
-                    Icon(Icons.cloud_outlined, size: 13, color: c.textPrimary),
+                    Icon(
+                      macLoginEnabled
+                          ? Icons.person_outline_rounded
+                          : state is SyncNotConfigured
+                          ? Icons.cloud_off_outlined
+                          : Icons.cloud_outlined,
+                      size: 13,
+                      color: c.textPrimary,
+                    ),
                   const SizedBox(width: 5),
                   Flexible(
                     child: Text(
@@ -209,7 +248,9 @@ class _HomeSyncCapsule extends ConsumerWidget {
                       style: t.text.footnote.copyWith(
                         fontSize: 12.5,
                         fontWeight: FontWeight.w500,
-                        color: signedIn ? c.textSecondary : c.textPrimary,
+                        color: state is SyncSignedOut
+                            ? c.textPrimary
+                            : c.textSecondary,
                       ),
                     ),
                   ),
@@ -280,13 +321,13 @@ class _CompactBottomBar extends StatelessWidget {
                     child: Material(
                       key: const ValueKey('bottom_nav_add_button'),
                       color: c.accent,
-                      borderRadius: BorderRadius.circular(12),
+                      borderRadius: BorderRadius.circular(24),
                       clipBehavior: Clip.antiAlias,
                       child: InkWell(
                         onTap: onAddTap,
                         child: SizedBox(
-                          width: 48,
-                          height: 38,
+                          width: 44,
+                          height: 44,
                           child: Icon(
                             Icons.add_rounded,
                             size: 22,

@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../app/di.dart';
+import '../../../app/env.dart';
 import '../../../app/theme/app_motion.dart';
 import '../../../app/theme/app_tokens.dart';
 import '../../../data/repositories/credential_vault.dart';
@@ -13,6 +14,7 @@ import '../../../reader/login_autofill_bridge.dart';
 import '../../../shared/widgets/tactile_scale.dart';
 import '../../../shared/widgets/toast.dart';
 import '../login_web_view.dart';
+import '../read_flow_controller.dart';
 import 'browser_login_actions.dart';
 
 /// Sign-in hosts of third-party providers; inside an embedded web view
@@ -37,6 +39,8 @@ class LoginView extends ConsumerStatefulWidget {
     required this.onManual,
     this.accountId,
     this.autofillBridge,
+    this.autoRead = AutoRead.idle,
+    this.onAutoRead,
   });
 
   final Platform platform;
@@ -45,6 +49,11 @@ class LoginView extends ConsumerStatefulWidget {
 
   /// Explicit request to try reading, never evidence of authentication.
   final VoidCallback onTryRead;
+
+  /// Called once the page looks signed in. The reader decides whether it
+  /// really is; this view stays up until then.
+  final VoidCallback? onAutoRead;
+  final AutoRead autoRead;
   final VoidCallback onRelogin;
   final VoidCallback onManual;
 
@@ -65,6 +74,13 @@ class _LoginViewState extends ConsumerState<LoginView>
   bool _cancelled = false;
   Timer? _startDeadline;
   Timer? _saveFadeTimer;
+  Timer? _autoReadTimer;
+  Timer? _openingTimer;
+
+  /// The document may be loaded long before the page has drawn its form.
+  bool _opening = true;
+  int _autoReadRetries = 0;
+  bool _leftLoginUrl = false;
 
   late final AnimationController _progressCtrl;
   bool _showProgress = true;
@@ -96,6 +112,7 @@ class _LoginViewState extends ConsumerState<LoginView>
       const Duration(seconds: 30),
       () => _onStatus('timeout'),
     );
+    _openingTimer = Timer(const Duration(seconds: 25), _pageReady);
     final provided = widget.autofillBridge;
     if (provided != null) {
       _bridge = provided;
@@ -109,6 +126,50 @@ class _LoginViewState extends ConsumerState<LoginView>
       _ownsBridge = true;
     }
     _eventSub = _bridge.events.listen(_onAutofillEvent);
+  }
+
+  void _pageReady() {
+    _openingTimer?.cancel();
+    if (_cancelled || !mounted || !_opening) return;
+    setState(() => _opening = false);
+  }
+
+  @override
+  void didUpdateWidget(LoginView old) {
+    super.didUpdateWidget(old);
+    // Cookies can land a moment after the redirect: look again, twice.
+    if (old.autoRead == AutoRead.running &&
+        widget.autoRead == AutoRead.notLoggedIn &&
+        _autoReadRetries < 2) {
+      _autoReadRetries++;
+      _scheduleAutoRead(const Duration(seconds: 3));
+    }
+  }
+
+  static final _signInUrl = RegExp(
+    r'(^|[./_-])(log-?in|sign-?in|sign-?up|register|auth\w*|oauth\d?|sso|'
+    r'passport|accounts?\.google|verify|challenge|callback)([./_?-]|$)',
+    caseSensitive: false,
+  );
+
+  /// Left the sign-in pages, so a read is worth a try. Deliberately broad:
+  /// sites often land on their home page, which rules do not count as signed
+  /// in, and the reader checks the session anyway.
+  bool get _mayBeLoggedIn {
+    if (widget.spec.isLoggedIn(_url)) return true;
+    if (_signInUrl.hasMatch('${_url.host}${_url.path}')) return false;
+    return _leftLoginUrl;
+  }
+
+  /// Waits for redirects to settle and for the save-password choice.
+  void _scheduleAutoRead([Duration delay = const Duration(milliseconds: 900)]) {
+    _autoReadTimer?.cancel();
+    if (_cancelled || widget.onAutoRead == null) return;
+    if (!_mayBeLoggedIn) return;
+    _autoReadTimer = Timer(delay, () {
+      if (_cancelled || !mounted || _awaitingDraftDecision) return;
+      widget.onAutoRead?.call();
+    });
   }
 
   void _finishProgress() {
@@ -132,6 +193,8 @@ class _LoginViewState extends ConsumerState<LoginView>
     _cancelled = true;
     _startDeadline?.cancel();
     _saveFadeTimer?.cancel();
+    _autoReadTimer?.cancel();
+    _openingTimer?.cancel();
     widget.onCancel();
     if (_ownsBridge) {
       unawaited(_bridge.dispose().catchError((Object _) {}));
@@ -143,6 +206,8 @@ class _LoginViewState extends ConsumerState<LoginView>
     _cancelled = true;
     _startDeadline?.cancel();
     _saveFadeTimer?.cancel();
+    _autoReadTimer?.cancel();
+    _openingTimer?.cancel();
     _progressCtrl.dispose();
     unawaited(_eventSub?.cancel().catchError((Object _) {}));
     if (_ownsBridge) {
@@ -179,6 +244,7 @@ class _LoginViewState extends ConsumerState<LoginView>
         });
 
       case CredentialSavedEvent(:final credential):
+        _scheduleAutoRead();
         setState(() {
           _savingDraft = false;
           _savedConfirmed = true;
@@ -195,17 +261,30 @@ class _LoginViewState extends ConsumerState<LoginView>
     }
   }
 
+  /// The current notice is about a sign-in the bill can replace.
+  bool _viaBill = false;
+
   void _blocked(String host) {
     if (_cancelled || !mounted) return;
     final name = switch (host) {
       'accounts.google.com' => 'Google',
       'appleid.apple.com' || 'account.apple.com' => 'Apple',
       'login.microsoftonline.com' || 'login.live.com' => 'Microsoft',
+      'github.com' => 'GitHub',
       _ => '第三方',
     };
     _startDeadline?.cancel();
     _finishProgress();
-    setState(() => _notice = '内嵌网页无法继续 $name 登录，请在浏览器中打开。');
+    // Claude signs the same address in by email; ChatGPT accounts must keep
+    // using the method they were created with.
+    final advice = widget.platform.id == 'claude'
+        ? '可在下方页面输入同一个邮箱，用邮件登录'
+        : widget.platform.id == 'chatgpt'
+        ? '用邮箱注册的账号可在下方登录'
+        : '请用邮箱登录原账号';
+    _viaBill = BrowserLoginActions.canPasteBill(widget.platform);
+    final other = _viaBill ? '或从浏览器粘贴账单' : '或手动填写';
+    setState(() => _notice = '$name 不能在应用内登录。$advice，$other。');
   }
 
   void _onStatus(String status) {
@@ -223,7 +302,12 @@ class _LoginViewState extends ConsumerState<LoginView>
       'blank' => '新窗口未加载内容，请重试。',
       _ => null,
     };
-    if (notice != null) setState(() => _notice = notice);
+    if (notice != null) {
+      setState(() {
+        _notice = notice;
+        _viaBill = false;
+      });
+    }
   }
 
   void _onUrl(Uri url) {
@@ -233,7 +317,13 @@ class _LoginViewState extends ConsumerState<LoginView>
       return _onStatus('blocked');
     }
     _bridge.handleUrlChanged(url);
+    if (url.host != widget.spec.loginUrl.host ||
+        url.path != widget.spec.loginUrl.path) {
+      _leftLoginUrl = true;
+    }
     setState(() => _url = url);
+    _autoReadRetries = 0;
+    _scheduleAutoRead();
   }
 
   /// Stages a submitted login for the save bar, unless it is exactly the
@@ -243,7 +333,7 @@ class _LoginViewState extends ConsumerState<LoginView>
     String username,
     String password,
   ) async {
-    if (_cancelled) return;
+    if (_cancelled || !AppEnv.savesPlatformLogins) return;
     final filled = _autoFilled;
     final canonical = normalizeCanonicalOrigin(origin);
     if (filled != null &&
@@ -274,6 +364,7 @@ class _LoginViewState extends ConsumerState<LoginView>
         _pendingDraft = null;
       });
       showToast(context, '没有保存：本机钥匙串暂时不可用');
+      _scheduleAutoRead();
     }
   }
 
@@ -284,6 +375,7 @@ class _LoginViewState extends ConsumerState<LoginView>
       _pendingDraft = null;
       _savedConfirmed = false;
     });
+    _scheduleAutoRead();
   }
 
   Future<void> _fillCredential(SavedCredentialMeta cred) async {
@@ -450,11 +542,19 @@ class _LoginViewState extends ConsumerState<LoginView>
                             ),
                           ],
                         ),
-                      BrowserLoginActions(
-                        platform: widget.platform,
-                        onManual: widget.onManual,
-                        onRetry: _notice == null ? null : widget.onRelogin,
-                      ),
+                      if (_notice != null)
+                        BrowserLoginActions(
+                          platform: widget.platform,
+                          onManual: widget.onManual,
+                          onRetry: widget.onRelogin,
+                          viaBill: _viaBill,
+                        )
+                      else
+                        _AutoReadStatus(
+                          state: widget.autoRead,
+                          opening: _opening,
+                          onManual: widget.onManual,
+                        ),
                     ],
                   ),
                 ),
@@ -502,9 +602,12 @@ class _LoginViewState extends ConsumerState<LoginView>
                     onNavigationStatus: _onStatus,
                     onBlockedThirdPartyAuth:
                         _bridge.handleBlockedThirdPartyAuth,
-                    onLoginFormDetected: (origin, hasPwd) => unawaited(
-                      _bridge.handleLoginFormDetected(origin, hasPwd),
-                    ),
+                    onLoginFormDetected: (origin, hasPwd) {
+                      _pageReady();
+                      unawaited(
+                        _bridge.handleLoginFormDetected(origin, hasPwd),
+                      );
+                    },
                     onCredentialSubmitted: (origin, user, pwd) =>
                         unawaited(_onCredentialSubmitted(origin, user, pwd)),
                   ),
@@ -572,6 +675,67 @@ class _LoginViewState extends ConsumerState<LoginView>
             ),
           ),
         ),
+      ],
+    );
+  }
+}
+
+/// One quiet line under the title: what happens next, and the way out.
+class _AutoReadStatus extends StatelessWidget {
+  const _AutoReadStatus({
+    required this.state,
+    required this.opening,
+    required this.onManual,
+  });
+
+  final AutoRead state;
+  final bool opening;
+  final VoidCallback onManual;
+
+  @override
+  Widget build(BuildContext context) {
+    final t = context.tokens;
+    final c = t.colors;
+    final running = state == AutoRead.running;
+    final text = switch (state) {
+      AutoRead.idle when opening => '正在打开官方登录页，登录后会自动读取',
+      AutoRead.idle || AutoRead.notLoggedIn => '登录后会自动读取套餐和到期日',
+      AutoRead.running => '正在读取订阅…',
+      AutoRead.noSubscription => '没有读到付费订阅，请确认登录的是订阅所在账号',
+      AutoRead.failed => '没能自动读取，可点「尝试读取」或手动填写',
+    };
+    return Row(
+      children: [
+        SizedBox.square(
+          dimension: 14,
+          child: running
+              ? CircularProgressIndicator(
+                  strokeWidth: 1.6,
+                  color: c.textPrimary,
+                )
+              : Icon(Icons.sync_rounded, size: 14, color: c.textTertiary),
+        ),
+        const SizedBox(width: 8),
+        Expanded(
+          child: Semantics(
+            liveRegion: true,
+            child: AnimatedSwitcher(
+              duration: AppMotionV2.isReduced(context)
+                  ? AppMotionV2.reduced
+                  : AppMotionV2.base,
+              layoutBuilder: (current, previous) => Stack(
+                alignment: AlignmentDirectional.centerStart,
+                children: [...previous, ?current],
+              ),
+              child: Text(
+                text,
+                key: ValueKey(text),
+                style: t.text.footnote.copyWith(color: c.textSecondary),
+              ),
+            ),
+          ),
+        ),
+        TextButton(onPressed: onManual, child: const Text('手动填写')),
       ],
     );
   }

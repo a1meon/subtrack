@@ -7,11 +7,14 @@ import '../data/repositories/subscription_repository.dart';
 import '../features/accounts/view/platform_detail_page.dart';
 import '../features/home/view/home_page.dart';
 import '../features/reader/view/read_flow_page.dart';
+import '../features/settings/view/mac_account_page.dart';
 import '../features/settings/view/reminder_settings_page.dart';
 import '../features/settings/view/saved_logins_page.dart';
 import '../features/settings/view/settings_page.dart';
 import '../features/settings/view/sync_account_page.dart';
 import '../features/subscriptions/view/subscription_edit_page.dart';
+import '../standalone/mac_email_auth.dart';
+import 'env.dart';
 import 'routes.dart';
 
 /// App router. Phones push pages; wide windows keep everything on the
@@ -23,6 +26,11 @@ GoRouter createAppRouter({String initialLocation = Routes.home}) => GoRouter(
   initialLocation: initialLocation,
   routes: [
     GoRoute(path: Routes.home, builder: (context, state) => const HomePage()),
+    if (macLoginEnabled)
+      GoRoute(
+        path: Routes.macAccount,
+        builder: (context, state) => const MacAccountPage(),
+      ),
     GoRoute(
       path: Routes.platformDetail,
       builder: (context, state) => PlatformDetailPage(
@@ -49,16 +57,17 @@ GoRouter createAppRouter({String initialLocation = Routes.home}) => GoRouter(
         ),
       ),
     ),
-    GoRoute(
-      path: Routes.readFlow,
-      pageBuilder: (context, state) => MaterialPage(
-        child: ReadFlowPage(
-          platformId: state.uri.queryParameters['platform'] ?? '',
-          accountId: state.uri.queryParameters['account'],
-          relogin: state.uri.queryParameters['relogin'] == '1',
+    if (AppEnv.webReader)
+      GoRoute(
+        path: Routes.readFlow,
+        pageBuilder: (context, state) => MaterialPage(
+          child: ReadFlowPage(
+            platformId: state.uri.queryParameters['platform'] ?? '',
+            accountId: state.uri.queryParameters['account'],
+            relogin: state.uri.queryParameters['relogin'] == '1',
+          ),
         ),
       ),
-    ),
     GoRoute(
       path: Routes.settings,
       builder: (context, state) => const SettingsPage(),
@@ -71,10 +80,11 @@ GoRouter createAppRouter({String initialLocation = Routes.home}) => GoRouter(
       path: Routes.syncSettings,
       builder: (context, state) => const SyncAccountPage(),
     ),
-    GoRoute(
-      path: Routes.savedLogins,
-      builder: (context, state) => const SavedLoginsPage(),
-    ),
+    if (!AppEnv.manualEntryOnly)
+      GoRoute(
+        path: Routes.savedLogins,
+        builder: (context, state) => const SavedLoginsPage(),
+      ),
   ],
 );
 

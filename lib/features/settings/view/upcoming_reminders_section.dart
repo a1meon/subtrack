@@ -50,9 +50,7 @@ class UpcomingRemindersSection extends ConsumerWidget {
     final when =
         '${formatRelativeDay(fire, today)} ${formatTimeOfDay(r.fireAt.hour, r.fireAt.minute)}';
     final subs = [for (final id in r.subscriptionIds) ?byId[id]];
-    final names = subs
-        .map((v) => '${v.platformName} · ${v.accountLabel}')
-        .join('、');
+    final names = subs.map((v) => v.fullName).join('、');
     String? offset;
     if (subs.length == 1) {
       final days = fire.daysUntil(subs.first.subscription.nextDueDate);

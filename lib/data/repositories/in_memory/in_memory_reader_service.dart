@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import '../../../domain/entities/account.dart';
+import '../../../domain/entities/account_label.dart';
 import '../../../domain/entities/data_source.dart';
 import '../../../domain/entities/field_conflict.dart';
 import '../../../domain/entities/login_spec.dart';
@@ -83,6 +84,7 @@ class InMemoryReaderService implements ReaderService {
       FakeReadOutcome.ok => ReadResult.ok(
         SubscriptionSnapshot(
           planName: 'Plus',
+          accountName: 'demo@example.com',
           nextDueDate: today.addDays(17),
           autoRenew: true,
           priceMinor: 2000,
@@ -128,7 +130,17 @@ class InMemoryReaderService implements ReaderService {
     String accountId,
     SubscriptionSnapshot s,
   ) async {
-    _account(accountId);
+    final account = _account(accountId);
+    final label = AccountLabel.fromPlatform(
+      account.label,
+      s.accountName,
+      _store.accounts
+          .where((a) => a.platformId == account.platformId)
+          .map((a) => a.label),
+    );
+    if (label != null) {
+      _updateAccount(accountId, (a) => a.copyWith(label: label));
+    }
     final hasValidPrice =
         s.priceMinor != null &&
         s.priceMinor! >= 0 &&
@@ -154,7 +166,7 @@ class InMemoryReaderService implements ReaderService {
           planName: s.planName ?? '',
           priceMinor: hasPrice ? s.priceMinor : null,
           currency: hasPrice ? s.currency : null,
-          cycle: BillingCycle.monthly,
+          cycle: s.cycle ?? BillingCycle.monthly,
           anchorDate: due,
           nextDueDate: due,
           autoRenew: s.autoRenew ?? true,

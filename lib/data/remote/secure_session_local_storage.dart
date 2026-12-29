@@ -2,6 +2,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
+import '../../app/env.dart';
 import '../../shared/app_logger.dart';
 
 /// Minimal key-value interface over [FlutterSecureStorage] for testing.
@@ -13,7 +14,11 @@ abstract interface class SecureKeyValueStore {
 
 class FlutterSecureKeyValueStore implements SecureKeyValueStore {
   const FlutterSecureKeyValueStore([
-    this._storage = const FlutterSecureStorage(),
+    // The locally signed Mac build has no keychain access group, which the
+    // data protection keychain requires; the login keychain works without.
+    this._storage = const FlutterSecureStorage(
+      mOptions: MacOsOptions(usesDataProtectionKeychain: !AppEnv.standaloneMac),
+    ),
   ]);
 
   final FlutterSecureStorage _storage;

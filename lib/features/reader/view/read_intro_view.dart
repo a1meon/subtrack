@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../../app/theme/app_tokens.dart';
 import '../../../domain/entities/account.dart';
+import '../../../domain/entities/account_label.dart';
 import '../../../domain/entities/platform.dart';
 import '../../../shared/widgets/platform_avatar.dart';
 import 'browser_login_actions.dart';
@@ -37,7 +38,7 @@ class ReadIntroView extends StatefulWidget {
 }
 
 class _ReadIntroViewState extends State<ReadIntroView> {
-  final _label = TextEditingController();
+  late final _label = TextEditingController();
   bool _hide = false;
 
   @override
@@ -66,9 +67,7 @@ class _ReadIntroViewState extends State<ReadIntroView> {
     final p = widget.platform;
     final isNew = widget.account == null;
     final hPad = t.isDesktop ? 28.0 : 20.0;
-    final canContinue =
-        !widget.busy &&
-        (!isNew || (_label.text.trim().isNotEmpty && _labelError == null));
+    final canContinue = !widget.busy && (!isNew || _labelError == null);
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -99,7 +98,7 @@ class _ReadIntroViewState extends State<ReadIntroView> {
               SizedBox(height: t.space.s4),
               if (isNew) ...[
                 Text(
-                  '账号备注',
+                  '账号备注（选填）',
                   style: t.text.footnote.copyWith(
                     fontWeight: FontWeight.w500,
                     color: c.textTertiary,
@@ -113,7 +112,7 @@ class _ReadIntroViewState extends State<ReadIntroView> {
                   textInputAction: TextInputAction.done,
                   onSubmitted: (_) => canContinue ? _continue() : null,
                   decoration: InputDecoration(
-                    hintText: '如 工作号、邮箱前缀',
+                    hintText: '不填则显示登录账号',
                     errorText: _labelError,
                     counterText: '',
                     filled: true,
@@ -143,7 +142,7 @@ class _ReadIntroViewState extends State<ReadIntroView> {
                       ),
                       const Spacer(),
                       Text(
-                        widget.account!.label,
+                        AccountLabel.shown(widget.account!.label) ?? '未命名',
                         style: t.text.headline.copyWith(
                           fontWeight: FontWeight.w600,
                         ),
@@ -166,6 +165,7 @@ class _ReadIntroViewState extends State<ReadIntroView> {
               ),
               BrowserLoginActions(
                 platform: p,
+                prominent: false,
                 buttonKey: const ValueKey('read_intro_open_browser_button'),
                 onManual: widget.busy
                     ? null

@@ -5,6 +5,27 @@
 /// `--dart-define-from-file=config/supabase.local.json`.
 /// Without it the app runs local-only (§16.3, docs/supabase-setup.md).
 abstract final class AppEnv {
+  /// A separate, persistent macOS installation with its own database file.
+  /// Uses the normal application and Drift repositories, including cloud
+  /// sync when the build carries the Supabase client configuration.
+  static const bool standaloneMac = bool.fromEnvironment(
+    'SUBTRACK_MAC_STANDALONE',
+  );
+  static const bool standalonePhone =
+      localTrial && bool.fromEnvironment('SUBTRACK_PHONE_STANDALONE');
+  static const bool standalone = standaloneMac || standalonePhone;
+  static const bool manualEntryOnly = standaloneMac || localTrial;
+
+  /// In-app platform login and reading. The standalone Mac build ships the
+  /// native web view; the minimal iPhone trial runner does not.
+  static const bool webReader = !localTrial;
+
+  /// Standalone builds have no keychain access group, so the login page
+  /// must not offer to save passwords there.
+  static const bool savesPlatformLogins = !standalone;
+
+  /// Isolated manual-entry build. Never passed to the normal application.
+  static const bool localTrial = bool.fromEnvironment('SUBTRACK_LOCAL_TRIAL');
   static const String supabaseUrl = String.fromEnvironment('SUPABASE_URL');
   static const String supabasePublishableKey = String.fromEnvironment(
     'SUPABASE_PUBLISHABLE_KEY',
@@ -75,7 +96,20 @@ abstract final class AppEnv {
   static const bool useFakeData = bool.fromEnvironment('SUBTRACK_FAKE_DATA');
 
   static bool get hasSupabase =>
-      supabaseUrl.isNotEmpty && supabasePublishableKey.isNotEmpty;
+      isSyncConfigured(supabaseUrl, supabasePublishableKey);
+
+  /// Use the same check for startup, the sync screen and the rule fetcher.
+  /// Copying the example file without editing it must still be local-only.
+  static bool isSyncConfigured(String url, String publishableKey) {
+    final key = publishableKey.trim();
+    final uri = Uri.tryParse(url.trim());
+    return uri != null &&
+        (uri.scheme == 'https' || uri.scheme == 'http') &&
+        uri.host.isNotEmpty &&
+        uri.host != 'your_project_ref.supabase.co' &&
+        key.isNotEmpty &&
+        key != 'sb_publishable_REPLACE_ME';
+  }
 
   static bool get hasRulePublicKey => rulePublicKey.isNotEmpty;
 

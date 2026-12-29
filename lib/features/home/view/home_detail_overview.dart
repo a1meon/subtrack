@@ -1,8 +1,12 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../../app/di.dart';
 import '../../../app/theme/app_text_styles.dart';
 import '../../../app/theme/app_tokens.dart';
+import '../../../domain/entities/subscription_view.dart';
+import '../../../domain/services/cost_summary.dart';
+import '../../../domain/value_objects/local_date.dart';
 import '../../../shared/format.dart';
 import '../../../shared/widgets/adaptive.dart';
 import '../../../shared/widgets/empty_state.dart';
@@ -33,6 +37,10 @@ class HomeDetailOverview extends ConsumerWidget {
         )
         .toList();
     final rollups = rollupByPlatform(views);
+    final upcoming = [
+      for (final v in views)
+        if (countsTowardsMonthlyTotal(v.subscription) && v.daysLeft <= 30) v,
+    ]..sort(compareForList);
     final currencies = sumMonthlyByCurrency(views).map((m) => m.currency);
     if (rollups.isEmpty) {
       return const Center(
@@ -49,6 +57,32 @@ class HomeDetailOverview extends ConsumerWidget {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
+            if (upcoming.isNotEmpty) ...[
+              Semantics(
+                header: true,
+                child: Text('接下来 30 天', style: t.text.title1),
+              ),
+              SizedBox(height: t.space.s4),
+              for (final v in upcoming.take(6))
+                _UpcomingRow(
+                  view: v,
+                  today: ref.watch(clockProvider).today(),
+                  onTap: () => ref
+                      .read(selectedSubscriptionProvider.notifier)
+                      .select(v.subscription.id),
+                ),
+              if (upcoming.length > 6)
+                Padding(
+                  padding: EdgeInsets.only(top: t.space.s2),
+                  child: Text(
+                    '另有 ${upcoming.length - 6} 项',
+                    style: t.text.footnote.copyWith(
+                      color: t.colors.textTertiary,
+                    ),
+                  ),
+                ),
+              SizedBox(height: t.space.s6),
+            ],
             Semantics(
               header: true,
               child: Text('每月费用 · 按平台', style: t.text.title1),
@@ -59,6 +93,85 @@ class HomeDetailOverview extends ConsumerWidget {
               SizedBox(height: t.space.s4),
             ],
           ],
+        ),
+      ),
+    );
+  }
+}
+
+/// One charge ahead: date, platform and account, amount.
+class _UpcomingRow extends StatelessWidget {
+  const _UpcomingRow({
+    required this.view,
+    required this.today,
+    required this.onTap,
+  });
+
+  final SubscriptionView view;
+  final LocalDate today;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final t = context.tokens;
+    final c = t.colors;
+    final s = view.subscription;
+    final radius = BorderRadius.circular(t.radius.sm);
+    final due = formatDaysLeftShort(view.daysLeft);
+    final info = view.accountInfo;
+    return Semantics(
+      button: true,
+      label:
+          '${view.platformName}，${info == null ? '' : '$info，'}$due，'
+          '${spokenMoney(s.price!)}',
+      excludeSemantics: true,
+      child: Material(
+        color: Colors.transparent,
+        borderRadius: radius,
+        child: InkWell(
+          borderRadius: radius,
+          hoverColor: c.bgHover,
+          onTap: onTap,
+          child: Padding(
+            padding: EdgeInsets.symmetric(vertical: t.space.s2),
+            child: Row(
+              children: [
+                PlatformAvatar(platform: view.platform, size: 20),
+                SizedBox(width: t.space.s2),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        view.platformName,
+                        style: t.text.body,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                      Text(
+                        '${info == null ? '' : '$info，'}'
+                        '${formatMonthDay(s.nextDueDate, today: today)}，$due',
+                        style: t.text.footnote.tabular.copyWith(
+                          color: view.daysLeft <= 3
+                              ? c.dangerFg
+                              : c.textTertiary,
+                        ),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                    ],
+                  ),
+                ),
+                SizedBox(width: t.space.s3),
+                Text(
+                  formatMoney(s.price!),
+                  style: t.text.body.tabular.copyWith(
+                    fontWeight: FontWeight.w500,
+                  ),
+                ),
+              ],
+            ),
+          ),
         ),
       ),
     );
@@ -101,45 +214,76 @@ class _CurrencyChart extends StatelessWidget {
             excludeSemantics: true,
             child: Padding(
               padding: EdgeInsets.symmetric(vertical: t.space.s1 + 2),
-              child: Row(
-                children: [
-                  PlatformAvatar(platform: rows[i].$1.platform, size: 20),
-                  SizedBox(width: t.space.s2),
-                  SizedBox(
-                    width: 96,
-                    child: Text(
-                      rows[i].$1.platform.name,
-                      style: t.text.body,
-                      overflow: TextOverflow.ellipsis,
-                    ),
-                  ),
-                  Expanded(
-                    child: LayoutBuilder(
-                      builder: (context, c) => Align(
-                        alignment: Alignment.centerLeft,
-                        child: Container(
-                          height: 6,
-                          width:
-                              c.maxWidth *
-                              (rows[i].$2.priceMinor / max).clamp(0.02, 1),
-                          decoration: BoxDecoration(
-                            color: i < t.colors.chart.length
-                                ? t.colors.chart[i]
-                                : t.colors.chartOther,
-                            borderRadius: BorderRadius.circular(t.radius.full),
-                          ),
-                        ),
+              child: LayoutBuilder(
+                builder: (context, constraints) {
+                  final narrow = constraints.maxWidth < 264;
+                  final name = Text(
+                    rows[i].$1.platform.name,
+                    style: t.text.body,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                  );
+                  final label = Row(
+                    children: [
+                      PlatformAvatar(platform: rows[i].$1.platform, size: 20),
+                      SizedBox(width: t.space.s2),
+                      if (narrow)
+                        Expanded(child: name)
+                      else
+                        SizedBox(width: 96, child: name),
+                    ],
+                  );
+                  final bar = FractionallySizedBox(
+                    alignment: Alignment.centerLeft,
+                    widthFactor: max > 0
+                        ? (rows[i].$2.priceMinor / max).clamp(0.02, 1.0)
+                        : 0,
+                    child: Container(
+                      height: 6,
+                      decoration: BoxDecoration(
+                        color: i < t.colors.chart.length
+                            ? t.colors.chart[i]
+                            : t.colors.chartOther,
+                        borderRadius: BorderRadius.circular(t.radius.full),
                       ),
                     ),
-                  ),
-                  SizedBox(width: t.space.s3),
-                  Text(
+                  );
+                  final price = Text(
                     formatMoney(rows[i].$2),
                     style: t.text.body.tabular.copyWith(
                       fontWeight: FontWeight.w500,
                     ),
-                  ),
-                ],
+                  );
+                  if (narrow) {
+                    return Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        label,
+                        SizedBox(height: t.space.s2),
+                        bar,
+                        SizedBox(height: t.space.s1),
+                        FittedBox(
+                          fit: BoxFit.scaleDown,
+                          alignment: Alignment.centerRight,
+                          child: price,
+                        ),
+                      ],
+                    );
+                  }
+                  return Row(
+                    children: [
+                      label,
+                      Expanded(child: bar),
+                      SizedBox(width: t.space.s3),
+                      ConstrainedBox(
+                        constraints: BoxConstraints(
+                          maxWidth: constraints.maxWidth * 0.36,
+                        ),
+                        child: FittedBox(fit: BoxFit.scaleDown, child: price),
+                      ),
+                    ],
+                  );
+                },
               ),
             ),
           ),

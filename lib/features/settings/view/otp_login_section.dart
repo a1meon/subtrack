@@ -5,6 +5,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../app/di.dart';
+import '../../../app/login_relay.dart';
+import '../../../app/sync_recovery.dart';
 import '../../../data/remote/auth_callback_link.dart';
 import '../../../data/repositories/sync_auth_exception.dart';
 import '../../../shared/widgets/app_banner.dart';
@@ -41,6 +43,36 @@ class _OtpLoginSectionState extends ConsumerState<OtpLoginSection> {
   BannerTone _bannerTone = BannerTone.danger;
   String? _retryLabel;
   VoidCallback? _onRetry;
+
+  @override
+  void initState() {
+    super.initState();
+    final failed = ref.read(authLinkFailureProvider);
+    if (failed != null) _showLinkFailure(failed);
+    // Back on the page while the email is still waiting to be opened.
+    final waiting = ref.read(loginRelayProvider)?.email;
+    if (failed == null && waiting != null) {
+      _emailController.text = waiting;
+      _codeSent = true;
+    }
+  }
+
+  /// A Sign in link opened the app but could not sign in.
+  void _showLinkFailure(SyncAuthErrorKind kind) {
+    _clearErrors();
+    _verifyingCode = false;
+    if (kind == SyncAuthErrorKind.invalidOrExpiredOtp ||
+        kind == SyncAuthErrorKind.unknown) {
+      _bannerMessage = '这个登录链接已失效或已被用过。请重新发送，并只点最新一封邮件里的链接。';
+      _bannerTone = BannerTone.warning;
+      // Allow a new email at once; the server still limits the rate.
+      _beginCooldownInState(0);
+    } else {
+      final shown = describeSyncAuthError(SyncAuthException(kind));
+      _bannerMessage = shown.message;
+      _bannerTone = shown.tone;
+    }
+  }
 
   @override
   void dispose() {
@@ -130,7 +162,9 @@ class _OtpLoginSectionState extends ConsumerState<OtpLoginSection> {
       _sendingCode = true;
     });
     try {
+      final relay = ref.read(loginRelayProvider.notifier);
       await ref.read(syncServiceProvider).sendOtp(email);
+      relay.start(email);
       if (!mounted) return;
       setState(() {
         _sendingCode = false;
@@ -139,7 +173,7 @@ class _OtpLoginSectionState extends ConsumerState<OtpLoginSection> {
         _beginCooldownInState(_defaultResendCooldownSeconds);
       });
       _codeFocus.requestFocus();
-      showToast(context, '验证码已发送至 $email');
+      showToast(context, '登录邮件已发送至 $email');
     } on SyncAuthException catch (e) {
       if (!mounted) return;
       setState(() {
@@ -224,7 +258,7 @@ class _OtpLoginSectionState extends ConsumerState<OtpLoginSection> {
       await _completeWithLink(text);
       return;
     }
-    if (_codeSent && RegExp(r'^\d{6}$').hasMatch(normalizeOtpCode(text))) {
+    if (_codeSent && RegExp(r'^\d{6,10}$').hasMatch(normalizeOtpCode(text))) {
       _codeController.text = normalizeOtpCode(text);
       await _verifyOtp();
       return;
@@ -300,6 +334,7 @@ class _OtpLoginSectionState extends ConsumerState<OtpLoginSection> {
   }
 
   void _changeEmail() {
+    ref.read(loginRelayProvider.notifier).stop();
     _cooldownTimer?.cancel();
     _cooldownTimer = null;
     setState(() {
@@ -312,12 +347,20 @@ class _OtpLoginSectionState extends ConsumerState<OtpLoginSection> {
   }
 
   @override
-  Widget build(BuildContext context) => OtpLoginForm(
+  Widget build(BuildContext context) {
+    ref.listen(authLinkFailureProvider, (_, failed) {
+      if (failed != null) setState(() => _showLinkFailure(failed));
+    });
+    return _form();
+  }
+
+  Widget _form() => OtpLoginForm(
     emailController: _emailController,
     codeController: _codeController,
     emailFocusNode: _emailFocus,
     codeFocusNode: _codeFocus,
     codeSent: _codeSent,
+    waitingNumber: ref.watch(loginRelayProvider)?.number,
     sendingCode: _sendingCode,
     verifyingCode: _verifyingCode,
     resendSecondsRemaining: _resendSeconds,

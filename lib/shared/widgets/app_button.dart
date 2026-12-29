@@ -57,7 +57,7 @@ class AppButton extends StatelessWidget {
   final IconData? icon;
   final bool loading;
 
-  /// Bottom full-width button: 50 on mobile, 32 on Mac.
+  /// Bottom full-width button: 48 on mobile, 44 on Mac.
   final bool large;
   final bool expand;
   final String? semanticLabel;
@@ -86,16 +86,35 @@ class AppButton extends StatelessWidget {
         BorderSide.none,
       ),
     };
-    final height = large ? (t.isDesktop ? 32.0 : 50.0) : t.controlHeight;
+    final height = large
+        ? (t.isDesktop ? 44.0 : 48.0)
+        : (t.isDesktop ? 32.0 : 42.0);
     final textStyle = (large && !t.isDesktop ? t.text.body : t.text.subhead)
-        .copyWith(fontWeight: FontWeight.w500, color: fg);
+        .copyWith(
+          fontWeight: FontWeight.w600,
+          fontSize: large
+              ? 15
+              : t.isDesktop
+              ? 13
+              : 14,
+          color: fg,
+          height: 1.25,
+        );
     final enabled = onPressed != null && !loading;
     final labelRow = Row(
       mainAxisSize: MainAxisSize.min,
       mainAxisAlignment: MainAxisAlignment.center,
       children: [
         if (icon != null) ...[
-          Icon(icon, size: t.isDesktop ? 14 : 18, color: fg),
+          Icon(
+            icon,
+            size: large
+                ? 20
+                : t.isDesktop
+                ? 16
+                : 18,
+            color: fg,
+          ),
           SizedBox(width: t.space.s1 + 2),
         ],
         Flexible(
@@ -112,11 +131,26 @@ class AppButton extends StatelessWidget {
         disabledForegroundColor: fg,
         overlayColor: fg,
         minimumSize: Size(expand ? double.infinity : height, height),
+        visualDensity: VisualDensity.standard,
+        tapTargetSize: t.isDesktop
+            ? MaterialTapTargetSize.shrinkWrap
+            : MaterialTapTargetSize.padded,
+        alignment: Alignment.center,
         padding: EdgeInsets.symmetric(
-          horizontal: t.isDesktop ? t.space.s3 : t.space.s4,
+          horizontal: large
+              ? 22
+              : t.isDesktop
+              ? 13
+              : 17,
         ),
         shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(t.radius.sm),
+          borderRadius: BorderRadius.circular(
+            large
+                ? 14
+                : t.isDesktop
+                ? 10
+                : 12,
+          ),
           side: side,
         ),
       ),

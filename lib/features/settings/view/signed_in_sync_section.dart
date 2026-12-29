@@ -20,6 +20,8 @@ class SignedInSyncSection extends StatelessWidget {
     this.errorMessage,
     this.offline = false,
     this.cloudUnavailable = false,
+    this.pending = 0,
+    this.preview = false,
   });
 
   final String email;
@@ -30,6 +32,8 @@ class SignedInSyncSection extends StatelessWidget {
   final String? errorMessage;
   final bool offline;
   final bool cloudUnavailable;
+  final int pending;
+  final bool preview;
   final VoidCallback onSyncNow;
   final VoidCallback onSignOut;
 
@@ -45,10 +49,11 @@ class SignedInSyncSection extends StatelessWidget {
         statusCard,
         SizedBox(height: t.space.s5),
         GroupedSection(
-          title: '云同步账户',
+          title: preview ? '本机模拟' : '云同步账户',
           children: [
-            FormRow(label: '当前邮箱', value: email),
+            if (!preview) FormRow(label: '当前邮箱', value: email),
             FormRow(label: '同步状态', value: statusText),
+            FormRow(label: '待同步更改', value: '$pending 项'),
             FormRow(label: '上次同步', value: lastSyncedText),
           ],
         ),
@@ -136,8 +141,16 @@ class SignedInSyncSection extends StatelessWidget {
         onAction: busy ? null : onSyncNow,
       );
     }
+    if (pending > 0) {
+      return SyncStatusCard(
+        title: '待同步',
+        subtitle: '$pending 项更改已保存在本机',
+        tone: SyncCardTone.warning,
+        icon: Icons.cloud_upload_outlined,
+      );
+    }
     return SyncStatusCard(
-      title: '已同步',
+      title: preview ? '模拟同步完成' : '已同步',
       subtitle: '上次同步：$lastSyncedText',
       tone: SyncCardTone.ok,
       icon: Icons.cloud_done_outlined,

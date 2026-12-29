@@ -354,6 +354,11 @@ SyncAuthException mapSyncAuthError(Object error) {
         code == 'otp_disabled' ||
         code == 'token_expired' ||
         code == 'invalid_grant' ||
+        // Sign-in link from an older email, or opened on another device.
+        code == 'flow_state_not_found' ||
+        code == 'flow_state_expired' ||
+        code == 'bad_code_verifier' ||
+        msgLower.contains('code verifier') ||
         msgLower.contains('token has expired') ||
         msgLower.contains('expired or is invalid') ||
         msgLower.contains('invalid otp')) {

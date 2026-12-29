@@ -28,9 +28,12 @@ String? buildKeysetCursorFilter(SyncCursor cursor) {
 /// Strictly uses soft deletes (`deleted_at` via upsert) and never invokes
 /// PostgREST `.delete()` on any synced table.
 class SupabaseSyncGateway implements SyncAuthGateway, SyncRemoteDataSource {
-  SupabaseSyncGateway(this._client);
+  SupabaseSyncGateway(this._client, {this.emailRedirect});
 
   final SupabaseClient _client;
+
+  /// Where the next email's link goes; null uses [subtrackAuthRedirectUrl].
+  final String? Function()? emailRedirect;
 
   @override
   SyncAuthSession? get currentSession {
@@ -57,7 +60,7 @@ class SupabaseSyncGateway implements SyncAuthGateway, SyncRemoteDataSource {
   Future<void> sendOtp(String email) => _client.auth.signInWithOtp(
     email: email,
     shouldCreateUser: true,
-    emailRedirectTo: subtrackAuthRedirectUrl,
+    emailRedirectTo: emailRedirect?.call() ?? subtrackAuthRedirectUrl,
   );
 
   @override
@@ -117,7 +120,7 @@ class SupabaseSyncGateway implements SyncAuthGateway, SyncRemoteDataSource {
     } else if (parsed.token != null) {
       final token = parsed.token!;
       final targetEmail = (email ?? parsed.email)?.trim().toLowerCase();
-      if (RegExp(r'^\d{6}$').hasMatch(token) &&
+      if (RegExp(r'^\d{6,10}$').hasMatch(token) &&
           targetEmail != null &&
           targetEmail.isNotEmpty) {
         final res = await _client.auth.verifyOTP(

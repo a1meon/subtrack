@@ -31,6 +31,7 @@ class OtpLoginForm extends StatelessWidget {
     this.onEmailChanged,
     this.onCodeChanged,
     this.enabled = true,
+    this.waitingNumber,
   });
 
   final TextEditingController emailController;
@@ -54,6 +55,9 @@ class OtpLoginForm extends StatelessWidget {
   final ValueChanged<String>? onEmailChanged;
   final ValueChanged<String>? onCodeChanged;
   final bool enabled;
+
+  /// Set while any device may open the link; the browser shows this number.
+  final String? waitingNumber;
 
   bool get _busy => sendingCode || verifyingCode;
 
@@ -91,6 +95,7 @@ class OtpLoginForm extends StatelessWidget {
           ] else ...[
             _OtpStep(
               email: emailController.text.trim(),
+              waitingNumber: waitingNumber,
               codeController: codeController,
               codeFocusNode: codeFocusNode,
               codeError: codeError,
@@ -174,7 +179,7 @@ class _EmailStep extends StatelessWidget {
               if (onPasteLink != null)
                 AppButton(
                   key: const ValueKey('sync_paste_link_button'),
-                  label: '粘贴确认链接',
+                  label: '粘贴邮件链接',
                   variant: AppButtonVariant.text,
                   loading: verifying,
                   onPressed: onPasteLink,
@@ -182,7 +187,7 @@ class _EmailStep extends StatelessWidget {
               const Spacer(),
               AppButton.primary(
                 key: const ValueKey('sync_send_otp_button'),
-                label: '发送验证码',
+                label: '发送登录邮件',
                 loading: sending,
                 onPressed: onSubmit,
               ),
@@ -191,7 +196,7 @@ class _EmailStep extends StatelessWidget {
         else ...[
           AppButton.primary(
             key: const ValueKey('sync_send_otp_button'),
-            label: '发送验证码',
+            label: '发送登录邮件',
             loading: sending,
             large: true,
             expand: true,
@@ -202,7 +207,7 @@ class _EmailStep extends StatelessWidget {
             Center(
               child: AppButton(
                 key: const ValueKey('sync_paste_link_button'),
-                label: '粘贴确认链接',
+                label: '粘贴邮件链接',
                 variant: AppButtonVariant.text,
                 loading: verifying,
                 onPressed: onPasteLink,
@@ -218,6 +223,7 @@ class _EmailStep extends StatelessWidget {
 class _OtpStep extends StatelessWidget {
   const _OtpStep({
     required this.email,
+    required this.waitingNumber,
     required this.codeController,
     required this.codeFocusNode,
     required this.codeError,
@@ -234,6 +240,7 @@ class _OtpStep extends StatelessWidget {
   });
 
   final String email;
+  final String? waitingNumber;
   final TextEditingController codeController;
   final FocusNode? codeFocusNode;
   final String? codeError;
@@ -278,6 +285,37 @@ class _OtpStep extends StatelessWidget {
             ),
           ],
         ),
+        SizedBox(height: t.space.s2),
+        if (waitingNumber case final number?) ...[
+          Semantics(
+            liveRegion: true,
+            child: Row(
+              children: [
+                SizedBox.square(
+                  dimension: 14,
+                  child: CircularProgressIndicator(
+                    strokeWidth: 1.6,
+                    color: c.textSecondary,
+                  ),
+                ),
+                SizedBox(width: t.space.s2),
+                Text(
+                  '等待确认 · 编号 $number',
+                  style: t.text.subhead.copyWith(fontWeight: FontWeight.w600),
+                ),
+              ],
+            ),
+          ),
+          SizedBox(height: t.space.s2),
+        ],
+        Text(
+          waitingNumber == null
+              ? '在这台设备上打开最新一封邮件，点 Sign in 会自动回到这里完成登录。'
+                    '也可以复制邮件里的链接粘贴到下面。'
+              : '在手机或电脑上打开最新一封邮件，点 Sign in，这里会自动登录。'
+                    '点开的网页会显示相同的编号。只点你自己刚发起的邮件。',
+          style: t.text.footnote.copyWith(color: c.textSecondary, height: 1.5),
+        ),
         SizedBox(height: t.space.s3),
         Semantics(
           textField: true,
@@ -296,7 +334,7 @@ class _OtpStep extends StatelessWidget {
             onChanged: onCodeChanged,
             onSubmitted: (_) => onVerify?.call(),
             decoration: InputDecoration(
-              hintText: '验证码或粘贴确认链接',
+              hintText: '验证码或邮件链接',
               prefixIcon: const Icon(Icons.pin_outlined, size: 18),
               suffixIcon: onPasteLink == null
                   ? null

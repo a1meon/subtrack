@@ -25,6 +25,7 @@ import '../../../shared/widgets/spring_expander.dart';
 import '../../../shared/widgets/spring_segmented_control.dart';
 import '../../../shared/widgets/tactile_scale.dart';
 import '../../../shared/widgets/toast.dart';
+import '../../../standalone/mac_email_auth.dart';
 import '../../accounts/accounts_controller.dart';
 import '../../home/home_controller.dart';
 import '../reminder_controller.dart';
@@ -46,6 +47,7 @@ class SettingsPage extends ConsumerWidget {
     final appearanceSettings = ref.watch(appearanceSettingsControllerProvider);
     final reminderSettings = ref.watch(reminderSettingsProvider).value;
     final syncState = ref.watch(syncStateProvider).value;
+    final pending = ref.watch(pendingChangesProvider).value ?? 0;
     final signedInEmail = syncState?.email;
 
     final (
@@ -58,28 +60,24 @@ class SettingsPage extends ConsumerWidget {
       SyncNotConfigured() => (
         Icons.cloud_outlined,
         c.textSecondary,
-        '仅本地',
+        AppEnv.hasSupabase ? '未连接' : '仅本地',
         null,
       ),
       SyncSignedOut() => (Icons.cloud_outlined, c.textSecondary, '未登录', null),
+      SyncIdle() when pending > 0 => (
+        Icons.cloud_upload_outlined,
+        c.warningFg,
+        '待同步 $pending',
+        c.warningFg,
+      ),
       SyncIdle() => (
         Icons.cloud_done_outlined,
         c.textSecondary,
         signedInEmail ?? '已同步',
         null,
       ),
-      SyncSyncing() => (
-        Icons.sync_rounded,
-        c.textPrimary,
-        signedInEmail ?? '正在同步…',
-        null,
-      ),
-      SyncOffline() => (
-        Icons.wifi_off_rounded,
-        c.textSecondary,
-        signedInEmail ?? '离线',
-        null,
-      ),
+      SyncSyncing() => (Icons.sync_rounded, c.textPrimary, '正在同步…', null),
+      SyncOffline() => (Icons.wifi_off_rounded, c.textSecondary, '离线', null),
       SyncError() => (
         Icons.error_outline_rounded,
         c.dangerFg,
@@ -89,7 +87,7 @@ class SettingsPage extends ConsumerWidget {
       SyncCloudUnavailable() => (
         Icons.cloud_off_rounded,
         c.warningFg,
-        signedInEmail ?? '云端不可用',
+        '云端不可用',
         c.warningFg,
       ),
     };
@@ -112,35 +110,78 @@ class SettingsPage extends ConsumerWidget {
                 title: '偏好',
                 children: [
                   _AppearanceRow(settings: appearanceSettings),
-                  FormRow(
-                    leading: Icon(
-                      Icons.notifications_none_rounded,
-                      size: 18,
-                      color: c.textSecondary,
+                  if (!AppEnv.localTrial || AppEnv.standalonePhone)
+                    FormRow(
+                      leading: Icon(
+                        Icons.notifications_none_rounded,
+                        size: 18,
+                        color: c.textSecondary,
+                      ),
+                      label: '到期提醒',
+                      value: reminderSummary,
+                      showChevron: true,
+                      onTap: () => context.push(Routes.reminderSettings),
                     ),
-                    label: '到期提醒',
-                    value: reminderSummary,
-                    showChevron: true,
-                    onTap: () => context.push(Routes.reminderSettings),
-                  ),
                 ],
               ),
               GroupedSection(
                 title: '账户与隐私',
                 dividerInset: 30,
                 children: [
+                  if (macLoginEnabled)
+                    FormRow(
+                      leading: const Icon(
+                        Icons.account_circle_outlined,
+                        size: 18,
+                      ),
+                      label: 'SubTrack 账号',
+                      value: ref.watch(macAccountProvider) == null
+                          ? '邮箱登录'
+                          : '已登录',
+                      showChevron: true,
+                      onTap: () => context.push(Routes.macAccount),
+                    ),
                   FormRow(
                     leading: Icon(syncIcon, size: 18, color: syncIconColor),
-                    label: '云同步',
+                    label: AppEnv.localTrial && !AppEnv.standalonePhone
+                        ? '云同步 · 模拟'
+                        : '云同步',
                     value: syncValue,
                     valueColor: syncValueColor,
                     showChevron: true,
                     onTap: () => context.push(Routes.syncSettings),
                   ),
-                  const _SavedLoginsEntryRow(),
+                  if (!AppEnv.manualEntryOnly) const _SavedLoginsEntryRow(),
                 ],
               ),
-              const _AboutSection(),
+              if (AppEnv.standalone)
+                GroupedSection(
+                  title: '关于',
+                  children: [
+                    FormRow(
+                      label: '数据保存位置',
+                      value: AppEnv.standalonePhone
+                          ? '这台 iPhone'
+                          : syncState?.email != null
+                          ? '这台 Mac 和云端'
+                          : '这台 Mac',
+                    ),
+                    const FormRow(
+                      label: '版本',
+                      value: '${AppEnv.appVersion} (${AppEnv.appBuildNumber})',
+                    ),
+                  ],
+                )
+              else if (AppEnv.localTrial)
+                const GroupedSection(
+                  title: '本地测试版',
+                  children: [
+                    FormRow(label: '数据保存位置', value: '仅在此 iPhone'),
+                    FormRow(label: '版本', value: AppEnv.appVersion),
+                  ],
+                )
+              else
+                const _AboutSection(),
             ],
           ),
         ),

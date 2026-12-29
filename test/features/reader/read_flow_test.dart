@@ -7,6 +7,7 @@ import 'package:subtrack/app/di.dart';
 import 'package:subtrack/data/repositories/in_memory/in_memory_reader_service.dart';
 import 'package:subtrack/data/repositories/in_memory/in_memory_reminder_service.dart';
 import 'package:subtrack/domain/entities/login_spec.dart';
+import 'package:subtrack/domain/value_objects/billing_cycle.dart';
 import 'package:subtrack/features/reader/login_web_view.dart';
 import 'package:subtrack/features/reader/view/fake_login_web_view.dart';
 import 'package:subtrack/features/reader/view/read_flow_page.dart';
@@ -53,14 +54,12 @@ void main() {
       expect(find.text('返回'), findsOneWidget);
       expect(find.text('在此登录不会把密码发给 SubTrack'), findsNothing);
 
-      // A URL change does not verify login. Reading needs explicit intent.
+      // The URL only triggers a read; the page moves on by itself once the
+      // reader returned subscription data, without another tap.
+      expect(find.textContaining('登录后会自动读取'), findsOneWidget);
       await tester.tap(find.text('登录'));
       await tester.pump();
-      expect(find.text('已登录，正在读取…'), findsNothing);
-      await tester.pump(const Duration(seconds: 2));
       expect(find.text('确认读取结果'), findsNothing);
-      await tester.tap(find.text('尝试读取'));
-
       await tester.pump(const Duration(seconds: 2));
       await tester.pumpAndSettle();
       expect(find.text('确认读取结果'), findsOneWidget);
@@ -75,6 +74,109 @@ void main() {
       expect(store.subscriptions.any((s) => s.accountId == acc.id), isTrue);
     },
   );
+
+  testWidgets('a blank note takes the signed-in account name', (tester) async {
+    final c = await openRead(tester, '/read?platform=claude');
+    await tester.tap(find.text('继续登录'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('登录'));
+    await tester.pump(const Duration(seconds: 2));
+    await tester.pumpAndSettle();
+    expect(find.text('demo@example.com'), findsOneWidget);
+    await tester.tap(find.text('保存'));
+    await tester.pumpAndSettle();
+    final store = c.read(inMemoryStoreProvider);
+    expect(
+      store.accounts.where((a) => a.label == 'demo@example.com'),
+      hasLength(1),
+    );
+  });
+
+  testWidgets('automatic read without a session leaves the login page up', (
+    tester,
+  ) async {
+    await openRead(
+      tester,
+      '/read?platform=claude&account=acc-claude&relogin=1',
+      readOutcome: FakeReadOutcome.needsLogin,
+    );
+    await tester.tap(find.text('登录'));
+    // First read plus both retries.
+    for (var i = 0; i < 10; i++) {
+      await tester.pump(const Duration(seconds: 1));
+    }
+    expect(find.text('claude.ai'), findsOneWidget);
+    expect(find.text('登录没有完成'), findsNothing);
+    expect(find.text('尝试读取'), findsOneWidget);
+  });
+
+  testWidgets('automatic read reports a missing plan without leaving', (
+    tester,
+  ) async {
+    await openRead(
+      tester,
+      '/read?platform=claude&account=acc-claude&relogin=1',
+      readOutcome: FakeReadOutcome.noSubscription,
+    );
+    await tester.tap(find.text('登录'));
+    await tester.pump(const Duration(seconds: 2));
+    await tester.pumpAndSettle();
+    expect(find.text('claude.ai'), findsOneWidget);
+    expect(find.textContaining('没有读到付费订阅'), findsOneWidget);
+  });
+
+  testWidgets('new account label is prefilled, so one tap reaches the login', (
+    tester,
+  ) async {
+    await openRead(tester, '/read?platform=claude');
+    await tester.tap(find.text('继续登录'));
+    await tester.pumpAndSettle();
+    expect(find.text('claude.ai'), findsOneWidget);
+  });
+
+  testWidgets('an interrupted login is resumed, not duplicated', (
+    tester,
+  ) async {
+    final c = await openRead(tester, '/read?platform=claude');
+    final accounts = c.read(accountRepositoryProvider);
+    Navigator.of(tester.element(find.text('继续登录'))).pop();
+    await tester.pumpAndSettle();
+    final left = await accounts.create(platformId: 'claude', label: '默认账号');
+    final store = c.read(inMemoryStoreProvider);
+    final before = store.accounts.length;
+    final context = tester.element(find.byType(Scaffold).first);
+    // ignore: unawaited_futures
+    GoRouter.of(context).push('/read?platform=claude');
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('继续登录'));
+    await tester.pumpAndSettle();
+    expect(find.text('claude.ai'), findsOneWidget);
+    expect(store.accounts.length, before);
+    expect(store.accounts.any((a) => a.id == left.id), isTrue);
+  });
+
+  testWidgets('new subscription keeps the billing cycle picked on confirm', (
+    tester,
+  ) async {
+    final c = await openRead(tester, '/read?platform=claude');
+    await tester.enterText(find.byType(TextField), '年付号');
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('继续登录'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('登录'));
+    await tester.pump(const Duration(seconds: 2));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('每年'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('保存'));
+    await tester.pumpAndSettle();
+    final store = c.read(inMemoryStoreProvider);
+    final id = store.accounts.firstWhere((a) => a.label == '年付号').id;
+    expect(
+      store.subscriptions.firstWhere((s) => s.accountId == id).cycle,
+      BillingCycle.yearly,
+    );
+  });
 
   testWidgets('partial read allows saving with unknown price', (tester) async {
     final c = await openRead(
@@ -164,7 +266,7 @@ void main() {
     );
     await tester.tap(find.text('使用 Google 账号登录'));
     await tester.pumpAndSettle();
-    expect(find.text('内嵌网页无法继续 Google 登录，请在浏览器中打开。'), findsOneWidget);
+    expect(find.textContaining('Google 不能在应用内登录。'), findsOneWidget);
     expect(find.text('重试'), findsOneWidget);
     expect(find.text('手动填写'), findsOneWidget);
   });

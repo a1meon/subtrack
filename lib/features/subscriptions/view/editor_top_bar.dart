@@ -92,7 +92,18 @@ class EditorTopBar extends StatelessWidget {
         message: '保存（⌘↩）',
         child: TextButton(
           onPressed: saving ? null : onSave,
-          style: TextButton.styleFrom(minimumSize: const Size(56, 44)),
+          style: TextButton.styleFrom(
+            backgroundColor: onSave == null ? c.bgSubtle : c.accent,
+            foregroundColor: c.textOnAccent,
+            tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+            visualDensity: VisualDensity.standard,
+            padding: const EdgeInsets.symmetric(horizontal: 13),
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(10),
+            ),
+            minimumSize: const Size(56, 32),
+          ),
+
           child: saving
               ? const SizedBox.square(
                   dimension: 16,
@@ -102,7 +113,7 @@ class EditorTopBar extends StatelessWidget {
                   '保存',
                   style: t.text.body.copyWith(
                     fontWeight: FontWeight.w600,
-                    color: onSave == null ? c.textTertiary : c.accent,
+                    color: onSave == null ? c.textTertiary : c.textOnAccent,
                   ),
                 ),
         ),

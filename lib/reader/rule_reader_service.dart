@@ -7,6 +7,7 @@ import '../data/repositories/direct_secret_vault.dart';
 import '../data/repositories/platform_repository.dart';
 import '../data/repositories/reader_service.dart';
 import '../domain/entities/account.dart';
+import '../domain/entities/account_label.dart';
 import '../domain/entities/data_source.dart';
 import '../domain/entities/field_conflict.dart';
 import '../domain/entities/login_spec.dart';
@@ -148,6 +149,7 @@ class RuleReaderService implements ReaderService {
     final String? readQuotaCurrency = validQuota ? s.quotaCurrency : null;
 
     return _db.transaction(() async {
+      await _applyAccountName(account, s.accountName);
       final existing = await _findPrimarySubscription(accountId);
       if (existing == null) {
         final isNoExpiry = s.noExpiry == true;
@@ -166,7 +168,7 @@ class RuleReaderService implements ReaderService {
           planName: s.planName ?? '',
           priceMinor: readPrice,
           currency: readCurrency,
-          cycle: BillingCycle.monthly,
+          cycle: s.cycle ?? BillingCycle.monthly,
           anchorDate: due,
           nextDueDate: due,
           autoRenew: s.autoRenew ?? !isNoExpiry,
@@ -337,6 +339,32 @@ class RuleReaderService implements ReaderService {
 
       return List.unmodifiable(conflicts);
     });
+  }
+
+  /// An account the user did not name takes the signed-in email or user name.
+  Future<void> _applyAccountName(Account account, String? name) async {
+    final siblings =
+        await (_db.select(_db.accounts)..where(
+              (t) =>
+                  t.platformId.equals(account.platformId) &
+                  t.deletedAt.isNull(),
+            ))
+            .get();
+    final label = AccountLabel.fromPlatform(
+      account.label,
+      name,
+      siblings.map((a) => a.label),
+    );
+    if (label == null) return;
+    await (_db.update(
+      _db.accounts,
+    )..where((t) => t.id.equals(account.id))).write(
+      AccountsCompanion(
+        label: Value(label),
+        localUpdatedAt: Value(_clock.now().toUtc()),
+        dirty: const Value(true),
+      ),
+    );
   }
 
   @override

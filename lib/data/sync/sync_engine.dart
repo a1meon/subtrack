@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 
 import 'package:drift/drift.dart';
 import 'package:flutter/widgets.dart' show Characters;
@@ -117,6 +118,8 @@ class SyncEngine implements SyncService {
   DateTime? _lastSyncedAt;
   bool _accountMismatchBlocked = false;
   bool _verifyingOtp = false;
+  bool _ignoreCachedSession = false;
+  bool _activating = false;
   bool _started = false;
   bool _disposed = false;
 
@@ -128,6 +131,7 @@ class SyncEngine implements SyncService {
   int _retryAttempt = 0;
 
   Future<void>? _inFlight;
+  SyncAuthSession? _flightSession;
   bool _resyncRequested = false;
   bool _orphanRetryUsed = false;
 
@@ -139,13 +143,35 @@ class SyncEngine implements SyncService {
 
   SyncState get currentState => _state;
 
-  bool _isSessionStale(String userId) =>
-      _disposed || _activeSession?.userId != userId;
+  // Each login owns a distinct session object, even after a rapid re-login
+  // with the same user id. Earlier requests must not acknowledge newer edits.
+  bool _isSessionStale(SyncAuthSession session) =>
+      _disposed || !identical(_activeSession, session);
 
   @override
-  Stream<SyncState> watchState() async* {
-    yield _state;
-    yield* _states.stream;
+  Stream<SyncState> watchState() => Stream.multi((out) {
+    final sub = _states.stream.listen(out.add, onDone: out.close);
+    out.onCancel = sub.cancel;
+    out.add(_state);
+  });
+
+  /// Count changes, not subscriptions. Account and platform edits, including
+  /// pending deletions, also need a server acknowledgement.
+  Stream<int> watchPendingCount() {
+    final db = _db;
+    if (db == null) return Stream.value(0);
+    final counts = [
+      for (final table in SyncTable.values)
+        '(SELECT count(*) FROM ${table.remoteName} WHERE dirty = 1 OR server_updated_at IS NULL)',
+    ].join(' + ');
+    return db
+        .customSelect(
+          'SELECT $counts AS pending',
+          readsFrom: {db.customPlatforms, db.accounts, db.subscriptions},
+        )
+        .watchSingle()
+        .map((r) => r.read<int>('pending'))
+        .distinct();
   }
 
   void _setState(SyncState next) {
@@ -162,7 +188,7 @@ class SyncEngine implements SyncService {
     _authSub = _auth!.authChanges.listen(_onAuthEvent);
     final existing = _auth.currentSession;
     if (existing != null && existing.userId.isNotEmpty) {
-      await _activateSession(existing, triggerSync: true);
+      await _activateSession(existing);
     } else {
       _setState(const SyncState.signedOut());
     }
@@ -196,7 +222,7 @@ class SyncEngine implements SyncService {
     final auth = _requireAuth();
     final normalizedEmail = _validateAndNormalizeEmail(email);
     final normalizedCode = code.replaceAll(RegExp(r'[\s\-]'), '').trim();
-    if (!RegExp(r'^\d{6}$').hasMatch(normalizedCode)) {
+    if (!RegExp(r'^\d{6,10}$').hasMatch(normalizedCode)) {
       throw const SyncAuthException(SyncAuthErrorKind.invalidOrExpiredOtp);
     }
     _verifyingOtp = true;
@@ -208,7 +234,7 @@ class SyncEngine implements SyncService {
     } finally {
       _verifyingOtp = false;
     }
-    await _activateSession(session, triggerSync: true);
+    await _activateSession(session);
   }
 
   @override
@@ -233,7 +259,7 @@ class SyncEngine implements SyncService {
     } finally {
       _verifyingOtp = false;
     }
-    await _activateSession(session, triggerSync: true);
+    await _activateSession(session);
   }
 
   /// Signs out of cloud sync only: local subscriptions, accounts, platforms,
@@ -246,24 +272,30 @@ class SyncEngine implements SyncService {
       _setState(const SyncState.notConfigured());
       return;
     }
+    _ignoreCachedSession = true;
     await _deactivateSession(clearCursors: true);
     try {
       await _auth!.signOut();
+      _ignoreCachedSession = _auth.currentSession != null;
     } on Object catch (e) {
-      appLogger.w('Remote sign-out failed (local session cleared): $e');
+      appLogger.w(
+        'Remote sign-out failed (${e.runtimeType}), sync stays paused',
+      );
     }
   }
 
   @override
   Future<void> syncNow() async {
     if (_disposed || !isConfigured) return;
-    final session = _activeSession ?? _auth!.currentSession;
+    if (_activating) return;
+    final session =
+        _activeSession ?? (_ignoreCachedSession ? null : _auth!.currentSession);
     if (session == null || session.userId.isEmpty) {
       _setState(const SyncState.signedOut());
       return;
     }
     if (_activeSession?.userId != session.userId) {
-      await _activateSession(session, triggerSync: false);
+      return _activateSession(session);
     }
     if (_accountMismatchBlocked) {
       _setState(
@@ -295,88 +327,101 @@ class SyncEngine implements SyncService {
     if (_disposed) return;
     switch (event) {
       case SyncAuthSignedIn(:final session):
-        if (_verifyingOtp || session.userId.isEmpty) return;
+        if (_verifyingOtp || _ignoreCachedSession || session.userId.isEmpty) {
+          return;
+        }
         if (_activeSession?.userId == session.userId) return;
-        unawaited(_activateSession(session, triggerSync: true));
+        unawaited(_activateSession(session));
       case SyncAuthSignedOut():
         if (_activeSession == null && _state is SyncSignedOut) return;
         unawaited(_deactivateSession(clearCursors: false));
     }
   }
 
-  Future<void> _activateSession(
-    SyncAuthSession session, {
-    required bool triggerSync,
-  }) async {
+  Future<void> _activateSession(SyncAuthSession credentials) async {
     if (_disposed || !isConfigured) return;
+    final session = SyncAuthSession(
+      userId: credentials.userId,
+      email: credentials.email,
+    );
     final switchedActive =
         _activeSession != null && _activeSession!.userId != session.userId;
-    if (switchedActive) {
-      await _stopActiveWatchers();
-      await _cursors!.clearAll();
-    }
-
     _activeSession = session;
+    _activating = true;
+    _ignoreCachedSession = false;
+    _cancelTimers();
     _resetRetry();
-    _lastSyncedAt = await _metadata!.readLastSyncedAt(session.userId);
-    if (_isSessionStale(session.userId)) return;
+    try {
+      if (switchedActive) {
+        await _stopActiveWatchers();
+        if (_isSessionStale(session)) return;
+        await _cursors!.clearAll();
+        if (_isSessionStale(session)) return;
+      }
+      final last = await _metadata!.readLastSyncedAt(session.userId);
+      if (_isSessionStale(session)) return;
+      _lastSyncedAt = last;
 
-    // Cross-account protection: never silently upload or mix local data from
-    // a previous account into a newly signed-in account.
-    if (await _hasForeignLocalData(session.userId)) {
-      if (_isSessionStale(session.userId)) return;
-      _accountMismatchBlocked = true;
-      await _stopActiveWatchers();
-      appLogger.w(
-        'Cross-account sign-in detected: local data belongs to another '
-        'account; pausing sync to prevent cross-account upload.',
+      // Cross-account protection: never silently upload or mix local data from
+      // a previous account into a newly signed-in account.
+      if (await _hasForeignLocalData(session.userId)) {
+        if (_isSessionStale(session)) return;
+        _accountMismatchBlocked = true;
+        await _stopActiveWatchers();
+        if (_isSessionStale(session)) return;
+        appLogger.w(
+          'Cross-account sign-in detected: local data belongs to another '
+          'account; pausing sync to prevent cross-account upload.',
+        );
+        _setState(
+          SyncState.error(
+            email: session.email,
+            message: crossAccountBlockedMessage,
+            lastSyncedAt: _lastSyncedAt,
+          ),
+        );
+        return;
+      }
+      if (_isSessionStale(session)) return;
+
+      _accountMismatchBlocked = false;
+      await _metadata.writeLocalOwner(
+        SyncLocalOwner(userId: session.userId, email: session.email),
       );
-      _setState(
-        SyncState.error(
-          email: session.email,
-          message: crossAccountBlockedMessage,
-          lastSyncedAt: _lastSyncedAt,
-        ),
+      if (_isSessionStale(session)) return;
+
+      // Assign any rows created while signed out (`user_id IS NULL`) to this user
+      // before the first push (§3.1).
+      await backfillLocalUserId(_db!, session.userId);
+      if (_isSessionStale(session)) return;
+
+      _changeQueue ??= ChangeQueue(
+        db: _db,
+        debounce: _writeDebounce,
+        onDirty: () {
+          if (_disposed || _activeSession == null || _accountMismatchBlocked) {
+            return;
+          }
+          _resetRetry();
+          unawaited(_runSingleFlight(_activeSession!));
+        },
+      )..start();
+
+      _realtimeSub ??= _remote!.subscribeChanges(
+        userId: session.userId,
+        onChange: (_) => _scheduleRealtimePull(),
       );
+    } catch (_) {
+      if (!_isSessionStale(session)) {
+        _activeSession = null;
+        _activating = false;
+        _setState(SyncState.error(email: session.email, message: '同步准备失败，请重试'));
+      }
       return;
+    } finally {
+      if (!_isSessionStale(session)) _activating = false;
     }
-    if (_isSessionStale(session.userId)) return;
-
-    _accountMismatchBlocked = false;
-    await _metadata.writeLocalOwner(
-      SyncLocalOwner(userId: session.userId, email: session.email),
-    );
-    if (_isSessionStale(session.userId)) return;
-
-    // Assign any rows created while signed out (`user_id IS NULL`) to this user
-    // before the first push (§3.1).
-    await backfillLocalUserId(_db!, session.userId);
-    if (_isSessionStale(session.userId)) return;
-
-    _changeQueue ??= ChangeQueue(
-      db: _db,
-      debounce: _writeDebounce,
-      onDirty: () {
-        if (_disposed || _activeSession == null || _accountMismatchBlocked) {
-          return;
-        }
-        _resetRetry();
-        unawaited(_runSingleFlight(_activeSession!));
-      },
-    )..start();
-
-    _realtimeSub ??= _remote!.subscribeChanges(
-      userId: session.userId,
-      onChange: (_) => _scheduleRealtimePull(),
-    );
-
-    if (triggerSync) {
-      await _runSingleFlight(session);
-    } else if (_state is SyncSignedOut) {
-      _setState(
-        SyncState.idle(email: session.email, lastSyncedAt: _lastSyncedAt),
-      );
-    }
+    if (!_isSessionStale(session)) await _runSingleFlight(session);
   }
 
   /// Returns true if local Drift tables contain data owned by another user
@@ -423,6 +468,7 @@ class SyncEngine implements SyncService {
 
   Future<void> _deactivateSession({required bool clearCursors}) async {
     _activeSession = null;
+    _activating = false;
     _lastSyncedAt = null;
     _accountMismatchBlocked = false;
     _resyncRequested = false;
@@ -437,17 +483,15 @@ class SyncEngine implements SyncService {
   Future<void> _stopActiveWatchers() async {
     final rt = _realtimeSub;
     _realtimeSub = null;
+    final queue = _changeQueue;
+    _changeQueue = null;
+    if (queue != null) await queue.dispose();
     if (rt != null) {
       try {
         await rt.cancel();
       } on Object catch (e) {
         appLogger.w('Cancelling realtime subscription failed: $e');
       }
-    }
-    final queue = _changeQueue;
-    _changeQueue = null;
-    if (queue != null) {
-      await queue.dispose();
     }
   }
 
@@ -489,15 +533,23 @@ class SyncEngine implements SyncService {
   }
 
   Future<void> _runSingleFlight(SyncAuthSession session) {
+    if (_isSessionStale(session) || _activating || _accountMismatchBlocked) {
+      return Future.value();
+    }
     if (_inFlight != null) {
+      if (!identical(_flightSession, session)) {
+        return _inFlight!.then((_) => _runSingleFlight(session));
+      }
       _resyncRequested = true;
       return _inFlight!;
     }
+    _flightSession = session;
     final future = _executeSyncLoop(session);
     _inFlight = future;
     future.whenComplete(() {
       if (identical(_inFlight, future)) {
         _inFlight = null;
+        _flightSession = null;
       }
     });
     return future;
@@ -507,10 +559,10 @@ class SyncEngine implements SyncService {
     _orphanRetryUsed = false;
     do {
       _resyncRequested = false;
-      if (_isSessionStale(session.userId) || _accountMismatchBlocked) return;
+      if (_isSessionStale(session) || _accountMismatchBlocked) return;
       await _runOnce(session);
     } while (_resyncRequested &&
-        !_isSessionStale(session.userId) &&
+        !_isSessionStale(session) &&
         !_accountMismatchBlocked);
   }
 
@@ -521,38 +573,38 @@ class SyncEngine implements SyncService {
     try {
       // Claim any rows created locally while signed in with user_id = null.
       await backfillLocalUserId(_db!, userId);
-      if (_isSessionStale(userId)) return;
+      if (_isSessionStale(session)) return;
 
       // 1. Pull incremental remote changes first so newer remote rows win
       //    conflicts before we push local dirty rows (§5).
-      await _pullCustomPlatforms(userId);
-      if (_isSessionStale(userId)) return;
+      await _pullCustomPlatforms(session);
+      if (_isSessionStale(session)) return;
 
-      await _pullAccounts(userId);
-      if (_isSessionStale(userId)) return;
+      await _pullAccounts(session);
+      if (_isSessionStale(session)) return;
 
-      await _pullSubscriptions(userId);
-      if (_isSessionStale(userId)) return;
+      await _pullSubscriptions(session);
+      if (_isSessionStale(session)) return;
 
       // 2. Push remaining local dirty rows in FK-safe order.
-      await _pushCustomPlatforms(userId);
-      if (_isSessionStale(userId)) return;
+      await _pushCustomPlatforms(session);
+      if (_isSessionStale(session)) return;
 
-      await _pushAccounts(userId);
-      if (_isSessionStale(userId)) return;
+      await _pushAccounts(session);
+      if (_isSessionStale(session)) return;
 
-      await _pushSubscriptions(userId);
-      if (_isSessionStale(userId)) return;
+      await _pushSubscriptions(session);
+      if (_isSessionStale(session)) return;
 
       final completedAt = _clock!.now().toUtc();
-      _lastSyncedAt = completedAt;
       await _metadata!.writeLastSyncedAt(userId, completedAt);
-      if (_isSessionStale(userId)) return;
+      if (_isSessionStale(session)) return;
 
+      _lastSyncedAt = completedAt;
       _resetRetry();
       _setState(SyncState.idle(email: email, lastSyncedAt: completedAt));
     } on Object catch (e) {
-      if (_isSessionStale(userId)) return;
+      if (_isSessionStale(session)) return;
       final failure = classifySyncError(e);
       switch (failure.kind) {
         case SyncFailureKind.authExpired:
@@ -593,21 +645,27 @@ class SyncEngine implements SyncService {
   // Pull (incremental by `(user_id, updated_at, id)` composite keyset cursor)
   // ---------------------------------------------------------------------------
 
-  Future<void> _pullCustomPlatforms(String userId) async {
+  Future<void> _pullCustomPlatforms(SyncAuthSession session) async {
+    final userId = session.userId;
     final db = _db!;
     final remote = _remote!;
     final cursors = _cursors!;
     var cursor = await cursors.read(userId, SyncTable.customPlatforms);
 
     while (true) {
-      if (_isSessionStale(userId)) return;
+      if (_isSessionStale(session)) return;
       final page = await remote.fetchCustomPlatforms(
         userId: userId,
         after: cursor,
         limit: _pullPageSize,
       );
-      if (_isSessionStale(userId)) return;
+      if (_isSessionStale(session)) return;
       if (page.isEmpty) break;
+      if (page.any(
+        (row) => row.userId != userId || row.serverUpdatedAt == null,
+      )) {
+        throw StateError('Unexpected sync page');
+      }
 
       final syncedAt = _clock!.now().toUtc();
       final pageLast = page.last;
@@ -649,7 +707,7 @@ class SyncEngine implements SyncService {
         }
       });
 
-      if (_isSessionStale(userId)) return;
+      if (_isSessionStale(session)) return;
       await cursors.advance(userId, SyncTable.customPlatforms, nextCursor);
       if (page.length < _pullPageSize ||
           (cursor != null && !nextCursor.isAfter(cursor))) {
@@ -659,21 +717,27 @@ class SyncEngine implements SyncService {
     }
   }
 
-  Future<void> _pullAccounts(String userId) async {
+  Future<void> _pullAccounts(SyncAuthSession session) async {
+    final userId = session.userId;
     final db = _db!;
     final remote = _remote!;
     final cursors = _cursors!;
     var cursor = await cursors.read(userId, SyncTable.accounts);
 
     while (true) {
-      if (_isSessionStale(userId)) return;
+      if (_isSessionStale(session)) return;
       final page = await remote.fetchAccounts(
         userId: userId,
         after: cursor,
         limit: _pullPageSize,
       );
-      if (_isSessionStale(userId)) return;
+      if (_isSessionStale(session)) return;
       if (page.isEmpty) break;
+      if (page.any(
+        (row) => row.userId != userId || row.serverUpdatedAt == null,
+      )) {
+        throw StateError('Unexpected sync page');
+      }
 
       // Capture maximal cursor from the server-ordered `(updated_at, id)` page
       // BEFORE reordering deleted-first for SQLite unique-label safety.
@@ -738,7 +802,7 @@ class SyncEngine implements SyncService {
         }
       });
 
-      if (_isSessionStale(userId)) return;
+      if (_isSessionStale(session)) return;
       for (final sessionKey in sessionsToClear) {
         try {
           await _sessionCleaner!.clear(sessionKey);
@@ -749,7 +813,7 @@ class SyncEngine implements SyncService {
         }
       }
 
-      if (_isSessionStale(userId)) return;
+      if (_isSessionStale(session)) return;
       await cursors.advance(userId, SyncTable.accounts, nextCursor);
       if (page.length < _pullPageSize ||
           (cursor != null && !nextCursor.isAfter(cursor))) {
@@ -759,21 +823,27 @@ class SyncEngine implements SyncService {
     }
   }
 
-  Future<void> _pullSubscriptions(String userId) async {
+  Future<void> _pullSubscriptions(SyncAuthSession session) async {
+    final userId = session.userId;
     final db = _db!;
     final remote = _remote!;
     final cursors = _cursors!;
     var cursor = await cursors.read(userId, SyncTable.subscriptions);
 
     while (true) {
-      if (_isSessionStale(userId)) return;
+      if (_isSessionStale(session)) return;
       final page = await remote.fetchSubscriptions(
         userId: userId,
         after: cursor,
         limit: _pullPageSize,
       );
-      if (_isSessionStale(userId)) return;
+      if (_isSessionStale(session)) return;
       if (page.isEmpty) break;
+      if (page.any(
+        (row) => row.userId != userId || row.serverUpdatedAt == null,
+      )) {
+        throw StateError('Unexpected sync page');
+      }
 
       final syncedAt = _clock!.now().toUtc();
       SyncCursor? safeCursor;
@@ -825,7 +895,7 @@ class SyncEngine implements SyncService {
         }
       });
 
-      if (_isSessionStale(userId)) return;
+      if (_isSessionStale(session)) return;
       if (safeCursor != null) {
         await cursors.advance(userId, SyncTable.subscriptions, safeCursor!);
       }
@@ -957,7 +1027,8 @@ class SyncEngine implements SyncService {
   // Push (dirty rows only, batched upsert, never DELETE)
   // ---------------------------------------------------------------------------
 
-  Future<void> _pushCustomPlatforms(String userId) async {
+  Future<void> _pushCustomPlatforms(SyncAuthSession session) async {
+    final userId = session.userId;
     final db = _db!;
     final rows = await (db.select(
       db.customPlatforms,
@@ -969,14 +1040,20 @@ class SyncEngine implements SyncService {
     if (dirtyRows.isEmpty) return;
 
     for (final batch in _chunks(dirtyRows, _pushBatchSize)) {
-      if (_isSessionStale(userId)) return;
-      final pushedLocalTimes = {
-        for (final r in batch) r.id: r.localUpdatedAt.toUtc(),
-      };
-      final confirmed = await _remote!.upsertCustomPlatforms([
+      if (_isSessionStale(session)) return;
+      final sent = [
         for (final r in batch) CustomPlatformDto.fromRow(r, userId: userId),
-      ]);
-      if (_isSessionStale(userId)) return;
+      ];
+      final payloads = {
+        for (final row in sent) row.id: jsonEncode(row.toRemoteJson()),
+      };
+      final confirmed = await _remote!.upsertCustomPlatforms(sent);
+      if (_isSessionStale(session)) return;
+      _checkReceipt(
+        userId,
+        payloads.keys,
+        confirmed.map((d) => (d.id, d.userId, d.serverUpdatedAt)),
+      );
       final syncedAt = _clock!.now().toUtc();
       await db.transaction(() async {
         for (final dto in confirmed) {
@@ -986,7 +1063,14 @@ class SyncEngine implements SyncService {
           if (current == null) continue;
           final serverTime = dto.serverUpdatedAt!.toUtc();
           final unchangedDuringPush =
-              current.localUpdatedAt.toUtc() == pushedLocalTimes[dto.id];
+              payloads[dto.id] ==
+              jsonEncode(
+                CustomPlatformDto.fromRow(
+                  current,
+                  userId: userId,
+                ).toRemoteJson(),
+              );
+          if (!unchangedDuringPush) _scheduleRealtimePull();
           await (db.update(
             db.customPlatforms,
           )..where((t) => t.id.equals(dto.id))).write(
@@ -1003,7 +1087,8 @@ class SyncEngine implements SyncService {
     }
   }
 
-  Future<void> _pushAccounts(String userId) async {
+  Future<void> _pushAccounts(SyncAuthSession session) async {
+    final userId = session.userId;
     final db = _db!;
     final rows = await (db.select(
       db.accounts,
@@ -1027,14 +1112,20 @@ class SyncEngine implements SyncService {
 
     for (final group in [deleted, active]) {
       for (final batch in _chunks(group, _pushBatchSize)) {
-        if (_isSessionStale(userId)) return;
-        final pushedLocalTimes = {
-          for (final r in batch) r.id: r.localUpdatedAt.toUtc(),
-        };
-        final confirmed = await _remote!.upsertAccounts([
+        if (_isSessionStale(session)) return;
+        final sent = [
           for (final r in batch) AccountDto.fromRow(r, userId: userId),
-        ]);
-        if (_isSessionStale(userId)) return;
+        ];
+        final payloads = {
+          for (final row in sent) row.id: jsonEncode(row.toRemoteJson()),
+        };
+        final confirmed = await _remote!.upsertAccounts(sent);
+        if (_isSessionStale(session)) return;
+        _checkReceipt(
+          userId,
+          payloads.keys,
+          confirmed.map((d) => (d.id, d.userId, d.serverUpdatedAt)),
+        );
         final syncedAt = _clock!.now().toUtc();
         await db.transaction(() async {
           for (final dto in confirmed) {
@@ -1044,7 +1135,11 @@ class SyncEngine implements SyncService {
             if (current == null) continue;
             final serverTime = dto.serverUpdatedAt!.toUtc();
             final unchangedDuringPush =
-                current.localUpdatedAt.toUtc() == pushedLocalTimes[dto.id];
+                payloads[dto.id] ==
+                jsonEncode(
+                  AccountDto.fromRow(current, userId: userId).toRemoteJson(),
+                );
+            if (!unchangedDuringPush) _scheduleRealtimePull();
             await (db.update(
               db.accounts,
             )..where((t) => t.id.equals(dto.id))).write(
@@ -1062,7 +1157,8 @@ class SyncEngine implements SyncService {
     }
   }
 
-  Future<void> _pushSubscriptions(String userId) async {
+  Future<void> _pushSubscriptions(SyncAuthSession session) async {
+    final userId = session.userId;
     final db = _db!;
     final rows = await (db.select(
       db.subscriptions,
@@ -1074,14 +1170,20 @@ class SyncEngine implements SyncService {
     if (dirtyRows.isEmpty) return;
 
     for (final batch in _chunks(dirtyRows, _pushBatchSize)) {
-      if (_isSessionStale(userId)) return;
-      final pushedLocalTimes = {
-        for (final r in batch) r.id: r.localUpdatedAt.toUtc(),
-      };
-      final confirmed = await _remote!.upsertSubscriptions([
+      if (_isSessionStale(session)) return;
+      final sent = [
         for (final r in batch) SubscriptionDto.fromRow(r, userId: userId),
-      ]);
-      if (_isSessionStale(userId)) return;
+      ];
+      final payloads = {
+        for (final row in sent) row.id: jsonEncode(row.toRemoteJson()),
+      };
+      final confirmed = await _remote!.upsertSubscriptions(sent);
+      if (_isSessionStale(session)) return;
+      _checkReceipt(
+        userId,
+        payloads.keys,
+        confirmed.map((d) => (d.id, d.userId, d.serverUpdatedAt)),
+      );
       final syncedAt = _clock!.now().toUtc();
       await db.transaction(() async {
         for (final dto in confirmed) {
@@ -1091,7 +1193,11 @@ class SyncEngine implements SyncService {
           if (current == null) continue;
           final serverTime = dto.serverUpdatedAt!.toUtc();
           final unchangedDuringPush =
-              current.localUpdatedAt.toUtc() == pushedLocalTimes[dto.id];
+              payloads[dto.id] ==
+              jsonEncode(
+                SubscriptionDto.fromRow(current, userId: userId).toRemoteJson(),
+              );
+          if (!unchangedDuringPush) _scheduleRealtimePull();
           await (db.update(
             db.subscriptions,
           )..where((t) => t.id.equals(dto.id))).write(
@@ -1106,6 +1212,22 @@ class SyncEngine implements SyncService {
         }
       });
     }
+  }
+
+  // A successful HTTP request alone does not mean every item was accepted.
+  // Validate the whole receipt before changing any local dirty flag.
+  static void _checkReceipt(
+    String owner,
+    Iterable<String> sent,
+    Iterable<(String, String, DateTime?)> receipt,
+  ) {
+    final missing = sent.toSet();
+    for (final (id, user, updated) in receipt) {
+      if (owner != user || updated == null || !missing.remove(id)) {
+        throw StateError('Invalid sync acknowledgement');
+      }
+    }
+    if (missing.isNotEmpty) throw StateError('Incomplete sync acknowledgement');
   }
 
   SyncAuthGateway _requireAuth() {

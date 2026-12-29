@@ -2,6 +2,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../app/di.dart';
+import '../../../app/env.dart';
 import '../../../app/theme/app_text_styles.dart';
 import '../../../app/theme/app_tokens.dart';
 import '../../../domain/entities/account.dart';
@@ -361,7 +362,7 @@ class _Header extends StatelessWidget {
               addButton,
             ],
           ),
-          if (platform.supportsWebReader)
+          if (AppEnv.webReader && platform.supportsWebReader)
             BrowserLoginActions(
               platform: platform,
               onManual: () => openSubscriptionEditor(

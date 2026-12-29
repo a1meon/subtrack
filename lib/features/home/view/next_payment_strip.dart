@@ -25,7 +25,7 @@ class NextPaymentStrip extends StatelessWidget {
     final s = view.subscription;
     final when = formatDaysLeftShort(view.daysLeft);
     final label =
-        '下一笔扣款：${view.platformName} · ${view.accountLabel}，'
+        '下一笔扣款：${view.fullName}，'
         '${formatDaysLeft(view.daysLeft)}，${spokenPrice(s)}';
     final large = MediaQuery.textScalerOf(context).scale(10) >= 13;
 

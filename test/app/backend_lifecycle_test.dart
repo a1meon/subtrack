@@ -142,6 +142,37 @@ void main() {
     lifecycle.dispose();
   });
 
+  testWidgets('a failed reminder scheduler does not prevent sync startup', (
+    tester,
+  ) async {
+    lifecycle = BackendLifecycle(
+      rollOverdue: () async {},
+      purgeDeleted: () async {},
+      startReminders: () async => throw StateError('notifications unavailable'),
+      rescheduleAll: () async {},
+      startSync: () async => calls.add('sync'),
+    );
+    addTearDown(lifecycle.dispose);
+    await lifecycle.start();
+    expect(calls, ['sync']);
+  });
+
+  testWidgets('time zone and cleanup failures do not block starting sync', (
+    tester,
+  ) async {
+    lifecycle = BackendLifecycle(
+      refreshTimeZone: () async => throw StateError('zone unavailable'),
+      rollOverdue: () async => calls.add('roll'),
+      purgeDeleted: () async => throw StateError('purge failed'),
+      startReminders: () async => calls.add('reminders'),
+      rescheduleAll: () async {},
+      startSync: () async => calls.add('sync'),
+    );
+    addTearDown(lifecycle.dispose);
+    await lifecycle.start();
+    expect(calls, ['roll', 'reminders', 'sync']);
+  });
+
   testWidgets('launch starts sync and foreground resume notifies sync', (
     tester,
   ) async {

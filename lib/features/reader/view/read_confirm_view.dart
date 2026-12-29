@@ -6,11 +6,13 @@ import '../../../app/theme/app_tokens.dart';
 import '../../../domain/entities/quota_unit.dart';
 import '../../../domain/entities/subscription_snapshot.dart';
 import '../../../domain/entities/subscription_view.dart';
+import '../../../domain/value_objects/billing_cycle.dart';
 import '../../../domain/value_objects/local_date.dart';
 import '../../../domain/value_objects/money.dart';
 import '../../../shared/format.dart';
 import '../../../shared/quota_format.dart';
 import '../../../shared/widgets/app_button.dart';
+import '../../../shared/widgets/spring_segmented_control.dart';
 
 /// ④ 确认结果 (V2.1 Editorial & Frameless Craft):
 /// Frameless inset-hairline key-value list directly on `bgCanvas` (zero
@@ -46,6 +48,9 @@ class _ReadConfirmViewState extends ConsumerState<ReadConfirmView> {
   late String _currency = widget.previous?.subscription.currency ?? 'USD';
   LocalDate? _due;
 
+  /// Picked by the user; null follows the due date ([_guessCycle]).
+  BillingCycle? _cycle;
+
   @override
   void initState() {
     super.initState();
@@ -69,6 +74,15 @@ class _ReadConfirmViewState extends ConsumerState<ReadConfirmView> {
         : null;
   }
 
+  /// A charge more than a month away cannot be a monthly plan.
+  BillingCycle _guessCycle(LocalDate today) {
+    final due = _read.nextDueDate ?? _due;
+    final days = due == null ? 0 : today.daysUntil(due);
+    if (days > 92) return BillingCycle.yearly;
+    if (days > 31) return BillingCycle.quarterly;
+    return BillingCycle.monthly;
+  }
+
   bool get _noExpiry => _read.noExpiry ?? false;
 
   /// A new subscription needs a due date unless it never expires; an existing
@@ -87,6 +101,9 @@ class _ReadConfirmViewState extends ConsumerState<ReadConfirmView> {
     return _read.copyWith(
       planName: _read.planName ?? (plan.isEmpty ? null : plan),
       nextDueDate: _read.nextDueDate ?? _due,
+      cycle: widget.previous != null || _noExpiry
+          ? null
+          : _cycle ?? _guessCycle(ref.read(clockProvider).today()),
       priceMinor: _priceRead ? _read.priceMinor : amount,
       currency: _priceRead
           ? _read.currency
@@ -185,6 +202,8 @@ class _ReadConfirmViewState extends ConsumerState<ReadConfirmView> {
         prev == null || now == null || now == old ? null : show();
 
     final rows = <_FieldLine>[
+      if (_read.accountName case final name?)
+        _FieldLine(label: '账号', value: name),
       _FieldLine(
         label: '套餐',
         value: _read.planName,
@@ -270,6 +289,22 @@ class _ReadConfirmViewState extends ConsumerState<ReadConfirmView> {
           ),
         ),
       ),
+      if (prev == null && !_noExpiry)
+        _FieldLine(
+          label: '计费周期',
+          value: null,
+          status: '请核对',
+          input: SpringSegmentedControl<BillingCycle>(
+            semanticLabel: '计费周期',
+            items: const [
+              SpringSegmentItem(value: BillingCycle.monthly, label: '每月'),
+              SpringSegmentItem(value: BillingCycle.quarterly, label: '每季'),
+              SpringSegmentItem(value: BillingCycle.yearly, label: '每年'),
+            ],
+            selected: _cycle ?? _guessCycle(today),
+            onChanged: (v) => setState(() => _cycle = v),
+          ),
+        ),
       if (quotaText != null)
         _FieldLine(
           label: _read.quotaUnit == QuotaUnit.bytes
@@ -395,6 +430,7 @@ class _FieldLine extends StatelessWidget {
     required this.value,
     this.before,
     this.input,
+    this.status = '未读取到',
   });
 
   final String label;
@@ -405,6 +441,9 @@ class _FieldLine extends StatelessWidget {
   /// Previous value when it changed ("与之前相比").
   final String? before;
   final Widget? input;
+
+  /// Shown next to the label while [value] is null.
+  final String status;
 
   @override
   Widget build(BuildContext context) {
@@ -425,7 +464,7 @@ class _FieldLine extends StatelessWidget {
                 ),
                 const Spacer(),
                 Text(
-                  '未读取到',
+                  status,
                   style: t.text.footnote.copyWith(color: c.warningFg),
                 ),
               ],

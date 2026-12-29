@@ -81,7 +81,7 @@ NotificationText _single(ReminderItem item, SubscriptionView v) {
   return (title: title, body: body);
 }
 
-String _name(SubscriptionView v) => '${v.platformName} · ${v.accountLabel}';
+String _name(SubscriptionView v) => v.fullName;
 
 /// "今天" when every merged item is due today, "明天" when all tomorrow,
 /// otherwise nothing ("有 3 个订阅即将到期").

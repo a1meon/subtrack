@@ -1,6 +1,7 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../../app/env.dart';
 import '../../../app/theme/app_tokens.dart';
 import '../../../domain/entities/subscription_view.dart';
 import '../../../domain/services/cost_summary.dart';
@@ -77,6 +78,22 @@ class HomeListSliver extends ConsumerWidget {
       default:
         children = [SkeletonList(showSummary: showSummary)];
     }
+    if (AppEnv.standalone && subscriptions.value?.isEmpty == true) {
+      return SliverFillRemaining(
+        hasScrollBody: false,
+        child: Column(
+          children: [
+            children.first,
+            Expanded(
+              child: Align(
+                alignment: const Alignment(0, -.18),
+                child: children.last,
+              ),
+            ),
+          ],
+        ),
+      );
+    }
     return SliverList.list(children: children);
   }
 
@@ -97,6 +114,7 @@ class HomeListSliver extends ConsumerWidget {
           title: '暂无订阅',
           action: AppButton.primary(
             label: '添加订阅',
+            large: true,
             icon: Icons.add_rounded,
             onPressed: actions.addSubscription,
           ),
@@ -115,7 +133,9 @@ class HomeListSliver extends ConsumerWidget {
         .toList();
 
     final summaryViews = views.where(activeCategory.matchesView).toList();
-    final summaryTotals = summaryViews.length == all.length
+    final summaryTotals = ref.watch(showYearlyProvider)
+        ? summarizeYearly(summaryViews.map((v) => v.subscription))
+        : summaryViews.length == all.length
         ? (ref.watch(homeMonthlyTotalsProvider).value ??
               summarizeMonthly(all.map((v) => v.subscription)))
         : summarizeMonthly(summaryViews.map((v) => v.subscription));

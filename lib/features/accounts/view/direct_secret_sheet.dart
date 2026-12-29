@@ -6,6 +6,7 @@ import '../../../app/theme/app_motion.dart';
 import '../../../app/theme/app_tokens.dart';
 import '../../../data/repositories/direct_secret_vault.dart';
 import '../../../domain/entities/account.dart';
+import '../../../domain/entities/account_label.dart';
 import '../../../domain/entities/platform.dart';
 import '../../../domain/entities/read_channel.dart';
 import '../../../domain/entities/read_result.dart';
@@ -107,7 +108,7 @@ class _DirectSecretDialogState extends ConsumerState<_DirectSecretDialog> {
   @override
   void initState() {
     super.initState();
-    _labelCtrl.text = widget.account?.label ?? '默认账号';
+    _labelCtrl.text = widget.account?.label ?? AccountLabel.first;
     if (widget.account != null) {
       _loadExistingSummary(widget.account!.id);
     }

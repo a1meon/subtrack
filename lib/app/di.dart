@@ -56,6 +56,7 @@ import '../reminders/local_notifications_gateway.dart';
 import '../reminders/reminder_scheduler.dart';
 import 'backend_lifecycle.dart';
 import 'env.dart';
+import 'login_relay.dart';
 import 'system_proxy_http_overrides.dart';
 
 part 'di.g.dart';
@@ -103,7 +104,15 @@ PlatformRepository platformRepository(Ref ref) {
         await const PlatformCatalogLoader().load(rootBundle),
         verified,
       );
-      return [for (final e in catalog) e.toPlatform()];
+      return [
+        for (final e in catalog)
+          if (AppEnv.standaloneMac)
+            // Web login works here; direct links and API keys need Dart
+            // HTTP, which this build blocks.
+            e.toPlatform().copyWith(readChannel: null, homepageUrl: null)
+          else
+            e.toPlatform(),
+      ];
     },
     clock: ref.watch(clockProvider),
   );
@@ -115,7 +124,9 @@ DriftAccountRepository driftAccountRepository(Ref ref) =>
       db: ref.watch(appDatabaseProvider),
       sessionCleaner: const SessionWebViewCleaner(),
       clock: ref.watch(clockProvider),
-      directSecretVault: ref.watch(directSecretVaultProvider),
+      directSecretVault: AppEnv.standaloneMac
+          ? null
+          : ref.watch(directSecretVaultProvider),
     );
 
 @Riverpod(keepAlive: true)
@@ -147,7 +158,10 @@ CostSummaryService costSummaryService(Ref ref) => ref.watch(useFakeDataProvider)
 SyncEngine? syncEngine(Ref ref) {
   final client = SupabaseBootstrap.clientOrNull;
   if (!AppEnv.hasSupabase || client == null) return null;
-  final gateway = SupabaseSyncGateway(client);
+  final gateway = SupabaseSyncGateway(
+    client,
+    emailRedirect: () => ref.read(loginRelayProvider.notifier).newRedirect(),
+  );
   final engine = SyncEngine(
     db: ref.watch(appDatabaseProvider),
     auth: gateway,
@@ -270,6 +284,9 @@ CheckRuleUpdatesAction checkRuleUpdates(Ref ref) {
   if (ref.watch(useFakeDataProvider)) {
     return () async => const RuleRefreshReport(skippedReason: 'fake_data');
   }
+  if (AppEnv.standaloneMac) {
+    return () async => const RuleRefreshReport(skippedReason: 'local_only');
+  }
   final updater = ref.watch(multiSourceUpdaterProvider);
   return () => updater.checkRuleUpdates(force: true);
 }
@@ -379,8 +396,9 @@ BackendLifecycle? backendLifecycle(Ref ref) {
   final subscriptions = ref.watch(driftSubscriptionRepositoryProvider);
   final reminders = ref.watch(reminderSchedulerProvider);
   final timeZone = ref.watch(deviceTimeZoneProvider);
-  final sync = ref.watch(syncEngineProvider);
-  final updater = ref.watch(multiSourceUpdaterProvider);
+  final updater = AppEnv.standaloneMac
+      ? null
+      : ref.watch(multiSourceUpdaterProvider);
   final lifecycle = BackendLifecycle(
     rollOverdue: () async {
       await subscriptions.rollOverdue();
@@ -391,14 +409,20 @@ BackendLifecycle? backendLifecycle(Ref ref) {
     refreshTimeZone: () async {
       await timeZone.refresh();
     },
-    startSync: sync?.start,
-    onSyncResume: sync?.onResumed,
+    // SDK initialization can recover after launch. Always resolve the live
+    // engine without restarting the notification and maintenance lifecycle.
+    startSync: () async {
+      await ref.read(syncEngineProvider)?.start();
+    },
+    onSyncResume: () async {
+      await ref.read(syncEngineProvider)?.onResumed();
+    },
     refreshSystemProxy: SystemProxyHttpOverrides.refreshInstalled,
     checkRuleUpdates: () async {
-      await updater.checkRuleUpdates();
+      await updater?.checkRuleUpdates();
     },
     checkAppUpdate: () async {
-      await updater.checkAppUpdate();
+      await updater?.checkAppUpdate();
     },
     systemTimeChanges: const SystemTimeEvents().changes,
   );

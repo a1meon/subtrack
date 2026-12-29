@@ -42,6 +42,7 @@ Future<void> _pumpLogin(
   )
   onReady,
   LoginAutofillBridge? bridge,
+  VoidCallback? onAutoRead,
 }) async {
   late ValueChanged<Uri> url;
   late void Function(String, String, String) submit;
@@ -74,6 +75,7 @@ Future<void> _pumpLogin(
         autofillBridge: bridge,
         onCancel: () {},
         onTryRead: onTryRead,
+        onAutoRead: onAutoRead,
         onRelogin: () {},
         onManual: () {},
       ),
@@ -98,6 +100,35 @@ void main() {
     allowedHosts: const ['chatgpt.com', 'auth.openai.com'],
     isLoggedIn: (u) => u.host == 'chatgpt.com' && u.query == 'logged_in=1',
   );
+
+  testWidgets('landing on the home page reads; sign-in pages do not', (
+    tester,
+  ) async {
+    var reads = 0;
+    late ValueChanged<Uri> go;
+    await _pumpLogin(
+      tester,
+      vault: InMemoryCredentialVault(clock: FixedClock(testNow)),
+      platform: platform,
+      spec: spec,
+      onTryRead: () {},
+      onAutoRead: () => reads++,
+      onReady: (url, _, _, _) => go = url,
+    );
+    for (final page in [
+      'https://chatgpt.com/auth/login',
+      'https://auth.openai.com/log-in/password',
+      'https://auth.openai.com/email-verification',
+    ]) {
+      go(Uri.parse(page));
+      await tester.pump(const Duration(seconds: 2));
+      expect(reads, 0, reason: page);
+    }
+    go(Uri.parse('https://chatgpt.com/'));
+    await tester.pump(const Duration(seconds: 2));
+    expect(reads, 1);
+    await tester.pumpWidget(const SizedBox());
+  });
 
   group('LoginView — W1 autofill bridge & OAuth guidance', () {
     testWidgets(
@@ -145,7 +176,7 @@ void main() {
           find.byKey(const ValueKey('blocked_oauth_banner')),
           findsOneWidget,
         );
-        expect(find.text('内嵌网页无法继续 Google 登录，请在浏览器中打开。'), findsOneWidget);
+        expect(find.textContaining('Google 不能在应用内登录。'), findsOneWidget);
         await tester.tap(find.byTooltip('关闭提示'));
         await tester.pumpAndSettle();
         expect(

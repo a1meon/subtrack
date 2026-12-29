@@ -2,6 +2,7 @@ import 'package:freezed_annotation/freezed_annotation.dart';
 
 import '../value_objects/alert_level.dart';
 import 'account.dart';
+import 'account_label.dart';
 import 'platform.dart';
 import 'platform_category.dart';
 import 'subscription.dart';
@@ -34,4 +35,11 @@ abstract class SubscriptionView with _$SubscriptionView {
 
   String get platformName => platform.name;
   String get accountLabel => account.label;
+
+  /// Email, user name or note to show; null when the account has none.
+  String? get accountInfo => AccountLabel.shown(account.label);
+
+  /// "ChatGPT · me@example.com", or just the platform name.
+  String get fullName =>
+      accountInfo == null ? platformName : '$platformName · $accountInfo';
 }

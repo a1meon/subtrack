@@ -2,6 +2,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../app/di.dart';
+import '../../../domain/entities/account_label.dart';
 import '../../../domain/entities/platform.dart';
 import '../../../domain/services/draft_validation.dart';
 import '../../../shared/widgets/toast.dart';
@@ -57,7 +58,9 @@ Future<SaveResult> saveSubscription(
     if (m.newAccount) {
       final created = await accounts.create(
         platformId: platform.id,
-        label: m.newAccountLabel.trim(),
+        label: m.newAccountLabel.trim().isEmpty
+            ? AccountLabel.next(siblings.map((a) => a.label))
+            : m.newAccountLabel.trim(),
       );
       accountId = created.id;
       m

@@ -31,7 +31,8 @@
         "vipType": "$.data.vipType",
         "vipDueDate": "$.data.vipDueDate",
         "vipLabelText": "$.data.vip.label.text",
-        "vipPayType": "$.data.vip_pay_type"
+        "vipPayType": "$.data.vip_pay_type",
+        "accountName": "$.data.uname"
       }
     }
   ],
@@ -80,12 +81,16 @@
     },
     "currency": {
       "const": null
+    },
+    "accountName": {
+      "from": "nav.accountName"
     }
   },
   "unverifiedFields": [
     "allowedHosts: verify SMS/QR/password login redirects across passport.bilibili.com and account.bilibili.com",
     "login.url & login.loggedInWhen.urlMatches: verify post-login redirect URL from passport.bilibili.com/login",
     "steps[nav].url & extract.*: verify CORS/credentials behavior of api.bilibili.com/x/web-interface/nav from WKWebView and confirm vipDueDate (ms) & vip_pay_type values",
-    "output.priceMinor & output.currency: nav API does not include price; verify whether account.bilibili.com/big exposes recurring price"
+    "output.priceMinor & output.currency: nav API does not include price; verify whether account.bilibili.com/big exposes recurring price",
+    "steps[nav].extract.accountName: verify the field holding the signed-in email or user name"
   ]
 }

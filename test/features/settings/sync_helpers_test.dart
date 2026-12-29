@@ -19,9 +19,9 @@ void main() {
       () {
         expect(normalizeOtpCode(' 123 456 '), '123456');
         expect(normalizeOtpCode('123-456'), '123456');
-        expect(validateOtpCode(''), '请输入 6 位验证码或确认链接');
-        expect(validateOtpCode('12345'), '请输入 6 位数字验证码或确认链接');
-        expect(validateOtpCode('12345a'), '请输入 6 位数字验证码或确认链接');
+        expect(validateOtpCode(''), '请输入邮件中的验证码或链接');
+        expect(validateOtpCode('12345'), '验证码不完整，请核对，或粘贴邮件中的链接');
+        expect(validateOtpCode('12345a'), '验证码不完整，请核对，或粘贴邮件中的链接');
         expect(validateOtpCode('123456'), isNull);
         expect(validateOtpCode('123 456'), isNull);
         expect(

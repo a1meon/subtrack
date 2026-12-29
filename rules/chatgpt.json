@@ -23,7 +23,8 @@
       "withCredentials": true,
       "timeoutMs": 20000,
       "extract": {
-        "accessToken": "$.accessToken"
+        "accessToken": "$.accessToken",
+        "accountName": "$.user.email"
       },
       "sensitive": [
         "accessToken"
@@ -87,6 +88,9 @@
     },
     "currency": {
       "const": null
+    },
+    "accountName": {
+      "from": "session.accountName"
     }
   },
   "unverifiedFields": [
@@ -97,6 +101,7 @@
     "steps[account].url: verify /backend-api/accounts/check/v4-2023-04-27 version suffix is still active",
     "steps[account].extract.*: verify accounts.default vs workspace UUID key and entitlement field names (subscription_plan, has_active_subscription, expires_at, will_renew)",
     "output.planName.map & noSubscriptionWhen: verify exact plan enum strings for Free/Plus/Pro/Team/Go",
-    "output.priceMinor & output.currency: currently null; verify whether a billing endpoint exposes price/currency"
+    "output.priceMinor & output.currency: currently null; verify whether a billing endpoint exposes price/currency",
+    "steps[session].extract.accountName: verify the field holding the signed-in email or user name"
   ]
 }

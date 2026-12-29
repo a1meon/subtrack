@@ -605,6 +605,33 @@ void main() {
       );
     });
 
+    for (final (name, message, matcher) in [
+      (
+        'an empty session means signed out, not a broken rule',
+        'missing value for {{session.accessToken}}',
+        isA<ReadNeedsLogin>(),
+      ),
+      (
+        'any other missing template value stays a rule error',
+        'missing value for {{sub.plan}}',
+        isA<ReadRuleError>(),
+      ),
+    ]) {
+      test(name, () async {
+        final adapter = RuleBasedReaderAdapter(
+          rule: apiRule(),
+          executor: _StubExecutor(
+            onRunSteps: (_, _, _) async => throw PlatformException(
+              code: 'templateError',
+              message: message,
+              details: {'stepId': 'sub'},
+            ),
+          ),
+        );
+        expect(await adapter.read(_testAccount()), matcher);
+      });
+    }
+
     test('redacts sensitive tokens in PlatformException error messages', () async {
       final stub = _StubExecutor(
         onRunSteps: (_, _, _) async {

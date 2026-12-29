@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../../app/di.dart';
 import '../../../app/theme/app_tokens.dart';
 import '../../../domain/entities/account.dart';
+import '../../../domain/entities/account_label.dart';
 import '../../../domain/entities/platform.dart';
 import '../../../domain/entities/read_channel.dart';
 import '../../../shared/quota_format.dart';
@@ -149,7 +150,9 @@ class _RenameDialog extends StatefulWidget {
 }
 
 class _RenameDialogState extends State<_RenameDialog> {
-  late final _controller = TextEditingController(text: widget.account.label);
+  late final _controller = TextEditingController(
+    text: AccountLabel.shown(widget.account.label) ?? '',
+  );
   String? _error;
 
   @override
@@ -168,7 +171,15 @@ class _RenameDialogState extends State<_RenameDialog> {
       setState(() => _error = error);
       return;
     }
-    Navigator.of(context).pop(_controller.text.trim());
+    final label = _controller.text.trim();
+    Navigator.of(context).pop(
+      label.isEmpty
+          ? AccountLabel.next([
+              for (final a in widget.siblings)
+                if (a.id != widget.account.id) a.label,
+            ])
+          : label,
+    );
   }
 
   @override
@@ -181,7 +192,7 @@ class _RenameDialogState extends State<_RenameDialog> {
         maxLength: 60,
         onSubmitted: (_) => _submit(),
         decoration: InputDecoration(
-          hintText: '如「工作号」或邮箱前缀',
+          hintText: '选填，如邮箱或「工作号」',
           errorText: _error,
           counterText: '',
         ),

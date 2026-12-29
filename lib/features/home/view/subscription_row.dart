@@ -126,13 +126,14 @@ class _SubscriptionRowState extends ConsumerState<SubscriptionRow> {
             TextSpan(
               children: [
                 TextSpan(text: view.platformName),
-                TextSpan(
-                  text: ' · ${_label(view.accountLabel)}',
-                  style: TextStyle(
-                    color: c.textTertiary,
-                    fontWeight: FontWeight.w400,
+                if (view.accountInfo case final info?)
+                  TextSpan(
+                    text: ' · $info',
+                    style: TextStyle(
+                      color: c.textTertiary,
+                      fontWeight: FontWeight.w400,
+                    ),
                   ),
-                ),
               ],
             ),
             style: t.text.headline.copyWith(fontWeight: FontWeight.w500),
@@ -429,11 +430,6 @@ class _SubscriptionRowState extends ConsumerState<SubscriptionRow> {
   }
 
   /// Account notes keep their first 8 characters before ellipsis.
-  static String _label(String label) {
-    final chars = label.characters;
-    return chars.length > 8 ? '${chars.take(8)}…' : label;
-  }
-
   static String _spoken(
     SubscriptionView v,
     LocalDate today,
@@ -449,7 +445,7 @@ class _SubscriptionRowState extends ConsumerState<SubscriptionRow> {
     final quota = formatQuotaSummary(s);
     return [
       v.platformName,
-      '账号 ${v.accountLabel}',
+      if (v.accountInfo case final info?) '账号 $info',
       if (s.planName.isNotEmpty) '${s.planName} 套餐',
       if (s.isBundled)
         (s.bundledWith != null && s.bundledWith!.trim().isNotEmpty

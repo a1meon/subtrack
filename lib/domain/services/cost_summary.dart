@@ -30,6 +30,23 @@ int monthlyCostMinor(Money price, BillingCycle cycle) {
   return _divideRoundHalfUp(numerator, denominator);
 }
 
+/// Yearly cost of [price] per [cycle], rounded once. Multiplying the rounded
+/// monthly amount by 12 would turn 99.99 per year into 99.96.
+int yearlyCostMinor(Money price, BillingCycle cycle) {
+  final count = cycle.count;
+  if (count < 1) {
+    throw ArgumentError.value(count, 'cycle.count', 'must be ≥ 1');
+  }
+  final p = price.priceMinor;
+  final (numerator, denominator) = switch (cycle.unit) {
+    CycleUnit.month => (p * 12, count),
+    CycleUnit.year => (p, count),
+    CycleUnit.week => (p * 52, count),
+    CycleUnit.day => (p * 36525, 100 * count),
+  };
+  return _divideRoundHalfUp(numerator, denominator);
+}
+
 /// Monthly cost of [subscription], or null when its price is unknown or when
 /// it has no fixed billing expiry ([Subscription.noExpiry], e.g. prepaid API
 /// balance or permanent traffic pack).
@@ -61,14 +78,24 @@ bool countsTowardsMonthlyTotal(Subscription subscription) =>
 ///
 /// Ordered by subscription count (descending), then currency code, so the
 /// first entry is the "订阅最多的币种" shown large (docs/design/02 §1).
-List<MonthlyTotal> summarizeMonthly(Iterable<Subscription> subscriptions) {
+List<MonthlyTotal> summarizeMonthly(Iterable<Subscription> subscriptions) =>
+    _summarize(subscriptions, monthlyCostMinor);
+
+/// [summarizeMonthly] with [yearlyCostMinor] per subscription.
+List<MonthlyTotal> summarizeYearly(Iterable<Subscription> subscriptions) =>
+    _summarize(subscriptions, yearlyCostMinor);
+
+List<MonthlyTotal> _summarize(
+  Iterable<Subscription> subscriptions,
+  int Function(Money price, BillingCycle cycle) cost,
+) {
   final amounts = <String, int>{};
   final counts = <String, int>{};
   for (final s in subscriptions) {
     if (!countsTowardsMonthlyTotal(s)) continue;
     final price = s.price!;
     amounts[price.currency] =
-        (amounts[price.currency] ?? 0) + monthlyCostMinor(price, s.cycle);
+        (amounts[price.currency] ?? 0) + cost(price, s.cycle);
     counts[price.currency] = (counts[price.currency] ?? 0) + 1;
   }
   final currencies = amounts.keys.toList()

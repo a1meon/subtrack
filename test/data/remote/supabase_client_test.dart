@@ -13,6 +13,22 @@ void main() {
   });
 
   group('SupabaseConfig', () {
+    test('example values and whitespace do not enable sync', () {
+      for (final config in const [
+        SupabaseConfig(
+          url: 'https://YOUR_PROJECT_REF.supabase.co',
+          publishableKey: 'fixture',
+        ),
+        SupabaseConfig(
+          url: 'https://test.invalid',
+          publishableKey: 'sb_publishable_REPLACE_ME',
+        ),
+        SupabaseConfig(url: 'https://test.invalid', publishableKey: '  '),
+      ]) {
+        expect(config.isConfigured, isFalse);
+      }
+    });
+
     test('isConfigured requires valid http(s) url and non-empty key', () {
       expect(
         const SupabaseConfig(url: '', publishableKey: 'k').isConfigured,

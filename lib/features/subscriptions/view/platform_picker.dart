@@ -2,6 +2,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../app/di.dart';
+import '../../../app/env.dart';
 import '../../../app/theme/app_motion.dart';
 import '../../../app/theme/app_tokens.dart';
 import '../../../domain/entities/platform.dart';
@@ -564,41 +565,47 @@ class _PlatformPickerState extends ConsumerState<PlatformPicker> {
               onChanged: (cat) => setState(() {
                 _manualCategory = true;
                 _customCategory = cat;
-                if (cat == PlatformCategory.vpn && _customChannel == null) {
+                if (!AppEnv.manualEntryOnly &&
+                    cat == PlatformCategory.vpn &&
+                    _customChannel == null) {
                   _customChannel = ReadChannel.subUrl;
                 }
               }),
             ),
-            PopupMenuButton<String>(
-              key: const ValueKey('custom_platform_channel_picker'),
-              tooltip: '读取方式',
-              initialValue: _customChannel?.wireValue ?? '__manual__',
-              onSelected: (val) => _setChannel(
-                val == '__manual__' ? null : ReadChannel.fromWire(val),
-              ),
-              itemBuilder: (_) => [
-                const PopupMenuItem(value: '__manual__', child: Text('仅手动记录')),
-                for (final ch in const [
-                  ReadChannel.subUrl,
-                  ReadChannel.tplV2board,
-                  ReadChannel.apiKey,
-                ])
-                  PopupMenuItem(
-                    value: ch.wireValue,
-                    child: Text(readChannelLabel(ch)),
+            if (!AppEnv.manualEntryOnly)
+              PopupMenuButton<String>(
+                key: const ValueKey('custom_platform_channel_picker'),
+                tooltip: '读取方式',
+                initialValue: _customChannel?.wireValue ?? '__manual__',
+                onSelected: (val) => _setChannel(
+                  val == '__manual__' ? null : ReadChannel.fromWire(val),
+                ),
+                itemBuilder: (_) => [
+                  const PopupMenuItem(
+                    value: '__manual__',
+                    child: Text('仅手动记录'),
                   ),
-              ],
-              child: IgnorePointer(
-                child: FormRow(
-                  label: '读取方式',
-                  value: _customChannel == null
-                      ? '仅手动记录'
-                      : readChannelLabel(_customChannel!),
-                  showChevron: true,
-                  onTap: () {},
+                  for (final ch in const [
+                    ReadChannel.subUrl,
+                    ReadChannel.tplV2board,
+                    ReadChannel.apiKey,
+                  ])
+                    PopupMenuItem(
+                      value: ch.wireValue,
+                      child: Text(readChannelLabel(ch)),
+                    ),
+                ],
+                child: IgnorePointer(
+                  child: FormRow(
+                    label: '读取方式',
+                    value: _customChannel == null
+                        ? '仅手动记录'
+                        : readChannelLabel(_customChannel!),
+                    showChevron: true,
+                    onTap: () {},
+                  ),
                 ),
               ),
-            ),
             if (_isPanel)
               FieldRow(
                 key: const ValueKey('custom_platform_panel_input'),

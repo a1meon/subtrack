@@ -21,7 +21,7 @@
 1. 从模板复制一份本地配置（不会被 Git 追踪）：
 
    ```sh
-   cp config/supabase.example.json config/supabase.local.json
+   cp -n config/supabase.example.json config/supabase.local.json
    ```
 
 2. 编辑 `config/supabase.local.json`，填入项目所有者提供的真实值：
@@ -33,7 +33,7 @@
    }
    ```
 
-3. 启动或构建时通过 `--dart-define-from-file` 注入：
+3. 本地验收构建使用 [README 中的构建脚本](../README.md#编译)。只有显式选择 `--sync-config` 才会加载指定文件，`--local-only` 保留本机模式。开发调试时也可通过 `--dart-define-from-file` 直接运行：
 
    ```sh
    flutter run -d macos --dart-define-from-file=config/supabase.local.json
@@ -50,21 +50,9 @@ flutter build macos --debug \
   --dart-define=SUPABASE_PUBLISHABLE_KEY="sb_publishable_REPLACE_ME"
 ```
 
-### 1.4 客户端代码读取规范（供 B2 / B3 实现参考）
+### 1.4 客户端配置与降级
 
-1. **环境变量读取**（`lib/app/env.dart` 需从 A0 占位的 `SUPABASE_ANON_KEY` 迁移为 `SUPABASE_PUBLISHABLE_KEY`）：
-
-   ```dart
-   abstract final class AppEnv {
-     static const String supabaseUrl = String.fromEnvironment('SUPABASE_URL');
-     static const String supabasePublishableKey = String.fromEnvironment(
-       'SUPABASE_PUBLISHABLE_KEY',
-     );
-
-     static bool get hasSupabase =>
-         supabaseUrl.isNotEmpty && supabasePublishableKey.isNotEmpty;
-   }
-   ```
+1. `AppEnv.isSyncConfigured` 统一检查项目地址和客户端公开密钥。缺少字段、无效地址、空白密钥或未替换的示例值均按未配置处理。配置齐全但 SDK 初始化失败时，云同步页会单独提示启动失败。
 
 2. **SDK 初始化参数说明**：
    - 本仓库锁定的 `supabase_flutter: 2.18.5` 已提供一等参数 `publishableKey`（且 `anonKey` 已标记 `@Deprecated`），B2/B3 应直接调用：
@@ -140,6 +128,20 @@ flutter build macos --debug \
      - `V2-03`–`V2-06`：全部 10 条 V2 CHECK 约束存在且已验证（包含 `subscriptions_source_chk` 含 `subUrl`/`apiKey`、`custom_platforms` 枚举约束、以及使用 `coalesce` 的跨列用量约束）。
      - `V2-07`：整个 `public` schema 下零禁止敏感列与本机专用列（`session_key`、`password`、`passwd`、`cookie`、`cookies`、`token`、`access_token`、`refresh_token`、`secret`、`sub_url`、`subscribe_url`、`subscription_url`、`api_key`、`local_icon_path`、`local_updated_at`、`dirty`、`synced_at` 等）。
      - `V2-08`–`V2-13`：`0001` 基线回归确认——4 表启用 RLS 且零 `anon`/`public` 策略、`anon` 零表权限、`authenticated` 对三张同步表仅有 `SIU`（无 `DELETE`/`TRUNCATE`）且对 `devices` 有 `SIUD`（无 `TRUNCATE`）、4 个审计触发器启用、`supabase_realtime` 包含三张同步表且不含 `devices`。
+
+---
+
+### 2.5 手机点邮件、Mac 登录（`login-relay`）
+
+独立 Mac 版的登录链接可以在任何设备上打开。一次性登录码由 Edge Function 暂存最多 10 分钟，Mac 取走后立即删除；没有这台 Mac 保存的 PKCE 密钥，登录码无法使用。
+
+1. 在 **SQL Editor** 运行 [`0003_login_relay.sql`](../supabase/migrations/0003_login_relay.sql)。
+2. 在 **Edge Functions** 新建 `login-relay`，内容为 [`index.ts`](../supabase/functions/login-relay/index.ts)，并关闭 **Verify JWT with legacy secret**：手机浏览器打开链接时没有任何密钥。函数自行校验参数，不写日志。
+3. 在 **Authentication → URL Configuration** 添加 `https://<项目>.supabase.co/functions/v1/login-relay/*`。
+
+本地测试：`node --experimental-strip-types scripts/test_login_relay.mjs`。
+
+注意：任何人都能用你的邮箱发起登录，点了对方发起的邮件，对方的 Mac 就会登录你的账号。只点自己刚发起的邮件。
 
 ---
 

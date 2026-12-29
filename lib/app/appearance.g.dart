@@ -51,7 +51,7 @@ String _$appearanceTimeChangesHash() =>
     r'f76a647efcc610960cdcef658c9e92bfbe47e030';
 
 /// Device-level 4-mode appearance settings provider (docs/architecture.md
-/// §13.2.1, §16.13): `dark` (default) | `light` | `system` | `scheduled`,
+/// §13.2.1, §16.13): `system` (default) | `light` | `dark` | `scheduled`,
 /// persisted only in [DeviceSettingsStore] under `'appearance'`.
 
 @ProviderFor(AppearanceSettingsController)
@@ -59,13 +59,13 @@ final appearanceSettingsControllerProvider =
     AppearanceSettingsControllerProvider._();
 
 /// Device-level 4-mode appearance settings provider (docs/architecture.md
-/// §13.2.1, §16.13): `dark` (default) | `light` | `system` | `scheduled`,
+/// §13.2.1, §16.13): `system` (default) | `light` | `dark` | `scheduled`,
 /// persisted only in [DeviceSettingsStore] under `'appearance'`.
 final class AppearanceSettingsControllerProvider
     extends
         $NotifierProvider<AppearanceSettingsController, AppearanceSettings> {
   /// Device-level 4-mode appearance settings provider (docs/architecture.md
-  /// §13.2.1, §16.13): `dark` (default) | `light` | `system` | `scheduled`,
+  /// §13.2.1, §16.13): `system` (default) | `light` | `dark` | `scheduled`,
   /// persisted only in [DeviceSettingsStore] under `'appearance'`.
   AppearanceSettingsControllerProvider._()
     : super(
@@ -98,7 +98,7 @@ String _$appearanceSettingsControllerHash() =>
     r'ee26cf78014836e9bfcde7a77877586cba562f2a';
 
 /// Device-level 4-mode appearance settings provider (docs/architecture.md
-/// §13.2.1, §16.13): `dark` (default) | `light` | `system` | `scheduled`,
+/// §13.2.1, §16.13): `system` (default) | `light` | `dark` | `scheduled`,
 /// persisted only in [DeviceSettingsStore] under `'appearance'`.
 
 abstract class _$AppearanceSettingsController
@@ -123,7 +123,7 @@ abstract class _$AppearanceSettingsController
 /// Effective Flutter [ThemeMode] watched by `SubTrackApp`
 /// (docs/architecture.md §13.2.1, §16.13).
 ///
-/// Factory default is [ThemeMode.dark] (Obsidian Dark Pro). In
+/// Factory default is [ThemeMode.system] (follows OS appearance). In
 /// [AppAppearanceMode.scheduled] mode, automatically recalculates on
 /// `DeviceTimeZone` updates, OS time/timezone change events, and the next
 /// scheduled boundary (`dayStartMinutes` / `dayEndMinutes`).
@@ -134,7 +134,7 @@ final appearanceProvider = AppearanceProvider._();
 /// Effective Flutter [ThemeMode] watched by `SubTrackApp`
 /// (docs/architecture.md §13.2.1, §16.13).
 ///
-/// Factory default is [ThemeMode.dark] (Obsidian Dark Pro). In
+/// Factory default is [ThemeMode.system] (follows OS appearance). In
 /// [AppAppearanceMode.scheduled] mode, automatically recalculates on
 /// `DeviceTimeZone` updates, OS time/timezone change events, and the next
 /// scheduled boundary (`dayStartMinutes` / `dayEndMinutes`).
@@ -143,7 +143,7 @@ final class AppearanceProvider
   /// Effective Flutter [ThemeMode] watched by `SubTrackApp`
   /// (docs/architecture.md §13.2.1, §16.13).
   ///
-  /// Factory default is [ThemeMode.dark] (Obsidian Dark Pro). In
+  /// Factory default is [ThemeMode.system] (follows OS appearance). In
   /// [AppAppearanceMode.scheduled] mode, automatically recalculates on
   /// `DeviceTimeZone` updates, OS time/timezone change events, and the next
   /// scheduled boundary (`dayStartMinutes` / `dayEndMinutes`).
@@ -179,7 +179,7 @@ String _$appearanceHash() => r'3d87b8f721ddebd6238cf2cdbb5cc2111e29381f';
 /// Effective Flutter [ThemeMode] watched by `SubTrackApp`
 /// (docs/architecture.md §13.2.1, §16.13).
 ///
-/// Factory default is [ThemeMode.dark] (Obsidian Dark Pro). In
+/// Factory default is [ThemeMode.system] (follows OS appearance). In
 /// [AppAppearanceMode.scheduled] mode, automatically recalculates on
 /// `DeviceTimeZone` updates, OS time/timezone change events, and the next
 /// scheduled boundary (`dayStartMinutes` / `dayEndMinutes`).

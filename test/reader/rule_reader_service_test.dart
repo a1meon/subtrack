@@ -300,6 +300,36 @@ void main() {
       expect(current.manualFields, {'nextDueDate'});
     });
 
+    test(
+      'the signed-in name replaces automatic labels only, and syncs',
+      () async {
+        Future<String> labelAfterRead(String label) async {
+          final a = await env.accounts.create(
+            platformId: 'chatgpt',
+            label: label,
+          );
+          await service.applySnapshot(
+            a.id,
+            SubscriptionSnapshot(
+              planName: 'Plus',
+              accountName: 'me@example.com',
+              nextDueDate: LocalDate(2027, 1, 15),
+            ),
+          );
+          final row = await (env.db.select(
+            env.db.accounts,
+          )..where((t) => t.id.equals(a.id))).getSingle();
+          expect(row.dirty, isTrue);
+          return row.label;
+        }
+
+        expect(await labelAfterRead('工作号'), '工作号');
+        expect(await labelAfterRead('默认账号'), 'me@example.com');
+        // The name is taken, so a second account keeps its own label.
+        expect(await labelAfterRead('账号 2'), '账号 2');
+      },
+    );
+
     test('priceMinor conflicts carry Money with each side currency and resolve cleanly', () async {
       final account = await env.accounts.create(
         platformId: 'chatgpt',

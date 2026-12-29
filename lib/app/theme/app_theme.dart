@@ -68,7 +68,7 @@ ThemeData buildAppTheme(Brightness brightness, {TargetPlatform? platform}) {
     labelSmall: t.caption,
   );
   final buttonShape = RoundedRectangleBorder(
-    borderRadius: BorderRadius.circular(r.sm),
+    borderRadius: BorderRadius.circular(tokens.isDesktop ? 10 : 13),
   );
   final buttonSize = Size(tokens.controlHeight, tokens.controlHeight);
   final buttonPadding = EdgeInsets.symmetric(

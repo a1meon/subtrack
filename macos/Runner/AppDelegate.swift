@@ -38,7 +38,10 @@ class AppDelegate: FlutterAppDelegate {
   }
 
   static func handleIncomingUrl(_ url: URL) -> Bool {
-    guard url.scheme?.lowercased() == "subtrack" else {
+    // "subtrack-maclocal" belongs to the separately installed Mac build.
+    guard let scheme = url.scheme?.lowercased(),
+      scheme == "subtrack" || scheme == "subtrack-maclocal"
+    else {
       return false
     }
     let raw = url.absoluteString

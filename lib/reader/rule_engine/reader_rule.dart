@@ -237,6 +237,7 @@ class RuleOutput {
   const RuleOutput({
     this.noSubscriptionWhen,
     this.planName,
+    this.accountName,
     this.nextDueDate,
     this.autoRenew,
     this.priceMinor,
@@ -250,6 +251,9 @@ class RuleOutput {
 
   final RuleCondition? noSubscriptionWhen;
   final RuleOutputField? planName;
+
+  /// Optional email or user name of the signed-in account.
+  final RuleOutputField? accountName;
   final RuleOutputField? nextDueDate;
   final RuleOutputField? autoRenew;
   final RuleOutputField? priceMinor;
@@ -292,6 +296,7 @@ class RuleOutput {
     return RuleOutput(
       noSubscriptionWhen: noSub,
       planName: parseField('planName'),
+      accountName: parseField('accountName'),
       nextDueDate: parseField('nextDueDate'),
       autoRenew: parseField('autoRenew'),
       priceMinor: parseField('priceMinor'),

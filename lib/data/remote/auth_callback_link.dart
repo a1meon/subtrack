@@ -1,8 +1,16 @@
 import 'package:flutter/foundation.dart';
 
+import '../../app/env.dart';
+
 /// Custom URL scheme redirect passed to Supabase `signInWithOtp` so clicking
 /// an email confirmation link returns directly to SubTrack on iOS & macOS.
-const String subtrackAuthRedirectUrl = 'subtrack://auth-callback';
+///
+/// The separately installed Mac build has its own scheme, so a link never
+/// opens a different SubTrack on the same computer. Each address must be on
+/// the project's Redirect URLs list, or Supabase falls back to its site URL.
+const String subtrackAuthRedirectUrl = AppEnv.standaloneMac
+    ? 'subtrack-maclocal://auth-callback'
+    : 'subtrack://auth-callback';
 
 /// Parsed credentials / verification tokens from an email confirmation URL
 /// (`subtrack://auth-callback#access_token=...`, `http://localhost:3000/#...`,

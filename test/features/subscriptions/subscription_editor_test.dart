@@ -1,6 +1,8 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:subtrack/app/di.dart';
+import 'package:subtrack/domain/entities/account_label.dart';
 import 'package:subtrack/domain/value_objects/local_date.dart';
 import 'package:subtrack/features/subscriptions/view/subscription_editor.dart';
 
@@ -23,7 +25,7 @@ void main() {
     await tester.tap(find.text('Claude'));
     await tester.pumpAndSettle();
     // Readable platform: method step offers the read flow (F5).
-    expect(find.text('在应用内登录并尝试读取'), findsOneWidget);
+    expect(find.text('登录并自动读取'), findsOneWidget);
     await tester.tap(find.text('手动填写'));
     await tester.pumpAndSettle();
 
@@ -53,6 +55,27 @@ void main() {
     expect(find.text('请输入有效金额，最多两位小数'), findsOneWidget);
   });
 
+  testWidgets('account note is optional and stays out of the list', (
+    tester,
+  ) async {
+    final c = await pumpApp(tester);
+    final store = c.read(inMemoryStoreProvider);
+    store.accounts.clear();
+    store.subscriptions.clear();
+    store.notify();
+    await tester.pumpAndSettle();
+    final context = tester.element(find.byType(Scaffold).first);
+    // ignore: unawaited_futures
+    GoRouter.of(context).push('/subscriptions/new?platform=chatgpt');
+    await tester.pumpAndSettle();
+    await enterPrice(tester, '20');
+    await tester.tap(find.byKey(const ValueKey('editor_mobile_save_button')));
+    await tester.pumpAndSettle();
+    expect(store.subscriptions, hasLength(1));
+    expect(store.accounts.single.label, AccountLabel.first);
+    expect(find.textContaining(AccountLabel.first), findsNothing);
+  });
+
   testWidgets('new account label must be unique on the platform', (
     tester,
   ) async {
@@ -66,7 +89,7 @@ void main() {
     await tester.tap(find.text('＋ 新账号').last);
     await tester.pumpAndSettle();
     final label = find.byWidgetPredicate(
-      (w) => w is TextField && w.decoration?.hintText == '如「工作号」或邮箱前缀',
+      (w) => w is TextField && w.decoration?.hintText == '选填，如邮箱或「工作号」',
     );
     await tester.enterText(label, '工作号');
     await enterPrice(tester, '20');

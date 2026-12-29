@@ -25,7 +25,8 @@
       "extract": {
         "subscriptionTier": "$.user.subscription_tier",
         "subscriptionStatus": "$.user.subscription_status",
-        "subscriptionSource": "$.user.subscription_source"
+        "subscriptionSource": "$.user.subscription_source",
+        "accountName": "$.user.email"
       }
     },
     {
@@ -105,6 +106,9 @@
     "currency": {
       "from": "priceText.price",
       "parse": "currency"
+    },
+    "accountName": {
+      "from": "session.accountName"
     }
   },
   "unverifiedFields": [
@@ -113,6 +117,7 @@
     "steps[session].url & extract.*: verify /api/auth/session user.subscription_tier and subscription_status keys",
     "steps[settingsPage].url & waitFor.selector: verify /settings/subscription route and selector",
     "steps[renewText/priceText].selector: placeholder CSS selectors pending real DOM inspection",
-    "output.planName.map & noSubscriptionWhen: verify pro/max/enterprise/free enum strings"
+    "output.planName.map & noSubscriptionWhen: verify pro/max/enterprise/free enum strings",
+    "steps[session].extract.accountName: verify the field holding the signed-in email or user name"
   ]
 }
